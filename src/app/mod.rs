@@ -3,6 +3,7 @@
 mod chat;
 mod dispatch;
 mod guard;
+mod limit;
 mod policy;
 mod responses;
 mod sse;
@@ -29,11 +30,15 @@ use serde_json::{Value, json};
 use std::sync::{Arc, atomic::AtomicU64};
 use std::time::Duration;
 use subtle::ConstantTimeEq;
+use tokio::sync::Semaphore;
 
 pub struct AppState {
     pub cfg: Config,
     /// One per tier, same order as `ladder`: each has its own timeouts and proxy rules.
     pub clients: Vec<reqwest::Client>,
+    /// The shared request-body budget, in KiB; see `limit`.
+    pub bodies: Semaphore,
+    pub body_budget_kib: u32,
     pub pins: PinStore,
     pub logger: Logger,
     pub seq: AtomicU64,
@@ -49,6 +54,7 @@ pub fn router(mut cfg: Config) -> Router {
     cfg.routing.tiers = ladder.iter().map(TierCfg::spec).collect();
     let body_limit = cfg.server.max_body_bytes;
     let clients = ladder.iter().map(crate::upstream::client).collect();
+    let body_budget_kib = limit::budget_kib(cfg.server.max_inflight_body_bytes);
     let state = Arc::new(AppState {
         pins: PinStore::new(
             Duration::from_secs(cfg.session.ttl_secs),
@@ -65,6 +71,8 @@ pub fn router(mut cfg: Config) -> Router {
             .collect(),
         ladder,
         clients,
+        bodies: Semaphore::new(body_budget_kib as usize),
+        body_budget_kib,
         cfg,
     });
     Router::new()
@@ -72,6 +80,7 @@ pub fn router(mut cfg: Config) -> Router {
         .route("/v1/chat/completions", post(chat::chat))
         .route("/v1/responses", post(responses::responses))
         .layer(DefaultBodyLimit::max(body_limit))
+        .layer(from_fn_with_state(state.clone(), limit::reserve))
         .layer(from_fn_with_state(state.clone(), auth))
         .with_state(state)
 }

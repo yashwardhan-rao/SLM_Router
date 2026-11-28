@@ -96,3 +96,38 @@ async fn a_client_that_hangs_up_before_the_first_byte_is_still_logged() {
     );
     assert_eq!(r.cloud.count(), 0, "a cancelled request must not fail over");
 }
+
+#[tokio::test]
+async fn a_request_waits_while_another_holds_the_whole_body_budget() {
+    // Budget = one 2 KiB body. A hangs on local for the 300 ms first-byte timeout, then fails over.
+    let r = rig(Mode::Hang, Mode::Ok, |c| {
+        c.server.max_body_bytes = 2048;
+        c.server.max_inflight_body_bytes = 2048;
+    })
+    .await;
+    let base = r.base.clone();
+    let a = tokio::spawn(async move { post_chat(&base, &user(&"y".repeat(1500)), &[]).await.0 });
+    eventually("A reached the local tier", || r.local.count() == 1).await;
+    let started = std::time::Instant::now();
+    let mut b = user("hi");
+    b["model"] = json!("slm-router/cloud");
+    let (status, _) = post_chat(&r.base, &b, &[]).await;
+    assert_eq!(status, 200);
+    assert!(
+        started.elapsed() >= Duration::from_millis(150),
+        "B ran alongside A: {:?}",
+        started.elapsed()
+    );
+    assert_eq!(a.await.unwrap(), 200);
+}
+
+#[tokio::test]
+async fn without_contention_requests_do_not_wait() {
+    let r = rig(Mode::Ok, Mode::Ok, |c| {
+        c.server.max_inflight_body_bytes = 64 * 1024 * 1024
+    })
+    .await;
+    let started = std::time::Instant::now();
+    assert_eq!(post_chat(&r.base, &user("hi"), &[]).await.0, 200);
+    assert!(started.elapsed() < Duration::from_millis(150));
+}
