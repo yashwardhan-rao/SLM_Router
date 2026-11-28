@@ -28,6 +28,12 @@ pub enum Mode {
     SseDies,
     /// An endless stream; `Fake::dropped` flips once the consumer goes away.
     SseForever,
+    /// A 200 JSON reply whose headers come at once and whose body comes 500 ms later.
+    SlowBody,
+    /// One event, then half a `data:` line, then the connection dies.
+    SseDiesMidLine,
+    /// 429 with rate-limit headers, a text/plain body and a header that must not be relayed.
+    RateLimited,
 }
 
 pub struct Fake {
@@ -85,6 +91,9 @@ async fn handle(
     let path = uri.path().to_string();
     s.seen.lock().unwrap().push(Seen { auth, body, path });
     match s.mode {
+        ref m @ (Mode::SlowBody | Mode::SseDiesMidLine | Mode::RateLimited) => {
+            super::fake_more::respond(m, s.tag)
+        }
         Mode::Ok => {
             let usage = json!({"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15});
             let msg = json!({"role": "assistant", "content": "hello"});

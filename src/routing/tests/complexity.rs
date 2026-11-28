@@ -108,3 +108,17 @@ fn threshold_and_min_chars_are_configurable() {
     };
     assert_eq!(score("prove it", &long_only), 0);
 }
+
+#[test]
+fn a_huge_prompt_is_sent_to_cloud_without_scoring_every_word() {
+    // ~8 MB of cue-laden words: scoring them used to take seconds and hundreds of MB.
+    let text = "why does this race condition crash ".repeat(230_000);
+    let started = std::time::Instant::now();
+    let r = crate::routing::complexity::rule5(&text, 2_000_000, &RoutingConfig::default());
+    assert_eq!(r, Some(Reason::Complexity));
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(1),
+        "{:?}",
+        started.elapsed()
+    );
+}

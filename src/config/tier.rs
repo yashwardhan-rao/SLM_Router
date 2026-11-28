@@ -3,7 +3,7 @@
 use super::{Config, Pricing, default_breaker_cooldown_ms, default_breaker_failures};
 use crate::routing::TierSpec;
 use serde::Deserialize;
-use std::{collections::HashSet, time::Duration};
+use std::time::Duration;
 
 /// One OpenAI-compatible upstream on the ladder.
 #[derive(Debug, Clone, Deserialize)]
@@ -29,6 +29,8 @@ pub struct TierCfg {
     pub input_per_mtok: Option<f64>,
     pub output_per_mtok: Option<f64>,
     pub first_byte_timeout_ms: Option<u64>,
+    /// Longest wait for any single read from this tier (default 120000); also bounds a stalled client.
+    pub read_timeout_ms: Option<u64>,
     /// Consecutive failures that open this tier's breaker; 0 disables it.
     #[serde(default = "default_breaker_failures")]
     pub breaker_failures: u32,
@@ -38,6 +40,8 @@ pub struct TierCfg {
 
 /// First-byte wait for a local tier with none set: long enough for a cold model load.
 const LOCAL_FIRST_BYTE_MS: u64 = 15_000;
+/// Per-read wait when `read_timeout_ms` is not set.
+const READ_TIMEOUT_MS: u64 = 120_000;
 
 impl TierCfg {
     pub fn spec(&self) -> TierSpec {
@@ -64,6 +68,11 @@ impl TierCfg {
             .or(local)
             .map(Duration::from_millis)
     }
+
+    /// The set per-read timeout, else 120 s.
+    pub fn read_timeout(&self) -> Duration {
+        Duration::from_millis(self.read_timeout_ms.unwrap_or(READ_TIMEOUT_MS))
+    }
 }
 
 impl Config {
@@ -87,6 +96,7 @@ impl Config {
             input_per_mtok: None,
             output_per_mtok: None,
             first_byte_timeout_ms: Some(l.first_byte_timeout_ms),
+            read_timeout_ms: l.read_timeout_ms,
             breaker_failures: l.breaker_failures,
             breaker_cooldown_ms: l.breaker_cooldown_ms,
         };
@@ -104,6 +114,7 @@ impl Config {
             input_per_mtok: self.pricing.map(|p| p.input_per_mtok),
             output_per_mtok: self.pricing.map(|p| p.output_per_mtok),
             first_byte_timeout_ms: None,
+            read_timeout_ms: c.read_timeout_ms,
             breaker_failures: 0,
             breaker_cooldown_ms: default_breaker_cooldown_ms(),
         };
@@ -143,47 +154,4 @@ impl Config {
         }
         out
     }
-}
-
-fn check_price(what: &str, p: Option<f64>) -> Result<(), String> {
-    match p {
-        Some(v) if !(v.is_finite() && v >= 0.0) => Err(format!("{what} must be a number >= 0")),
-        _ => Ok(()),
-    }
-}
-
-/// Shape checks every command needs, so `ladder()` never sees a half-written config.
-pub(super) fn check(cfg: &Config) -> Result<(), String> {
-    let legacy = (cfg.local.is_some(), cfg.cloud.is_some());
-    match (cfg.tier.is_empty(), legacy) {
-        (true, (true, true)) | (false, (false, false)) => {}
-        (false, _) => return Err("use [[tier]] entries or [local] + [cloud], not both".into()),
-        (true, _) => {
-            return Err("config needs [[tier]] entries, or both [local] and [cloud]".into());
-        }
-    }
-    if let Some(p) = cfg.pricing {
-        if !cfg.tier.is_empty() {
-            return Err("[pricing] is for [local] + [cloud]; set prices on each [[tier]]".into());
-        }
-        check_price("pricing.input_per_mtok", Some(p.input_per_mtok))?;
-        check_price("pricing.output_per_mtok", Some(p.output_per_mtok))?;
-    }
-    let mut seen = HashSet::new();
-    for t in &cfg.tier {
-        let n = &t.name;
-        if n.is_empty() || n == "auto" || !seen.insert(n.as_str()) {
-            return Err(format!(
-                "tier name {n:?} must be non-empty, unique and not \"auto\""
-            ));
-        }
-        if t.input_per_mtok.is_some() != t.output_per_mtok.is_some() {
-            return Err(format!(
-                "tier {n:?}: set both input_per_mtok and output_per_mtok, or neither"
-            ));
-        }
-        check_price(&format!("tier {n:?} input_per_mtok"), t.input_per_mtok)?;
-        check_price(&format!("tier {n:?} output_per_mtok"), t.output_per_mtok)?;
-    }
-    Ok(())
 }

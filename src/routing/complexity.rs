@@ -114,9 +114,12 @@ pub fn score(text: &str, cfg: &RoutingConfig) -> u32 {
 /// Rule 5: a long prompt or a keyword cue gives `Complexity`; failing that, the classifier gives
 /// `Classifier`. `cue_min_chars` gates keyword cues only.
 pub(super) fn rule5(text: &str, est_prompt_tokens: usize, cfg: &RoutingConfig) -> Option<Reason> {
+    // Length first: scoring cues on a huge paste costs memory and CPU and cannot change the answer.
+    if est_prompt_tokens > cfg.complex_prompt_tokens {
+        return Some(Reason::Complexity);
+    }
     let cue = raw_score(text, cfg);
-    let cued = text.chars().count() > cfg.cue_min_chars && cue >= cfg.complexity_threshold;
-    if est_prompt_tokens > cfg.complex_prompt_tokens || cued {
+    if text.chars().count() > cfg.cue_min_chars && cue >= cfg.complexity_threshold {
         return Some(Reason::Complexity);
     }
     classifier_prob(text, cue, cfg)

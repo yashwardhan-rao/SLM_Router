@@ -104,3 +104,39 @@ fn ignored_routing_keys_and_a_misordered_ladder_warn() {
     let w = Config::from_toml(&pricey).unwrap().warnings();
     assert!(w.len() == 1 && w[0].contains("\"small\""), "{w:?}");
 }
+
+#[test]
+fn the_local_and_cloud_names_must_match_where_the_tier_runs() {
+    let remote_local = TWO.replace("name = \"big\"", "name = \"local\"");
+    assert!(
+        err(&remote_local).contains("\"local\""),
+        "{}",
+        err(&remote_local)
+    );
+    let local_cloud = TWO.replace("name = \"small\"", "name = \"cloud\"");
+    assert!(err(&local_cloud).contains("\"cloud\""));
+}
+
+#[test]
+fn zero_timeouts_are_rejected_and_read_timeout_defaults_to_120s() {
+    let zero_fb = TWO.replace("local = true", "local = true\nfirst_byte_timeout_ms = 0");
+    assert!(err(&zero_fb).contains("must be > 0"));
+    let zero_read = TWO.replace("local = true", "local = true\nread_timeout_ms = 0");
+    assert!(err(&zero_read).contains("must be > 0"));
+    let set = TWO.replace("local = true", "local = true\nread_timeout_ms = 500");
+    let l = Config::from_toml(&set).unwrap().ladder();
+    assert_eq!(l[0].read_timeout(), Duration::from_millis(500));
+    assert_eq!(l[1].read_timeout(), Duration::from_secs(120));
+}
+
+#[test]
+fn serve_refuses_a_key_variable_that_is_unset_or_empty() {
+    let mut c = Config::from_toml(TWO).unwrap();
+    for unset in [None, Some(String::new())] {
+        c.resolve_secrets(|_| unset.clone());
+        let e = c.check_secrets().unwrap_err();
+        assert!(e.contains("BIG_KEY"), "{e}");
+    }
+    c.resolve_secrets(|k| (k == "BIG_KEY").then(|| "sk-big".to_string()));
+    assert!(c.check_secrets().is_ok());
+}

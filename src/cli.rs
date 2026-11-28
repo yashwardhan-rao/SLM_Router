@@ -6,7 +6,7 @@ use clap::{Parser, Subcommand};
 #[command(
     name = "slm-router",
     version,
-    about = "OpenAI-compatible router: local Ollama or cloud"
+    about = "OpenAI-compatible router over a ladder of local and cloud tiers"
 )]
 pub struct Cli {
     #[command(subcommand)]

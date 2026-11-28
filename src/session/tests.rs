@@ -69,3 +69,18 @@ async fn refreshed_pin_survives_eviction_and_store_stays_bounded() {
     }
     assert!(p.len() <= 2);
 }
+
+#[test]
+fn fingerprints_are_stable_but_not_an_unkeyed_hash_of_the_prompt() {
+    let req: ChatRequest = serde_json::from_value(serde_json::json!({"model": "m",
+        "messages": [{"role": "system", "content": "be brief"}, {"role": "user", "content": "hi"}]}))
+    .unwrap();
+    let (a, src) = session_id(None, &req);
+    assert_eq!(src, SessionSource::Fingerprint);
+    assert_eq!(session_id(None, &req).0, a, "one conversation keeps one id");
+    // What the old code logged: anyone could recompute it from a guessed prompt.
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    ("be brief".to_string(), "hi".to_string()).hash(&mut h);
+    assert_ne!(a, format!("fp-{:016x}", h.finish()));
+}

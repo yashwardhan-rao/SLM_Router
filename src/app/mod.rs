@@ -32,7 +32,8 @@ use subtle::ConstantTimeEq;
 
 pub struct AppState {
     pub cfg: Config,
-    pub http: reqwest::Client,
+    /// One per tier, same order as `ladder`: each has its own timeouts and proxy rules.
+    pub clients: Vec<reqwest::Client>,
     pub pins: PinStore,
     pub logger: Logger,
     pub seq: AtomicU64,
@@ -47,11 +48,7 @@ pub fn router(mut cfg: Config) -> Router {
     let ladder = cfg.ladder();
     cfg.routing.tiers = ladder.iter().map(TierCfg::spec).collect();
     let body_limit = cfg.server.max_body_bytes;
-    let http = reqwest::Client::builder()
-        // A provider that stalls (no bytes for this long) ends the request instead of hanging it.
-        .read_timeout(Duration::from_secs(120))
-        .build()
-        .expect("reqwest client builds with its default TLS backend");
+    let clients = ladder.iter().map(crate::upstream::client).collect();
     let state = Arc::new(AppState {
         pins: PinStore::new(
             Duration::from_secs(cfg.session.ttl_secs),
@@ -67,7 +64,7 @@ pub fn router(mut cfg: Config) -> Router {
             })
             .collect(),
         ladder,
-        http,
+        clients,
         cfg,
     });
     Router::new()
@@ -85,7 +82,13 @@ async fn auth(State(s): State<Arc<AppState>>, req: Request, next: Next) -> Respo
             .headers()
             .get(AUTHORIZATION)
             .and_then(|v| v.to_str().ok());
-        let token = sent.and_then(|v| v.strip_prefix("Bearer "));
+        // The auth scheme is case-insensitive (RFC 7235); `to_str` guarantees ASCII, so 7 is a boundary.
+        let token = sent
+            .filter(|v| {
+                v.get(..7)
+                    .is_some_and(|p| p.eq_ignore_ascii_case("bearer "))
+            })
+            .map(|v| &v[7..]);
         // `ct_eq` is constant-time in the bytes; only a length mismatch returns early.
         if !token.is_some_and(|t| bool::from(t.as_bytes().ct_eq(key.as_bytes()))) {
             return ApiError::unauthorized().into_response();

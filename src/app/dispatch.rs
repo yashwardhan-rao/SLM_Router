@@ -15,7 +15,7 @@ use crate::{
     upstream::{Api, Opened, Reply},
 };
 use axum::{
-    http::{HeaderMap, StatusCode, header::CONTENT_TYPE},
+    http::{HeaderMap, HeaderValue, StatusCode, header::CONTENT_TYPE},
     response::{IntoResponse, Response},
 };
 use serde_json::Value;
@@ -35,9 +35,13 @@ pub struct Job {
     pub hide_usage: bool,
 }
 
-fn relay(r: Reply) -> Response {
+/// Status, body and the allowlisted headers as the upstream sent them.
+fn relay(mut r: Reply) -> Response {
     let status = StatusCode::from_u16(r.status).unwrap_or(StatusCode::BAD_GATEWAY);
-    (status, [(CONTENT_TYPE, "application/json")], r.body).into_response()
+    // Set before `into_response`, which would otherwise label the bytes octet-stream.
+    let json = HeaderValue::from_static("application/json");
+    r.headers.entry(CONTENT_TYPE).or_insert(json);
+    (status, r.headers, r.body).into_response()
 }
 
 pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Response, ApiError> {
@@ -125,8 +129,14 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
     }
     // Only auto routing pins. Failovers do not: the cheaper tier is retried (or skipped by its
     // breaker) next turn.
+    // An error reply is not a served turn, so it must not make its tier sticky.
+    let served = match &result {
+        Ok(Opened::Full(reply)) => reply.status < 400,
+        Ok(Opened::Stream(_)) => true,
+        Err(_) => false,
+    };
     let pin = policy == Policy::Auto && !(rec.failed_over || rec.reason == Reason::Forced);
-    if result.is_ok() && pin {
+    if served && pin {
         s.pins.set(&sid, tier);
     }
     match result {
@@ -173,3 +183,6 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
 fn target_of(local: bool) -> Target {
     if local { Target::Local } else { Target::Cloud }
 }
+
+#[cfg(test)]
+mod tests;

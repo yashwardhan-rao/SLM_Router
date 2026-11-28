@@ -1,10 +1,10 @@
 //! In-memory session pins: keep a conversation on one tier so its KV cache stays warm.
 
 use crate::schema::{ChatRequest, text_of};
-use std::collections::hash_map::DefaultHasher;
+use std::collections::hash_map::RandomState;
 use std::collections::{HashMap, VecDeque};
-use std::hash::{Hash, Hasher};
-use std::sync::Mutex;
+use std::hash::BuildHasher;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -31,13 +31,13 @@ pub fn session_id(header: Option<&str>, req: &ChatRequest) -> (String, SessionSo
         let m = req.messages.iter().find(|m| m.role == role);
         m.map(|m| text_of(&m.content)).unwrap_or_default()
     };
-    // shortcut: SipHash is one-way enough for an in-memory key; swap for SHA-256 if ids are ever persisted.
-    let mut h = DefaultHasher::new();
-    (first("system"), first("user")).hash(&mut h);
-    (
-        format!("fp-{:016x}", h.finish()),
-        SessionSource::Fingerprint,
-    )
+    // Keyed once per process: stable within a run (pins work) but useless for testing guessed
+    // prompts against the ids in the log, and different after every restart.
+    static KEY: OnceLock<RandomState> = OnceLock::new();
+    let h = KEY
+        .get_or_init(RandomState::new)
+        .hash_one((first("system"), first("user")));
+    (format!("fp-{h:016x}"), SessionSource::Fingerprint)
 }
 
 /// Pin map plus a recency queue; refreshed ids are re-queued and their old queue entries go stale.

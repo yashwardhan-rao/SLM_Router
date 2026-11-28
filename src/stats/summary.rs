@@ -156,8 +156,8 @@ pub fn summarize(log: impl BufRead, now_ms: u64, since: Option<Duration>) -> Sum
         tokens_kept_local: recs
             .iter()
             .filter(is_local)
-            .map(|r| r.prompt_tokens + r.completion_tokens)
-            .sum(),
+            .map(|r| r.prompt_tokens.saturating_add(r.completion_tokens))
+            .fold(0, u64::saturating_add),
         saved_usd: (!saved.is_empty()).then(|| saved.iter().sum()),
         latency_ms: Latencies {
             local: latency(&recs, "local"),
