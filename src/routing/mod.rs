@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 mod classifier;
 mod complexity;
+pub mod escalate;
 mod features;
 mod ladder;
 #[cfg(test)]
