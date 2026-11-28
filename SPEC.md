@@ -112,7 +112,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 
 **Policy**
 - Values: `auto` (default), `local-only`, `cloud-only`. Set in config and narrowed per request via `X-Router-Policy`. Under `auto` the header picks any policy; under `local-only` or `cloud-only` a header naming the other one is a 400 `policy_conflict`, never overridden. A header can never loosen the config.
-- Under `local-only`, capability and context rules do not push to cloud; context overflow returns 400 with a context-length error, and local failure returns 503.
+- Under `local-only`, capability and context rules do not push to cloud; context overflow returns 400 `context_length_exceeded`, and local failure returns 503.
 
 **Sessions and pinning**
 - Session id comes from `X-Session-Id` when present, otherwise a one-way hash of the system prompt plus first user message. The log records which source was used.
