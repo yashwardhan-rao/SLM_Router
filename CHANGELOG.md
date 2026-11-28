@@ -2,6 +2,32 @@
 
 Notable changes to SLM_Router. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). From 1.0.0 on, the surface listed under Stability in [SPEC.md](SPEC.md) only changes in a major version; before 1.0.0 a minor version could change defaults or config.
 
+## [0.9.0-rc.2] - 2026-11-28
+
+Second release candidate for 1.0.0: fixes from a pre-1.0 audit. Four of them change behaviour you can see; check them before upgrading.
+
+### Changed (check before upgrading)
+- Under a configured `local-only` or `cloud-only` policy, an `X-Router-Policy` header naming the other policy is now a 400 `policy_conflict`. It used to be ignored silently. `auto` in the header, or the configured policy itself, is still accepted.
+- `serve` now refuses to start when a tier's `api_key_env` variable is unset or empty. It used to start and send requests without a key.
+- Fingerprint session ids (`fp-…`, used when no `X-Session-Id` is sent) are keyed per process. They stay stable within a run, so pinning works as before, but they change on every restart and can no longer be recomputed from a guessed prompt. Log analysis that joins `session_id` across restarts will see new ids.
+- The first-byte timeout now covers only the response headers of a non-streamed request, so a long answer is no longer cut off once its headers have arrived.
+
+### Added
+- `read_timeout_ms` on `[[tier]]`, `[local]` and `[cloud]` (default 120000): the longest wait for any single read from that tier. A streaming client that reads nothing for that long is dropped, and its upstream request is cancelled.
+- `serve` shuts down gracefully on Ctrl+C or SIGTERM (systemd, `docker stop`): it stops accepting connections, then lets open requests finish and log.
+- Upstream `retry-after`, `x-ratelimit-*`, `x-request-id` and `content-type` headers are relayed with the reply. Other upstream headers are still dropped.
+- CI runs `cargo audit` and builds the Docker image.
+
+### Fixed
+- Local tiers never go through `HTTP_PROXY` or system proxy settings, so their prompts cannot leave the machine through a proxy. Redirects are not followed for any tier.
+- A router-originated 502 no longer includes the upstream URL.
+- An error reply no longer pins the session to the tier that sent it.
+- A stream that breaks mid-line closes the half-sent event before its `stream_interrupted` error frame, so clients can parse the error.
+- `Authorization: bearer …` is accepted in any case, as RFC 7235 requires.
+- Very large prompts go to cloud on length before keyword scoring, which used to take seconds and hundreds of MB.
+- A huge `breaker_cooldown_ms` (capped at a day) and huge token counts in `stats` can no longer overflow.
+- SPEC now names the `context_length_exceeded` error, and a test checks that every error code and routing reason in the code is documented.
+
 ## [0.9.0-rc.1] - 2026-11-28
 
 Release candidate for 1.0.0. It replaces the 0.7.0, 0.8.0 and 1.0.0 version numbers used during development, none of which were tagged. 1.0.0 follows once packaging, presets and real cloud endpoints are verified.
@@ -120,7 +146,8 @@ Release candidate for 1.0.0. It replaces the 0.7.0, 0.8.0 and 1.0.0 version numb
 - One metadata-only JSONL log line per request, and `slm-router stats [--since]`.
 - `slm-router.example.toml`, CI (fmt, clippy, tests) and `scripts/bench.py`.
 
-[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v0.9.0-rc.1...HEAD
+[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v0.9.0-rc.2...HEAD
+[0.9.0-rc.2]: https://github.com/yashwardhan-rao/SLM_Router/compare/v0.9.0-rc.1...v0.9.0-rc.2
 [0.9.0-rc.1]: https://github.com/yashwardhan-rao/SLM_Router/compare/v0.6.0...v0.9.0-rc.1
 [0.6.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v0.4.0...v0.5.0
