@@ -353,6 +353,8 @@ cargo test --release
 cargo test --test live_cloud -- --ignored --test-threads=1 --nocapture
 ```
 
+Last run: all five passed on 2026-11-28 against Groq `openai/gpt-oss-120b` and Ollama `llama3.2:1b` (v0.9.0-rc.2, 15.9 s). OpenAI `gpt-6-luna` has not had a recorded run.
+
 **Reproduce the Rule 5 model.** Prompts and judge labels are tracked in `data/`; the scripts are standard-library Python.
 
 ```sh
