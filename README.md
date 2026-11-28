@@ -411,6 +411,7 @@ Completed work is ticked below. The full release history is in [CHANGELOG.md](CH
 - [x] v0.5.0: exact streaming token counts, `classifier_score` in the log, `stats` by reason and outcome
 - [x] v0.6.0: N tiers, `[[tier]]` config, failover and pins up the ladder, `tier` in the log
 - [x] v0.9.0-rc.1: `slm-router calibrate`, `init` with `[[tier]]` presets, `report`, config `version`, frozen log and `report --json` schemas, macOS build, Dockerfile, systemd unit
+- [x] v0.9.0-rc.2: pre-1.0 audit fixes (policy conflicts, proxy-free local tiers, per-tier read timeouts, graceful shutdown), `cargo audit` and Docker build in CI
 - [ ] v1.0.0: the stable release, once packaging, presets and real cloud endpoints are verified; semver from there on
 
 **Where 1.0 is headed.** One binary. Point your OpenAI SDK at it. It answers easy prompts with your local model, sends hard ones to the cheapest cloud model that can handle them, keeps every prompt on your machine when a `local-only` policy is set (by config or per request), and shows what it saved against an always-cloud baseline. In `auto` mode routing is by difficulty, not content: there is no PII or secret detection, so use `local-only` for anything sensitive.
