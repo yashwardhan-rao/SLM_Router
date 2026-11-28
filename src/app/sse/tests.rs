@@ -116,3 +116,50 @@ fn a_usage_chunk_without_a_final_newline_is_still_hidden_and_counted() {
     assert_eq!(out, CHAT_DELTA.as_bytes());
     assert_eq!(s.tokens(99), (7, 3, false));
 }
+
+/// Splits `bytes` at pseudo-random points (xorshift, so failures replay), often mid-UTF-8.
+fn random_chunks(bytes: &[u8], seed: u64) -> Vec<&[u8]> {
+    let (mut x, mut rest, mut out) = (seed | 1, bytes, Vec::new());
+    while !rest.is_empty() {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        let n = (x % 9) as usize + 1;
+        let (a, b) = rest.split_at(n.min(rest.len()));
+        out.push(a);
+        rest = b;
+    }
+    out
+}
+
+#[test]
+fn any_chunking_gives_the_same_bytes_and_counts_with_crlf_and_utf8() {
+    let delta = "data: {\"choices\":[{\"delta\":{\"content\":\"héllo wörld 👋🏽 日本\"}}]}";
+    let usage = "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":3}}";
+    for eol in ["\n", "\r\n"] {
+        let stream = [delta, "", delta, "", usage, "", "data: [DONE]", "", ""].join(eol);
+        let want = [delta, "", delta, "", "data: [DONE]", "", ""].join(eol);
+        for seed in 0..500 {
+            let chunks = random_chunks(stream.as_bytes(), seed);
+            let (out, s) = filtered(&chunks);
+            assert_eq!(
+                String::from_utf8(out).unwrap(),
+                want,
+                "seed {seed} eol {eol:?}"
+            );
+            assert_eq!(s.tokens(99), (7, 3, false), "seed {seed}");
+            // Without the usage chunk, the estimate counts chars, not UTF-8 bytes.
+            let no_usage = random_chunks(want.as_bytes(), seed);
+            let plain = no_usage.iter().fold(SseScan::default(), |mut s, c| {
+                s.feed(c);
+                s
+            });
+            let chars = "héllo wörld 👋🏽 日本".chars().count() * 2;
+            assert_eq!(
+                plain.tokens(99),
+                (99, (chars / 4) as u64, true),
+                "seed {seed}"
+            );
+        }
+    }
+}
