@@ -105,7 +105,7 @@ breaker_cooldown_ms = 30000
 
 [cloud]
 # Any OpenAI-compatible endpoint. This form sends Chat Completions tool calls to the cloud, so
-# use one that accepts them; Groq's is covered by the live tests (tests/live_cloud.rs) for tools, streaming usage and failover.
+# use one that accepts them; Groq's passed the live tests (tests/live_cloud.rs) for tools, streaming usage and failover on 2026-11-28.
 base_url = "https://api.groq.com/openai/v1"
 model = "openai/gpt-oss-120b"
 # Name of the environment variable that holds the cloud API key; `serve` refuses to start if it is unset.
