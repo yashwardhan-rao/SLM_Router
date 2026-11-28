@@ -2,6 +2,23 @@
 
 Notable changes to SLM_Router. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). From 1.0.0 on, the surface listed under Stability in [SPEC.md](SPEC.md) only changes in a major version; before 1.0.0 a minor version could change defaults or config.
 
+## [1.0.0] - 2026-11-28
+
+The first stable release. The surface listed under Stability in [SPEC.md](SPEC.md) (endpoints, config schema 1, log schema 1, `report --json` schema 1, the CLI and `decide()`) now only changes in a major version.
+
+### Added
+- `server.max_inflight_body_bytes` (default 256 MiB, at least `max_body_bytes`): a request-body budget shared by all open requests. Each request reserves its `Content-Length`, or `max_body_bytes` if it sends none, after auth and before its body is read. A request that does not fit waits instead of failing, so a burst of huge prompts can no longer exhaust memory.
+- `scripts/eval.py --pace SECONDS` waits before each request, so a live eval stays under a free-tier provider's rate limit.
+
+### Verified
+- All five live tests pass against Groq `openai/gpt-oss-120b` and Ollama `llama3.2:1b`.
+- The first measured bill: a 160-request eval on real Groq saved 41.4% against always-cloud (34.4% after charging misroutes back), with no easy prompt sent to cloud. The numbers are in the README.
+- Ollama sends a non-streamed reply's headers only when generation ends, so on a local tier the first-byte timeout bounds the whole non-streamed answer. The rc.2 note that long answers are no longer cut off once their headers arrive therefore applies to remote tiers, not Ollama. Stream long local answers, or raise `first_byte_timeout_ms`.
+- The OpenAI preset (`gpt-6.2-sol`) is documented from OpenAI's docs and has not been called by the live tests.
+
+### Documentation
+- How to rotate the log safely: it is reopened on every write, so moving it aside works.
+
 ## [0.9.0-rc.2] - 2026-11-28
 
 Second release candidate for 1.0.0: fixes from a pre-1.0 audit. Four of them change behaviour you can see; check them before upgrading.
@@ -146,7 +163,8 @@ Release candidate for 1.0.0. It replaces the 0.7.0, 0.8.0 and 1.0.0 version numb
 - One metadata-only JSONL log line per request, and `slm-router stats [--since]`.
 - `slm-router.example.toml`, CI (fmt, clippy, tests) and `scripts/bench.py`.
 
-[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v0.9.0-rc.2...HEAD
+[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v0.9.0-rc.2...v1.0.0
 [0.9.0-rc.2]: https://github.com/yashwardhan-rao/SLM_Router/compare/v0.9.0-rc.1...v0.9.0-rc.2
 [0.9.0-rc.1]: https://github.com/yashwardhan-rao/SLM_Router/compare/v0.6.0...v0.9.0-rc.1
 [0.6.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v0.5.0...v0.6.0
