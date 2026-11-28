@@ -20,3 +20,21 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      # Fails on any RustSec advisory against a crate in Cargo.lock.
+      - run: cargo audit
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Nothing publishes the image, so this is the only thing stopping the Dockerfile rotting.
+      - run: docker build -t slm-router .
+      - run: docker run --rm slm-router --version
