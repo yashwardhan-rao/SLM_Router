@@ -2,7 +2,7 @@
 
 Headless, OpenAI-compatible LLM router. Routes each `/v1/chat/completions` request to a local Ollama model or a cloud model based on complexity and policy. Both targets speak OpenAI-compatible `/v1/chat/completions`, so there is no provider translation layer. Backend only: no UI, no dashboard.
 
-`README.md` is the architecture reference (4-stage pipeline, model tiers). It is a design doc, not a spec of what exists. Check the code before assuming a stage is implemented.
+`README.md` is the user-facing overview and `SPEC.md` the behaviour reference. Both can lag the code: check `src/` before assuming something is implemented.
 
 ## Stack
 

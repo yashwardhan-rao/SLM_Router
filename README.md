@@ -1,6 +1,6 @@
 # SLM_Router
 
-A headless, single-binary, OpenAI-compatible proxy that sends each chat request to a local Ollama model or a cloud model, keeps sessions pinned to warm caches, and logs the latency and cloud spend of every decision.
+A headless, single-binary, OpenAI-compatible proxy that sends each chat request to a local Ollama model or a cloud model, keeps each conversation on one tier, and logs every routing decision with its latency, token counts and an estimate of the cloud cost it avoided.
 
 [![CI](https://github.com/yashwardhan-rao/SLM_Router/actions/workflows/ci.yml/badge.svg)](https://github.com/yashwardhan-rao/SLM_Router/actions/workflows/ci.yml)
 [![Release](https://github.com/yashwardhan-rao/SLM_Router/actions/workflows/release.yml/badge.svg)](https://github.com/yashwardhan-rao/SLM_Router/actions/workflows/release.yml)
@@ -11,12 +11,12 @@ The v1 scope is defined in [SPEC.md](SPEC.md). Development rules are in [CLAUDE.
 
 ## Problem and why Rust
 
-Developers who run a local model and also pay for a cloud model tend to send everything to the cloud, because switching by hand is tedious. They overpay for trivial requests, send sensitive prompts off-machine, and have no record of what a local model could have saved. Routing per request naively also thrashes the local prompt/KV cache. Existing gateways tend to be heavy: a Python runtime, a UI, a database, or a provider-translation layer.
+Developers who run a local model and also pay for a cloud model tend to send everything to the cloud, because switching by hand is tedious. They overpay for trivial requests, send sensitive prompts off-machine, and have no record of what a local model could have saved. Many popular gateways also bring a Python runtime, a UI, a database or a provider-translation layer; this project aims for none of those.
 
-- **One static binary, no runtime.** `cargo build --release` produces a single ~7.7 MB executable (Linux and Windows builds are attached to each release). No Python environment, database, UI or background service to run alongside it.
-- **Routing inside the request path, with no I/O.** `decide()` is a pure function. The Rule 5 classifier is a 64 KB int8 model embedded in the binary and scores a 2 KB prompt in under 50 µs, a budget enforced by a release-mode test.
-- **Session pinning keeps caches warm.** A conversation stays on its target, and a pin only ever escalates local to cloud, so a session never falls back to a cold local cache or silently downgrades in quality.
-- **No translation layer.** Ollama and the cloud both speak OpenAI-compatible `/v1`, so the body is forwarded as received and unknown fields pass through untouched. The one addition: streamed chat requests ask for `stream_options.include_usage`, so token counts are exact, and the extra usage chunk is hidden from clients that did not ask for it. Clients change only `base_url`.
+- **One self-contained binary, no runtime.** `cargo build --release` produces a single ~7.7 MB executable (Linux, Windows and macOS builds are attached to each release; the Linux one links the system glibc). No Python environment, database, UI or background service to run alongside it.
+- **Routing inside the request path, with no I/O.** `decide()` is a pure function. The Rule 5 classifier is a 64 KB int8 model embedded in the binary and scores a 2 KB prompt in about 30 µs on a Ryzen 5 7500X3D. A release-mode test checks a 50 µs budget; it runs with `cargo test --release`, not in CI, whose shared runners are too noisy for a timing gate.
+- **Session pinning keeps a conversation on one tier.** A pin only ever moves up the ladder, so a conversation never drops back to a weaker model mid-way. It does not by itself make the local cache warmer: Ollama reuses a cached prompt prefix whatever the session, and the [A/B below](#v1-local-benchmark) found no measurable difference. It matters when a conversation would otherwise switch models between turns.
+- **No translation layer.** Ollama and the cloud both speak OpenAI-compatible `/v1`, so there is no format conversion and unknown fields pass through untouched. Chat bodies are parsed and re-serialised (so key order may change), `model` is rewritten to the chosen tier's model, and streamed chat requests also ask for `stream_options.include_usage`, so token counts are exact; that extra usage chunk is hidden from clients that did not ask for it. Clients change only `base_url`. Note that any `model` the router does not recognise means auto, so an app hard-coded to a cloud model name may now be answered by the local model.
 
 ## Architecture
 
@@ -48,7 +48,7 @@ flowchart TD
 
 Notes on the diagram:
 
-- **Policy** is `auto`, `local-only` or `cloud-only`. Clients can tighten it per request with `X-Router-Policy`, never loosen it. A forced model that conflicts with the policy returns 400.
+- **Policy** is `auto`, `local-only` or `cloud-only`. Clients can narrow `auto` per request with `X-Router-Policy`; under `local-only` or `cloud-only`, a header naming the other policy is a 400 `policy_conflict`. A client can never loosen the config. A forced model that conflicts with the policy returns 400.
 - **Failover** happens only before the first byte reaches the client, so a reply is never spliced from two models. Failovers do not pin. There is no fallback from cloud to local.
 - **Circuit breaker:** after `breaker_failures` (2) consecutive unreachable or 5xx replies, local is skipped for `breaker_cooldown_ms` (30 s), then one probe is let through. It is per process and in memory.
 - **Stateful `/v1/responses` requests** (`previous_response_id`, `conversation`, `store: true`, `background: true` or an `item_reference` input) always go to cloud, because Ollama ignores those fields. See [`/v1/responses` details](#v1responses-details).
@@ -92,7 +92,8 @@ output_per_mtok = 10.00
 - Each request goes to the cheapest tier the policy allows that passes the stateful, capability, context and Rule 5 checks. Hard prompts go to the cheapest `hard` tier.
 - `local-only` keeps requests on `local = true` tiers. `cloud-only` keeps them off those tiers.
 - Pins and failover only move up the ladder. Each tier has its own circuit breaker; set `breaker_failures = 0` to turn it off.
-- `slm-router/<name>` forces a tier. The `slm-router/local` and `slm-router/cloud` aliases force the cheapest local or remote tier.
+- `slm-router/<name>` forces a tier. The `slm-router/local` and `slm-router/cloud` aliases force the cheapest local or remote tier. A tier named `local` must set `local = true`, and one named `cloud` must not.
+- Per-tier timeouts: `first_byte_timeout_ms` (default 15000 on local tiers, none on remote ones) and `read_timeout_ms` (default 120000, also how long a streaming client may stop reading). Local tiers never use an HTTP proxy.
 - `saved_usd` is measured against the top tier. The prices above are the providers' listed standard rates on 2026-11-28; check them before relying on the figure.
 - Anthropic's OpenAI-compatible endpoint is not a supported tier yet: it rejects common client fields (any `temperature` below 1 on current models, a non-default `top_p`, `n` > 1, `json_object`) and has no `/v1/responses`. The example config explains the details.
 - Each log line records the tier that answered in `tier`, and `target` still says `local` or `cloud`.
@@ -181,12 +182,14 @@ No image is published to a registry. For a Linux host, [`contrib/slm-router.serv
   - "Misroute-adjusted" charges each wrongly local prompt again at cloud price, as if it were re-asked.
   - Routing latency is the median, over prompts, of the median of 11 runs. A run covers feature extraction, the routing decision and the logged classifier score, on a Ryzen 5 7500X3D.
 - **Results.**
-  - SLM_Router routes the most traffic locally and makes the largest raw saving. It beats the length heuristic tuned out of sample on accuracy, at 86.7% against 79.2%.
+  - The trade-off in one line: SLM_Router keeps the most traffic local (63.3%), but it also keeps 26.7% of the `cloud` prompts local, so about one hard prompt in four gets the small model's answer. The out-of-sample length cutoff keeps none local, at 79.2% accuracy against the router's 86.7%. Once misroutes are charged back, the router's saving (49.6%) is about the same as a length cutoff's.
   - The cutoff tuned on this same dataset scores higher, but its threshold was chosen on the test data. It also exploits a length gap in these prompts: 66 characters on average for `local`, 177 for `cloud`.
   - SLM_Router's weakness is short hard prompts with no cue words. Most of its 16 false-local prompts are multi-hop trivia and short logic puzzles, which puts reasoning at 62.5% accuracy and trivia at 79.2%; every other category is at 95.8% or more. Once misroutes are charged back, its saving (49.6%) is close to the in-sample cutoff's (48.7%).
 - **Read with care.** 120 prompts is a small sample, and one person wrote and labelled them all. The labels are a judgement of whether a ~1B local model's answer would usually be acceptable, not judged model output. The prompts are single-turn English, and there are no tools, images or long contexts, where rules 3 and 4 would act.
 
 ## Benchmarks and evaluation
+
+**What these numbers rest on.** No figure in this section was measured against a paid cloud provider. The live runs use `qwen2.5-coder:7b` on Ollama as a stand-in cloud, the dollar figures use listed or placeholder prices, and the routing benchmark assumes 300 output tokens per request. They show how the router routes and what it would save at those prices, not a measured bill. Checking real cloud endpoints is a 1.0 prerequisite (see the roadmap).
 
 ### Rule 5: keywords (v0.3.0) vs embedded classifier (v0.4.0)
 
@@ -215,7 +218,7 @@ One `scripts/eval.py` run on the release binary, with `llama3.2:1b` as local and
 | Hard prompts answered by the 1B model | 32 | 10 |
 | `saved_usd`, raw / misroute-adjusted | 0.169 / 0.101 | 0.120 / 0.100 |
 
-Why the dollars did not move: most of the raw saving the keyword router appeared to make came from hard prompts wrongly kept on the 1B model. Once those misroutes are charged back at cloud price, savings are flat (0.101 vs 0.100), and 22 fewer hard prompts get a 1B answer. The gain is quality, not cost. The failover drill is unchanged: from the third request onward, a dead local fails over in about 100 to 160 ms.
+Why the dollars did not move: most of the raw saving the keyword router appeared to make came from hard prompts wrongly kept on the 1B model. Once those misroutes are charged back at cloud price, savings are flat (0.101 vs 0.100), and 22 fewer hard prompts get a 1B answer. The gain is quality, not cost: better answers for the same spend, a strict improvement in quality per dollar. (Both columns still save against always-cloud; the offline benchmark above puts that at 49.6% after misroute charge-back.) The failover drill is unchanged: from the third request onward, a dead local fails over in about 100 to 160 ms.
 
 ### v0.5.0: exact token counts on streams
 
@@ -269,10 +272,11 @@ One run of `python scripts/bench.py --skip-complex` against a release build (`se
 | `server.max_body_bytes` | 64 MiB | Largest request body. |
 | `server.request_stream_usage` | `true` | Ask for exact token usage on streamed chat requests (hidden from clients that did not ask). Turn off if an upstream rejects `stream_options`. |
 | `[[tier]]` | none | A cost-ordered ladder replacing `[local]`, `[cloud]` and `[pricing]`; per-tier keys are in [More than two tiers](#more-than-two-tiers-v060) and the example config. |
-| `local.base_url`, `local.model` | Ollama `/v1`, `llama3.2` | Local target. |
-| `local.first_byte_timeout_ms` | 15000 | Wait before failing over; keep it above a cold model load. |
+| `local.base_url`, `local.model` | required (example: Ollama `/v1`, `llama3.2`) | Local target. Local tiers never go through an HTTP proxy. |
+| `local.first_byte_timeout_ms` | 15000 | Wait for the response headers (and a stream's first chunk) before failing over; keep it above a cold model load. Ollama sends a non-streamed reply's headers only when generation ends, so a non-streamed local answer must finish within it. |
+| `local.read_timeout_ms`, `cloud.read_timeout_ms` | 120000 | Longest silence on one read from the upstream, and how long a streaming client may stop reading. Connections also have a 10 s connect timeout and follow no redirects. |
 | `local.breaker_failures`, `local.breaker_cooldown_ms` | 2, 30000 | Circuit breaker. `0` disables it. |
-| `cloud.base_url`, `cloud.model`, `cloud.api_key_env` | Groq, `openai/gpt-oss-120b` (in the example config), `GROQ_API_KEY` | Cloud target; the key is read from the named variable. |
+| `cloud.base_url`, `cloud.model`, `cloud.api_key_env` | Groq, `openai/gpt-oss-120b` (in the example config), `GROQ_API_KEY` | Cloud target; the key is read from the named variable, and `serve` refuses to start if it is unset or empty. |
 | `routing.local_supports_tools` | `false` | Skip Rule 3 for a local model that handles tools and images. |
 | `routing.local_max_context_tokens` | 4096 | Match Ollama's loaded context. 512 is reserved for the reply. |
 | `routing.complex_prompt_tokens` | 1500 | Rule 5 length trigger. |
@@ -303,7 +307,7 @@ python scripts/eval.py --bench                              # offline routing be
 slm-router route --prompts FILE [--config FILE]             # hidden, unstable: routing decision and time per prompt, for --bench
 ```
 
-**Calibrating the classifier on your own models.** `calibrate` reads JSONL rows of `{"prompt": "...", "label": "local" | "cloud"}`, where `cloud` means your local model's answer was not good enough. It scores each prompt with the embedded classifier, exactly as the router logs `classifier_score`, and suggests the `classifier_threshold` with the best F1 at catching `cloud` prompts. `--min-local-recall 0.95` instead catches the most cloud prompts while keeping at least 95% of local prompts local, and `--max-false-local 0.05` keeps the most local prompts local while letting at most 5% of cloud prompts stay local. Because the suggestion optimises a target rather than keeping every local prompt local, one noisy or mislabelled prompt cannot push it to an extreme. Before the suggestion it prints a table comparing the suggested threshold, the current one, and the strict keep-every-local-prompt threshold (the rule `scripts/train.py` uses), each with local retention, false-local rate and accuracy on your file:
+**Calibrating the classifier on your own models.** `calibrate` reads JSONL rows of `{"prompt": "...", "label": "local" | "cloud"}`, where `cloud` means your local model's answer was not good enough. It scores each prompt with the embedded classifier, exactly as the router logs `classifier_score`, and suggests the `classifier_threshold` with the best F1 at catching `cloud` prompts. `--min-local-recall 0.95` instead catches the most cloud prompts while keeping at least 95% of local prompts local, and `--max-false-local 0.05` keeps the most local prompts local while letting at most 5% of cloud prompts stay local. Because the suggestion optimises a target rather than keeping every local prompt local, it is far less sensitive to one noisy or mislabelled prompt than the strict rule. Before the suggestion it prints a table comparing the suggested threshold, the current one, and the strict keep-every-local-prompt threshold (the rule `scripts/train.py` uses), each with local retention, false-local rate and accuracy on your file:
 
 ```
                         threshold  local kept  false local  accuracy
@@ -314,13 +318,13 @@ strict (keep all)           0.945      100.0%        41.1%     80.1%
 
 Paste the value into `[routing]`; the config is never rewritten. Build the file from prompts you actually send, labelling each by whether your local model's answer was good enough. The log cannot supply them: it holds metadata only, never prompt text. Retraining the model itself still uses the Python pipeline below.
 
-**Request headers:** `X-Session-Id` (explicit session for pinning), `X-Router-Policy` (tighten policy for one request), `Authorization: Bearer $ROUTER_API_KEY` (when set). The client's `Authorization` header is never forwarded upstream.
+**Request headers:** `X-Session-Id` (explicit session for pinning), `X-Router-Policy` (narrow an `auto` config for one request; naming the other policy under `local-only` or `cloud-only` is a 400 `policy_conflict`), `Authorization: Bearer $ROUTER_API_KEY` (when set). The client's `Authorization` header is never forwarded upstream.
 
 **Endpoints:** `POST /v1/chat/completions`, `POST /v1/responses` (streaming and non-streaming), `GET /v1/models` (lists `slm-router/auto`, the `slm-router/local` and `slm-router/cloud` aliases that resolve, and every tier name).
 
 ### `/v1/responses` details
 
-- The body is forwarded as received; only `model` is rewritten. Routing, pinning, failover and logging work as for chat. Usage comes from `usage.input_tokens` / `output_tokens`, or from the `response.completed` event when streaming.
+- The body is forwarded as received (not re-serialised); only `model` is rewritten. Routing, pinning, failover and logging work as for chat. Usage comes from `usage.input_tokens` / `output_tokens`, or from the `response.completed` event when streaming.
 - Stateful requests always go to cloud. Forced local or `local-only` returns 400 `stateful_requires_cloud`. A `null` or `false` value is not stateful.
 - Stateful chains must start on cloud. If the first turn was served locally and a later turn sends its `previous_response_id`, the cloud's own error (usually 404) is relayed unchanged. Once a session reaches cloud, its pin keeps it there.
 - An upstream without `/v1/responses` (404 or 405 without an OpenAI error body) yields 501 `responses_unsupported`, which never triggers failover.
@@ -366,7 +370,7 @@ python scripts/corpus.py answer                           # llama3.2:1b answers 
 python scripts/corpus.py label --judge-base URL --judge-model M
 ```
 
-The shipped corpus has 1,808 synthetic prompts generated by `gemini-3.5-flash-lite`. Each is labelled by whether `llama3.2:1b`'s own answer passed the same model acting as judge; the judge agreed with the hand labels on 29 of 30 dev prompts. Generated prompts that overlap any eval fixture prompt (word-bigram Jaccard ≥ 0.5) are dropped.
+The shipped corpus has 1,808 synthetic prompts generated by `gemini-3.5-flash-lite`. Each is labelled by whether `llama3.2:1b`'s own answer passed the same Gemini model acting as judge; the judge agreed with the hand labels on 29 of 30 dev prompts. One model both wrote the prompts and judged the answers, and the agreement check is 30 prompts, so treat the labels as a reasonable proxy rather than ground truth. Generated prompts that overlap any eval fixture prompt (word-bigram Jaccard ≥ 0.5) are dropped.
 
 **Conventions.** Every source file stays under 200 lines. Commits follow Conventional Commits. See [CLAUDE.md](CLAUDE.md).
 
@@ -376,13 +380,13 @@ The shipped corpus has 1,808 synthetic prompts generated by `gemini-3.5-flash-li
 src/
   main.rs, cli.rs        serve, stats, report, calibrate, route and init subcommands
   route.rs               offline routing decisions for benchmarks
-  calibrate.rs, init.rs  classifier_threshold from labelled prompts; example config writer
+  calibrate/, init.rs    classifier_threshold from labelled prompts; example config writer
   config/                typed, validated TOML config; [[tier]] ladder and legacy desugar
   schema.rs, errors.rs   request types and OpenAI-style errors
   routing/               pure decide(): tier ladder, policy, rules, complexity cues, classifier
   session/               in-memory pin table with TTL and LRU eviction
   app/                   axum handlers: chat, responses, dispatch (route, fail over, pin, relay), SSE relay, log guard, telemetry
-  upstream.rs, circuit.rs  upstream HTTP client and local circuit breaker
+  upstream.rs, circuit.rs  per-tier upstream HTTP clients and circuit breakers
   tokens.rs              symbol-density token estimate
   logging.rs, stats/     JSONL log; one summary rendered as stats text, Markdown report or JSON
 scripts/                 corpus.py, judge.py, train.py, features.py, eval.py, routing_bench.py, bench.py
@@ -409,7 +413,7 @@ Completed work is ticked below. The full release history is in [CHANGELOG.md](CH
 - [x] v0.9.0-rc.1: `slm-router calibrate`, `init` with `[[tier]]` presets, `report`, config `version`, frozen log and `report --json` schemas, macOS build, Dockerfile, systemd unit
 - [ ] v1.0.0: the stable release, once packaging, presets and real cloud endpoints are verified; semver from there on
 
-**Where 1.0 is headed.** One binary. Point your OpenAI SDK at it. It answers easy prompts with your local model, sends hard ones to the cheapest cloud model that can handle them, never lets private prompts leave your machine, and shows how much you saved.
+**Where 1.0 is headed.** One binary. Point your OpenAI SDK at it. It answers easy prompts with your local model, sends hard ones to the cheapest cloud model that can handle them, keeps every prompt on your machine when a `local-only` policy is set (by config or per request), and shows what it saved against an always-cloud baseline. In `auto` mode routing is by difficulty, not content: there is no PII or secret detection, so use `local-only` for anything sensitive.
 
 | Version | Theme | Main items |
 | :--- | :--- | :--- |
