@@ -21,7 +21,8 @@ bind = "127.0.0.1:8080"
 #   "auto"        route by content (default)
 #   "local-only"  never call the cloud; fail with 503 if the local model is down
 #   "cloud-only"  always use the cloud model
-# A client can send `X-Router-Policy` to make this stricter for one request, never looser.
+# A client can send `X-Router-Policy` to narrow "auto" for one request. Under "local-only" or
+# "cloud-only", a header naming the other policy is rejected with 400 policy_conflict.
 policy = "auto"
 
 # Largest request body in bytes. Requests with base64 images can be several MB. Default: 64 MiB.
@@ -34,7 +35,8 @@ request_stream_usage = true
 # replace [local], [cloud] and [pricing] with a [[tier]] list, cheapest first (README has a full
 # example). Per tier: name, base_url, model, api_key_env, local, supports_tools,
 # max_context_tokens, stateful, hard, input_per_mtok + output_per_mtok, first_byte_timeout_ms,
-# breaker_failures (0 disables), breaker_cooldown_ms. With [[tier]], the [routing] keys
+# read_timeout_ms, breaker_failures (0 disables), breaker_cooldown_ms. A tier named "local" must
+# set local = true, and one named "cloud" must not. With [[tier]], the [routing] keys
 # local_supports_tools and local_max_context_tokens are ignored; set them on each tier.
 #
 # Presets to copy from. Prices are USD per million tokens, standard tier, as listed on each
@@ -87,8 +89,13 @@ model = "llama3.2"
 
 # How long to wait for the first byte before failing over to the cloud (auto-routed requests only).
 # Keep this longer than a cold model load; a short value sends requests to the cloud that
-# should have stayed local. Default: 15000.
+# should have stayed local. It covers the response headers (and a stream's first chunk); Ollama sends
+# a non-streamed reply's headers only when it is done, so non-streamed answers must finish within it.
+# Default: 15000. Local tiers never go through an HTTP proxy.
 first_byte_timeout_ms = 15000
+# Longest silence on one read from this upstream, and how long a streaming client may stop
+# reading, before the request is ended. Default: 120000. (Also settable under [cloud].)
+# read_timeout_ms = 120000
 
 # Circuit breaker: after this many consecutive failures (unreachable or 5xx) local is skipped for
 # breaker_cooldown_ms, then one probe request is let through. Skipped auto requests go to the cloud
@@ -98,15 +105,15 @@ breaker_cooldown_ms = 30000
 
 [cloud]
 # Any OpenAI-compatible endpoint. This form sends Chat Completions tool calls to the cloud, so
-# use one that accepts them; Groq's is live-tested for tools, streaming usage and failover.
+# use one that accepts them; Groq's is covered by the live tests (tests/live_cloud.rs) for tools, streaming usage and failover.
 base_url = "https://api.groq.com/openai/v1"
 model = "openai/gpt-oss-120b"
-# Name of the environment variable that holds the cloud API key.
+# Name of the environment variable that holds the cloud API key; `serve` refuses to start if it is unset.
 api_key_env = "GROQ_API_KEY"
 
 [routing]
 # Rules run in order and the first match wins:
-#   1. forced model (slm-router/local or slm-router/cloud) or policy
+#   1. forced model (slm-router/local, slm-router/cloud or slm-router/<tier name>) or policy
 #   2. an existing session pin (a session can move local -> cloud, never back)
 #   3. images, tools, tool_choice or a JSON-schema response_format -> cloud
 #   4. prompt longer than local_max_context_tokens minus 512 reserved for the reply -> cloud
@@ -138,6 +145,7 @@ cue_min_chars = 0
 # Optional. Prices of the cloud model in USD per million tokens. They drive the `saved_usd`
 # figure (what a locally served request would have cost on the cloud). Without this table
 # `saved_usd` is null in the log and `n/a` in `slm-router stats`. Set your provider's real prices.
+# Example values: Groq openai/gpt-oss-120b's listed rate on 2026-11-28, not a guarantee.
 # [pricing]
 # input_per_mtok = 0.15
 # output_per_mtok = 0.60

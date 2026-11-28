@@ -2,7 +2,7 @@
 
 ## Problem Statement
 
-Developers who run a local Ollama model and also pay for a cloud model send every request to the cloud, because switching by hand is tedious and risky. They overpay for simple requests, lose privacy on sensitive ones, and have no record of what a local model could have saved them. Naive per-request routing also thrashes the local model's warm prompt/KV cache: a conversation that bounces between targets pays full prefill cost every turn. Existing gateways are heavy, need a UI or database, or translate between provider formats.
+Developers who run a local Ollama model and also pay for a cloud model send every request to the cloud, because switching by hand is tedious and risky. They overpay for simple requests, lose privacy on sensitive ones, and have no record of what a local model could have saved them. Naive per-request routing also lets a conversation bounce between models from turn to turn. Many popular gateways are heavy, need a UI or database, or translate between provider formats.
 
 ## Solution
 
@@ -23,7 +23,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 11. As a power user with a capable local model, I want a `local_supports_tools` setting, so that I can keep tool-using requests local.
 12. As an app developer, I want prompts that exceed the local context limit routed to cloud, so that requests do not fail on the local model.
 13. As an app developer, I want every response to say which model answered, so that I can see the routing from the client side.
-14. As an app developer, I want multi-turn conversations to stay on the same target, so that the local KV/prompt cache stays warm and follow-ups are fast.
+14. As an app developer, I want multi-turn conversations to stay on the same target, so that a conversation does not switch models between turns.
 15. As an app developer, I want to send `X-Session-Id` to define a session explicitly, so that pinning is exact.
 16. As an app developer, I want a session derived automatically from the system prompt and first user message when I send no header, so that pinning works with unmodified clients.
 17. As an app developer, I want a conversation that outgrows the local model to escalate to cloud and stay there, so that I never bounce back to a cold cache.
@@ -37,7 +37,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 25. As an operator, I want a config default policy that clients can only tighten via `X-Router-Policy`, never loosen, so that a client cannot break my privacy rule.
 26. As an app developer, I want a 400 when my forced model conflicts with the effective policy, so that I learn about the conflict instead of getting a surprise route.
 27. As an app developer, I want a request to fail over to cloud automatically when Ollama is down, refuses connections, returns a 5xx, or sends no first byte in time, so that my app stays available.
-28. As an operator, I want `local_first_byte_timeout_ms` configurable with a default of 15000, so that cold model loads do not trigger false failovers.
+28. As an operator, I want the local `first_byte_timeout_ms` configurable with a default of 15000, so that cold model loads do not trigger false failovers.
 29. As an operator, I want connection-refused to fail over immediately, so that "Ollama isn't running" costs no waiting.
 30. As an operator, I want failover only before any bytes reach the client, so that responses are never spliced from two models.
 31. As an app developer, I want cloud 429 and 5xx errors passed through with their original status and body, so that my existing retry logic works.
@@ -76,7 +76,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 - Unknown request fields are preserved and forwarded. Known fields the router reads (model, messages, stream, tools, tool_choice, response_format) are typed.
 
 **Tiers (v0.6.0)**
-- `[[tier]]` entries form a ladder in config order, cheapest first; it is never re-sorted. Each tier has a name, base URL, model, optional key env var, and flags: `local` (on this machine), `supports_tools`, `max_context_tokens`, `stateful` (keeps `/v1/responses` state), `hard` (may take prompts Rule 5 calls hard), optional input/output prices (both or neither, >= 0), first-byte timeout (default 15000 for local tiers, none otherwise) and its own circuit breaker (`breaker_failures` default 2, 0 disables; `breaker_cooldown_ms` default 30000).
+- `[[tier]]` entries form a ladder in config order, cheapest first; it is never re-sorted. Each tier has a name, base URL, model, optional key env var, and flags: `local` (on this machine), `supports_tools`, `max_context_tokens`, `stateful` (keeps `/v1/responses` state), `hard` (may take prompts Rule 5 calls hard), optional input/output prices (both or neither, >= 0), first-byte timeout (`first_byte_timeout_ms`, default 15000 for local tiers, none otherwise; it covers the response headers, plus the first chunk of a stream, never the rest of the body), a per-read timeout (`read_timeout_ms`, default 120000; it also limits how long a streaming client may stop reading) and its own circuit breaker (`breaker_failures` default 2, 0 disables; `breaker_cooldown_ms` default 30000, capped at a day). Both timeouts must be > 0. A tier named `local` must be `local = true` and one named `cloud` must not. Every upstream connection has a 10 s connect timeout and follows no redirects; local tiers never use an HTTP proxy, while remote tiers honour the usual proxy variables.
 - The legacy `[local]` + `[cloud]` form desugars to a two-tier ladder named `local` and `cloud` with v0.5.0 behaviour: cloud supports tools, any context, stateful and hard, uses `[pricing]`, and has no breaker. The two forms cannot be mixed.
 - Routing picks the cheapest tier the policy allows (`local-only`: local tiers, `cloud-only`: the rest) that passes, in order, the stateful, capability, context and Rule 5 checks. The logged reason is the first check the cheapest allowed tier fails. If no tier passes all, Rule 5 is dropped and then capability, taking the highest tier left; if none can serve the stateful and context needs, 400. A policy that allows no tier is a policy conflict, and one that allows exactly one tier logs `policy`.
 - `slm-router/<name>` forces a tier. `slm-router/local` and `slm-router/cloud` force the cheapest local or non-local tier, unless a tier has that name, and return 400 `model_not_found` when there is no such tier. `/v1/models` lists `auto`, the aliases that resolve, and every tier name.
@@ -111,18 +111,18 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 - `slm-router calibrate --labels FILE` tunes the threshold on the user's own prompts. Input is JSONL `{"prompt", "label": "local" | "cloud"}`, other fields ignored, blank lines skipped; a malformed line or unknown label is an error naming its 1-based line. Each prompt is scored as a one-message request, exactly as the log's `classifier_score` (even when the configured threshold disables the classifier). Prompts over `complex_prompt_tokens` are skipped and counted. Rule 5 is applied as the router applies it: a row goes to cloud when its cues reach `complexity_threshold` or its score reaches the threshold. Candidate thresholds are one per gap between distinct scores (midway, on 3 decimals; above the top score, that score plus 0.02; ties are never split), and the suggestion is the candidate that best meets the target: by default the best F1 with `cloud` as the positive class (ties: higher local retention; needs at least one `cloud` row); with `--min-local-recall R`, the most `cloud` rows caught among candidates keeping at least R of `local` rows local (an error if cues alone make R unreachable); with `--max-false-local F`, the most `local` rows kept among candidates keeping at most F of `cloud` rows local. The two flags take 0 to 1 and exclude each other. No scored `local` row is an error. Before the suggestion it prints a table of threshold, local retention, false-local rate and accuracy for the suggestion, the current threshold, and the strict rule (the most `local` rows kept, then the most `cloud` rows caught: the `scripts/train.py` rule). It notes when the value is above 1.0 (disables the classifier) and warns under 20 `local` rows. It never writes the config and does no I/O beyond reading the two files.
 
 **Policy**
-- Values: `auto` (default), `local-only`, `cloud-only`. Set in config and tightened per request via `X-Router-Policy`. A header can never loosen the config.
+- Values: `auto` (default), `local-only`, `cloud-only`. Set in config and narrowed per request via `X-Router-Policy`. Under `auto` the header picks any policy; under `local-only` or `cloud-only` a header naming the other one is a 400 `policy_conflict`, never overridden. A header can never loosen the config.
 - Under `local-only`, capability and context rules do not push to cloud; context overflow returns 400 with a context-length error, and local failure returns 503.
 
 **Sessions and pinning**
 - Session id comes from `X-Session-Id` when present, otherwise a one-way hash of the system prompt plus first user message. The log records which source was used.
-- In-memory table with idle TTL (config, default 300 s, documented as "match your OLLAMA_KEEP_ALIVE"), max size (default 10,000) and LRU eviction. TTL refreshes on each request. Concurrent requests on one session are allowed; first writer wins the pin. Nothing is persisted.
+- In-memory table with idle TTL (config, default 300 s, documented as "match your OLLAMA_KEEP_ALIVE"), max size (default 10,000) and LRU eviction. TTL refreshes on each successful auto-routed request (failovers, forced requests and error replies neither pin nor refresh). Concurrent requests on one session are allowed; the highest tier any of them reaches wins the pin. Nothing is persisted.
 - A pin to local may move to cloud by escalation. Failovers do not pin. A pin to cloud never moves to local.
 
 **Failure handling**
-- Local connection refused, 5xx, or no first byte within `local_first_byte_timeout_ms` (default 15000) fails over to cloud, only before any bytes are sent to the client. The reason is `local_unavailable`, and the session is not pinned.
+- Local connection refused, 5xx, or no response headers (or, when streaming, no first chunk) within the local `first_byte_timeout_ms` (default 15000) fails over to cloud, only before any bytes are sent to the client. The reason is `local_unavailable`, and the session is not pinned.
 - A circuit breaker opens after `breaker_failures` (default 2) consecutive local failures (unreachable or 5xx). For `breaker_cooldown_ms` (default 30000) local is skipped, then one probe is let through. A skipped auto request fails over with reason `circuit_open` and `failed_over` set. A skipped forced-local or `local-only` request returns 503.
-- Errors from the chosen target are the client's errors: status and body pass through unchanged, with no retry and no cross-target fallback. The only exception is the local-to-cloud failover above.
+- Errors from the tier that finally answers are the client's errors: status, body and the headers `content-type`, `retry-after`, `x-ratelimit-*` and `x-request-id` pass through unchanged (other upstream headers are dropped), with no retry. The only cross-tier fallback is the pre-first-byte failover up the ladder (see **Tiers**); forced requests and the top tier never fall back. A router-originated 502 never includes the upstream URL.
 - Mid-stream upstream failure ends the SSE stream with an OpenAI-style error event and logs a partial record. Client disconnect cancels the upstream request and logs tokens counted so far. There is no mid-stream failover.
 - All router-originated errors use the OpenAI error body shape with correct HTTP status codes.
 
@@ -131,16 +131,17 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 - Streamed chat requests get `stream_options.include_usage: true` (other `stream_options` keys are kept), so the upstream sends a usage chunk. If the client did not set it, that `choices: []` chunk and its blank line are dropped from the relayed stream; no other byte is changed. On a streamed request, a `stream_options` that is not an object or null is rejected with 400; non-streamed bodies are forwarded as received. `server.request_stream_usage = false` turns all of this off. `/v1/responses` streams already carry usage and are untouched.
 
 **Security**
-- Binds to loopback by default. Binding elsewhere is an explicit flag and requires `ROUTER_API_KEY`, otherwise startup fails.
-- Optional bearer token protects the router. Cloud keys are read from the environment variable named in config. The client's Authorization header is never forwarded upstream.
+- Binds to loopback by default. Binding elsewhere (`--bind` or `server.bind`) requires `ROUTER_API_KEY`, otherwise startup fails.
+- Optional bearer token protects the router. The `Bearer` scheme is matched case-insensitively and the token in constant time. Cloud keys are read from the environment variable named in config; `serve` refuses to start when a named variable is unset or empty. The client's Authorization header is never forwarded upstream.
+- Header-derived session ids are logged as sent; fingerprint ids are a hash keyed per process, so they cannot be recomputed from a guessed prompt and change on restart.
 
 **Config and CLI**
 - Single TOML file with an optional top-level `version` (absent or 1; any other value is rejected at load, since v0.9.0-rc.1) and sections for server, local + cloud or `[[tier]]`, routing, pricing, session and log. Secrets are never in the file; the config names the env var. Loaded once at startup into typed, validated structs; no hot reload. Invalid config exits non-zero with a clear message.
-- CLI subcommands: `serve` (with `--warmup` and `--bind`), `stats`, `report [--since] [--json]`, `calibrate --labels FILE` and `init [--path] [--force]` (all since v0.9.0-rc.1), plus a hidden `route --prompts FILE` for benchmarks, which writes the example config compiled into the binary. It refuses an existing file without `--force`, never creates directories, and writes a temp file in the target's directory that is renamed into place.
+- CLI subcommands: `serve` (with `--warmup` and `--bind`; it stops on Ctrl+C or SIGTERM once open requests finish), `stats`, `report [--since] [--json]`, `calibrate --labels FILE` and `init [--path] [--force]` (all since v0.9.0-rc.1), plus a hidden `route --prompts FILE` for benchmarks. `init` writes the example config compiled into the binary. It refuses an existing file without `--force`, never creates directories, and writes a temp file in the target's directory that is renamed into place.
 - `--warmup` sends one tiny request to the local model at startup.
 
 **Logging and stats**
-- Append-only JSONL, one line per request, schema version 1. Fields: timestamp, request id, session id, session source, policy, target (`local` or `cloud`: whether the serving tier is local), tier (its name; additive in v0.6.0, still version 1), reason, failed-over flag, pinned flag, stream flag, returned status, outcome (ok, upstream_error, client_disconnect, stream_error), TTFB ms, total ms, prompt tokens, completion tokens, tokens-estimated flag, saved USD, and (additive, still version 1) the Rule 5 classifier score for the last user message to 3 decimals, null when the classifier is disabled or the prompt is over `complex_prompt_tokens` (rule 5 never scores those).
+- Append-only JSONL, one line per routed request, schema version 1. Requests rejected before routing (400 for a malformed body or a policy or route conflict, 401, 413) are answered but not logged. Fields: timestamp, request id, session id, session source, policy, target (`local` or `cloud`: whether the serving tier is local), tier (its name; additive in v0.6.0, still version 1), reason, failed-over flag, pinned flag, stream flag, returned status, outcome (ok, upstream_error, client_disconnect, stream_error), TTFB ms, total ms, prompt tokens, completion tokens, tokens-estimated flag, saved USD, and (additive, still version 1) the Rule 5 classifier score for the last user message to 3 decimals, null when the classifier is disabled or the prompt is over `complex_prompt_tokens` (rule 5 never scores those).
 - Saved USD is the counterfactual cloud cost for requests served locally, using optional configured cloud input/output prices per million tokens. Local cost is treated as zero (electricity and hardware ignored). Null when pricing is absent; cloud-served requests save zero.
 - Metadata only. Never prompt or completion text, never keys. A write failure warns on stderr and never fails the request. No rotation in v1.
 - `stats` aggregates the file: counts by target and by tier, failovers, percent local, tokens kept local, total saved, p50/p95 latency per target, with an optional `--since` window.
@@ -180,7 +181,7 @@ From 1.0.0 the project will follow semver. Within 1.x the following will be stab
 - Per-user budgets, quotas, multi-tenant auth.
 - Hot config reload.
 - Prometheus or other metrics endpoints.
-- Embeddings, legacy completions and other OpenAI endpoints besides chat completions and the models list.
+- Embeddings, legacy completions and other OpenAI endpoints besides chat completions, responses and the models list.
 - Log rotation, log shipping, persistent pins.
 - Windows-service packaging, installers and published container images (a `Dockerfile` and an example systemd unit ship in the repo since v0.9.0-rc.1).
 - A published client SDK (the importable routing function is the only library surface).
