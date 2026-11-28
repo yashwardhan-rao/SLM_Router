@@ -30,7 +30,7 @@ async fn sigterm_drains_an_open_request_and_logs_it() {
         .unwrap()
         .port();
     let base = format!("http://127.0.0.1:{port}");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_slm-router"))
+    let child = Command::new(env!("CARGO_BIN_EXE_slm-router"))
         .args(["serve", "--config", cfg.to_str().unwrap()])
         .args(["--bind", &format!("127.0.0.1:{port}")])
         .env("SLMR_TEST_KEY", "sk-test")
