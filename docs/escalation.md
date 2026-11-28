@@ -23,6 +23,12 @@ The 1.0 log schema is frozen, and SPEC says that adding a field or a reason valu
 
 Recommendation: option 2, with the SPEC rule narrowed so optional fields don't bump `v` (the Stability section already says the schema "may gain optional additions"). The decision belongs to the maintainer.
 
+## Measured: the text signals do not work (2026-11-29)
+
+All 10 misrouted hard prompts and 30 easy prompts were sent to `llama3.2:1b` (`max_tokens` 400), and the replies were run through `weak_answer`. It flagged **0 of 10** misroutes and 0 of 30 easy answers. The 1B model never refuses or hedges on these prompts: it answers fluently and wrongly. For example, it expands LSM as "Level-Sorted Multi-Map" and calls a monad a pattern for "computations that can fail". Openings and refusals cannot catch confident errors.
+
+Escalation is therefore shelved until a signal exists that can see answer quality: token log-probabilities from the local model, agreement between two samples, or a small judge. Each costs latency or a second call, and none has been measured. Meanwhile, the misrouted prompts show plain hard features (SQL with windows or streaks, "walk through the math", "compare X and Y for workload Z", "explain ... and why"), so improving the classifier is the cheaper next step.
+
 ## Also undecided
 
 - **Do the signals help?** Measure before wiring them in. Run the eval's 10 misroutes, plus a sample of correctly routed local answers, through `weak_answer` against real `llama3.2:1b` replies. If it catches few of the misroutes, or flags many correct local answers, the signals need rethinking. A self-reported confidence score or a small judge model are the next options.
