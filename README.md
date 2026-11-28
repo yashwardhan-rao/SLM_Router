@@ -94,6 +94,7 @@ output_per_mtok = 10.00
 - Pins and failover only move up the ladder. Each tier has its own circuit breaker; set `breaker_failures = 0` to turn it off.
 - `slm-router/<name>` forces a tier. The `slm-router/local` and `slm-router/cloud` aliases force the cheapest local or remote tier. A tier named `local` must set `local = true`, and one named `cloud` must not.
 - Per-tier timeouts: `first_byte_timeout_ms` (default 15000 on local tiers, none on remote ones) and `read_timeout_ms` (default 120000, also how long a streaming client may stop reading). Local tiers never use an HTTP proxy.
+- **What is verified live:** Ollama and the Groq tier, by the live tests and a 160-request eval (see [Benchmarks](#benchmarks-and-evaluation)). The OpenAI `top` tier has never been called by these tests: its model id, prices and `/v1/responses` behaviour come from OpenAI's documentation, so check it with a small request before relying on it.
 - `saved_usd` is measured against the top tier. The prices above are the providers' listed standard rates on 2026-11-28; check them before relying on the figure.
 - Anthropic's OpenAI-compatible endpoint is not a supported tier yet: it rejects common client fields (any `temperature` below 1 on current models, a non-default `top_p`, `n` > 1, `json_object`) and has no `/v1/responses`. The example config explains the details.
 - Each log line records the tier that answered in `tier`, and `target` still says `local` or `cloud`.
@@ -432,16 +433,16 @@ Completed work is ticked below. The full release history is in [CHANGELOG.md](CH
 - [x] v0.6.0: N tiers, `[[tier]]` config, failover and pins up the ladder, `tier` in the log
 - [x] v0.9.0-rc.1: `slm-router calibrate`, `init` with `[[tier]]` presets, `report`, config `version`, frozen log and `report --json` schemas, macOS build, Dockerfile, systemd unit
 - [x] v0.9.0-rc.2: pre-1.0 audit fixes (policy conflicts, proxy-free local tiers, per-tier read timeouts, graceful shutdown), `cargo audit` and Docker build in CI
-- [ ] v1.0.0: the stable release, once packaging, presets and real cloud endpoints are verified; semver from there on
+- [x] v1.0.0: the stable release: Ollama and Groq verified live, a measured bill, a shared request-body memory budget; semver from here on
 
-**Where 1.0 is headed.** One binary. Point your OpenAI SDK at it. It answers easy prompts with your local model, sends hard ones to the cheapest cloud model that can handle them, keeps every prompt on your machine when a `local-only` policy is set (by config or per request), and shows what it saved against an always-cloud baseline. In `auto` mode routing is by difficulty, not content: there is no PII or secret detection, so use `local-only` for anything sensitive.
+**What 1.0 is.** One binary. Point your OpenAI SDK at it. It answers easy prompts with your local model, sends hard ones to the cheapest cloud model that can handle them, keeps every prompt on your machine when a `local-only` policy is set (by config or per request), and shows what it saved against an always-cloud baseline. In `auto` mode routing is by difficulty, not content: there is no PII or secret detection, so use `local-only` for anything sensitive.
 
 | Version | Theme | Main items |
 | :--- | :--- | :--- |
 | v0.5.0 | Trustworthy numbers | exact streaming usage (`include_usage`, with the usage chunk stripped when the client did not ask for it), per-reason `stats`, classifier score in the log |
 | v0.6.0 | N tiers | any number of OpenAI-compatible targets with price and capabilities; `decide()` picks the cheapest tier predicted to succeed; failover and pins move up the ladder only |
 | v0.9.0-rc.1 | Calibrate and adoption | `slm-router calibrate` tunes the classifier threshold on your own labelled prompts (retraining stays in Python; per-tier thresholds deferred past 1.0); `init` with `[[tier]]` presets; `report` (Markdown or `--json`); versioned config and log schemas; macOS build, Dockerfile, example systemd unit |
-| v1.0.0 (planned) | Stable | the same surface, once packaging, presets and real cloud endpoints are verified; semver from there on; the planned stable surface is listed in [SPEC.md](SPEC.md#stability-planned-for-100) |
+| v1.0.0 | Stable | the same surface, with Ollama and Groq verified live (the OpenAI preset is documented, not live-verified); semver from here on; the stable surface is listed in [SPEC.md](SPEC.md#stability-from-100) |
 
 Post-1.0, opt-in only: speculative verification (try a cheap tier, escalate on a weak answer), a multi-turn-aware classifier, a semantic cache.
 

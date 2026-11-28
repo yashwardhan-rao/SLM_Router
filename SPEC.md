@@ -163,9 +163,9 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 - Shared helpers live in `tests/common/` (fake upstreams that can refuse, hang, error, stream slowly or die mid-stream, a router rig, log readers); new tests reuse them.
 - A manual smoke test against real Ollama and a real cloud key is documented but is not part of the fast check.
 
-## Stability (planned for 1.0.0)
+## Stability (from 1.0.0)
 
-From 1.0.0 the project will follow semver. Within 1.x the following will be stable. They may gain optional additions, but they will never lose a field or change meaning without a major version. The 0.9.0 release candidates already ship this surface:
+From 1.0.0 the project follows semver. Within 1.x the following are stable. They may gain optional additions, but they never lose a field or change meaning without a major version. The 0.9.0 release candidates already shipped this surface:
 
 - **HTTP:** `POST /v1/chat/completions`, `POST /v1/responses`, `GET /v1/models`, the reserved model ids, the `X-Session-Id` and `X-Router-Policy` headers, and the OpenAI error body shape.
 - **Config schema version 1:** every key documented in `slm-router.example.toml`, in both the legacy and the `[[tier]]` form. A config that declares another `version` is rejected.
@@ -192,7 +192,8 @@ From 1.0.0 the project will follow semver. Within 1.x the following will be stab
 
 - v0.6.0 generalised the two targets to N cost-ordered tiers.
 - v0.9.0-rc.1 added `slm-router calibrate` (threshold tuning only; retraining stays in `scripts/train.py`), `init` and the install tooling, and `report`, and froze the schemas above.
-- 1.0.0 follows once packaging, presets and real cloud endpoints are verified.
+- v0.9.0-rc.2 fixed the pre-1.0 audit findings.
+- 1.0.0 froze the surface above. Ollama and the Groq preset are verified live (`tests/live_cloud.rs` and a measured eval); the OpenAI preset is documented, not live-verified.
 
 Per-tier thresholds, speculative verification, a multi-turn classifier and a semantic cache come after 1.0, and only as opt-in features.
 
