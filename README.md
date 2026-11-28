@@ -189,7 +189,24 @@ No image is published to a registry. For a Linux host, [`contrib/slm-router.serv
 
 ## Benchmarks and evaluation
 
-**What these numbers rest on.** No figure in this section was measured against a paid cloud provider. The live runs use `qwen2.5-coder:7b` on Ollama as a stand-in cloud, the dollar figures use listed or placeholder prices, and the routing benchmark assumes 300 output tokens per request. They show how the router routes and what it would save at those prices, not a measured bill. Checking real cloud endpoints is a 1.0 prerequisite (see the roadmap).
+**What these numbers rest on.** Only the first subsection below was measured against a paid cloud provider (Groq). The other live runs use `qwen2.5-coder:7b` on Ollama as a stand-in cloud, the dollar figures use listed or placeholder prices, and the routing benchmark assumes 300 output tokens per request. They show how the router routes and what it would save at those prices, not a measured bill. Checking real cloud endpoints is a 1.0 prerequisite (see the roadmap).
+
+### v0.9.0-rc.2: first measured bill (Groq)
+
+One `scripts/eval.py --pace 2.5` run on 2026-11-28: `llama3.2:1b` on Ollama as local, Groq `openai/gpt-oss-120b` as cloud at its listed $0.15 / $0.60 per million tokens, 160 requests (chat and responses, plain and streamed).
+
+| | Value |
+| :--- | :--- |
+| Correct: dev / holdout / live / convo | 104/110 · 36/40 · 6/6 · 4/4 |
+| False cloud (easy prompt sent to cloud) | 0 |
+| Hard prompts answered by the 1B model | 10, all by the `default` reason (no cue, classifier below threshold) |
+| Routed local | 89 of 160 (55.6%) |
+| Cloud spend, 69 answered cloud requests | $0.00699 |
+| Always-cloud estimate (spend + `saved_usd`) | $0.01193 |
+| Saving, raw / misroute-adjusted | $0.00495 (41.4%) / $0.00411 (34.4%) |
+| Total latency p50 / p95, local · cloud | 590 / 604 ms · 670 / 786 ms |
+
+Two cloud requests failed at Groq, and their errors were relayed unchanged, as SPEC says: the long-context `/v1/responses` stream (L2) got 429 on Groq's free-tier limit, and the strict `json_schema` request on `/v1/responses` (J2) got 400. The same schema on Chat Completions (J1) passed. An unpaced run hit 429 on 24 of 71 cloud requests, so pace an eval on a free-tier key. The dollar amounts are tiny because replies are capped at 128 tokens; the percentages are the useful part.
 
 ### Rule 5: keywords (v0.3.0) vs embedded classifier (v0.4.0)
 
