@@ -20,6 +20,9 @@ pub(super) fn shape(cfg: &Config) -> Result<(), String> {
             return Err("config needs [[tier]] entries, or both [local] and [cloud]".into());
         }
     }
+    if cfg.server.max_inflight_body_bytes < cfg.server.max_body_bytes {
+        return Err("server.max_inflight_body_bytes must be at least server.max_body_bytes".into());
+    }
     if let Some(p) = cfg.pricing {
         if !cfg.tier.is_empty() {
             return Err("[pricing] is for [local] + [cloud]; set prices on each [[tier]]".into());

@@ -137,3 +137,13 @@ fn the_documented_example_config_parses_and_validates() {
     let c = Config::from_toml(include_str!("../slm-router.example.toml")).unwrap();
     assert!(c.validate().is_ok());
 }
+
+#[test]
+fn the_inflight_body_budget_defaults_to_256_mib_and_must_fit_one_body() {
+    let c = Config::from_toml(MINIMAL).unwrap();
+    assert_eq!(c.server.max_inflight_body_bytes, 256 * 1024 * 1024);
+    let small =
+        format!("[server]\nmax_body_bytes = 2000\nmax_inflight_body_bytes = 1000\n{MINIMAL}");
+    let e = Config::from_toml(&small).unwrap_err();
+    assert!(e.contains("max_inflight_body_bytes"), "{e}");
+}

@@ -125,6 +125,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 - Errors from the tier that finally answers are the client's errors: status, body and the headers `content-type`, `retry-after`, `x-ratelimit-*` and `x-request-id` pass through unchanged (other upstream headers are dropped), with no retry. The only cross-tier fallback is the pre-first-byte failover up the ladder (see **Tiers**); forced requests and the top tier never fall back. A router-originated 502 never includes the upstream URL.
 - Mid-stream upstream failure ends the SSE stream with an OpenAI-style error event and logs a partial record. Client disconnect cancels the upstream request and logs tokens counted so far. There is no mid-stream failover.
 - All router-originated errors use the OpenAI error body shape with correct HTTP status codes.
+- Request bodies are bounded twice: one body by `server.max_body_bytes` (413 above it), and all open requests together by `server.max_inflight_body_bytes` (default 256 MiB, at least `max_body_bytes`). Each request reserves its `Content-Length`, or `max_body_bytes` without one, after auth and before its body is read, and holds it until its response is ready. A request that does not fit waits; it is never rejected for this.
 
 **Streaming**
 - Server-sent events are relayed as received for both targets. Token counts come from the final usage chunk, or the local estimate (flagged) if the provider omits it.

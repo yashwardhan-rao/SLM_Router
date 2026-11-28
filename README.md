@@ -287,6 +287,7 @@ One run of `python scripts/bench.py --skip-complex` against a release build (`se
 | `server.bind` | `127.0.0.1:8080` | Listen address. Non-loopback requires `ROUTER_API_KEY`. |
 | `server.policy` | `auto` | `auto`, `local-only` or `cloud-only`. |
 | `server.max_body_bytes` | 64 MiB | Largest request body. |
+| `server.max_inflight_body_bytes` | 256 MiB | Request-body bytes all open requests may hold at once (each reserves its `Content-Length`, or `max_body_bytes` if it sends none). Requests beyond it wait instead of failing, so a burst of huge prompts cannot exhaust memory. Must be at least `max_body_bytes`. |
 | `server.request_stream_usage` | `true` | Ask for exact token usage on streamed chat requests (hidden from clients that did not ask). Turn off if an upstream rejects `stream_options`. |
 | `[[tier]]` | none | A cost-ordered ladder replacing `[local]`, `[cloud]` and `[pricing]`; per-tier keys are in [More than two tiers](#more-than-two-tiers-v060) and the example config. |
 | `local.base_url`, `local.model` | required (example: Ollama `/v1`, `llama3.2`) | Local target. Local tiers never go through an HTTP proxy. |
