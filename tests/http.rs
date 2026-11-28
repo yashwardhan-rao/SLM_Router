@@ -105,4 +105,7 @@ async fn router_bearer_token_is_enforced_when_configured() {
     }
     let (s, _) = post_chat(&r.base, &user("hi"), &[("authorization", "Bearer k")]).await;
     assert_eq!(s, 200);
+    // The scheme is case-insensitive (RFC 7235); the token is not.
+    let (s, _) = post_chat(&r.base, &user("hi"), &[("authorization", "bearer k")]).await;
+    assert_eq!(s, 200);
 }

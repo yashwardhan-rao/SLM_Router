@@ -24,11 +24,12 @@ pub struct Breaker {
 }
 
 impl Breaker {
-    /// Opens after `threshold` consecutive failures; 0 disables it.
+    /// Opens after `threshold` consecutive failures; 0 disables it. The cooldown is capped at a
+    /// day, so `Instant + cooldown` cannot overflow on an absurd config value.
     pub fn new(threshold: u32, cooldown: Duration) -> Self {
         Self {
             threshold,
-            cooldown,
+            cooldown: cooldown.min(Duration::from_secs(86_400)),
             state: Mutex::new(State::Closed { fails: 0 }),
         }
     }

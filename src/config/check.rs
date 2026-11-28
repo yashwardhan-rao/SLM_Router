@@ -1,0 +1,77 @@
+//! Config checks: the shape every command needs, and the secrets only `serve` needs.
+
+use super::Config;
+use std::collections::HashSet;
+
+fn check_price(what: &str, p: Option<f64>) -> Result<(), String> {
+    match p {
+        Some(v) if !(v.is_finite() && v >= 0.0) => Err(format!("{what} must be a number >= 0")),
+        _ => Ok(()),
+    }
+}
+
+/// Shape checks every command needs, so `ladder()` never sees a half-written config.
+pub(super) fn shape(cfg: &Config) -> Result<(), String> {
+    let legacy = (cfg.local.is_some(), cfg.cloud.is_some());
+    match (cfg.tier.is_empty(), legacy) {
+        (true, (true, true)) | (false, (false, false)) => {}
+        (false, _) => return Err("use [[tier]] entries or [local] + [cloud], not both".into()),
+        (true, _) => {
+            return Err("config needs [[tier]] entries, or both [local] and [cloud]".into());
+        }
+    }
+    if let Some(p) = cfg.pricing {
+        if !cfg.tier.is_empty() {
+            return Err("[pricing] is for [local] + [cloud]; set prices on each [[tier]]".into());
+        }
+        check_price("pricing.input_per_mtok", Some(p.input_per_mtok))?;
+        check_price("pricing.output_per_mtok", Some(p.output_per_mtok))?;
+    }
+    let mut seen = HashSet::new();
+    for t in &cfg.tier {
+        let n = &t.name;
+        if n.is_empty() || n == "auto" || !seen.insert(n.as_str()) {
+            return Err(format!(
+                "tier name {n:?} must be non-empty, unique and not \"auto\""
+            ));
+        }
+        // `slm-router/local` must never reach a remote tier, nor `slm-router/cloud` a local one.
+        if (n == "local" && !t.local) || (n == "cloud" && t.local) {
+            return Err(format!(
+                "tier {n:?}: a tier named \"local\" needs local = true, one named \"cloud\" local = false"
+            ));
+        }
+        if t.input_per_mtok.is_some() != t.output_per_mtok.is_some() {
+            return Err(format!(
+                "tier {n:?}: set both input_per_mtok and output_per_mtok, or neither"
+            ));
+        }
+        check_price(&format!("tier {n:?} input_per_mtok"), t.input_per_mtok)?;
+        check_price(&format!("tier {n:?} output_per_mtok"), t.output_per_mtok)?;
+    }
+    for t in cfg.ladder() {
+        if t.first_byte_timeout_ms == Some(0) || t.read_timeout_ms == Some(0) {
+            return Err(format!(
+                "tier {:?}: first_byte_timeout_ms and read_timeout_ms must be > 0",
+                t.name
+            ));
+        }
+    }
+    Ok(())
+}
+
+impl Config {
+    /// `serve` only: every `api_key_env` named in the config must be set, or that tier would be
+    /// called without a key and its 401 relayed to clients, never failed over.
+    pub fn check_secrets(&self) -> Result<(), String> {
+        for t in self.ladder() {
+            if let (Some(var), None) = (&t.api_key_env, &t.api_key) {
+                return Err(format!(
+                    "tier {:?}: environment variable {var} (api_key_env) is unset or empty",
+                    t.name
+                ));
+            }
+        }
+        Ok(())
+    }
+}

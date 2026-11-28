@@ -5,7 +5,7 @@ use slm_router::{
     cli::{Cli, Command},
     config::Config,
     logging, stats,
-    upstream::{Api, post_json},
+    upstream::{Api, client, post_json},
 };
 use std::process::ExitCode;
 
@@ -39,6 +39,7 @@ async fn run(cli: Cli) -> Result<(), String> {
                 .map_err(|e| format!("cannot bind {}: {e}", cfg.server.bind))?;
             eprintln!("slm-router: listening on http://{}", cfg.server.bind);
             axum::serve(listener, app::router(cfg))
+                .with_graceful_shutdown(shutdown())
                 .await
                 .map_err(|e| e.to_string())
         }
@@ -123,10 +124,9 @@ fn offline_config(path: &str) -> Result<Config, String> {
 /// Local tiers warm in parallel, each under its own first-byte timeout, so one slow tier
 /// never holds up the others.
 async fn warm_up(cfg: &Config) {
-    let http = reqwest::Client::new();
     let mut jobs = tokio::task::JoinSet::new();
     for t in cfg.ladder().into_iter().filter(|t| t.local) {
-        let http = http.clone();
+        let http = client(&t);
         jobs.spawn(async move {
             let body = json!({"model": t.model, "max_tokens": 1,
                 "messages": [{"role": "user", "content": "hi"}]});
@@ -150,4 +150,30 @@ async fn warm_up(cfg: &Config) {
         });
     }
     jobs.join_all().await;
+}
+
+/// Ctrl+C, or SIGTERM from systemd / `docker stop`: stop accepting, let open requests finish and log.
+async fn shutdown() {
+    let ctrl_c = async {
+        // A handler that cannot be installed must not read as a signal.
+        if tokio::signal::ctrl_c().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    let term = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut s) => {
+                s.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! {
+        () = ctrl_c => {}
+        () = term => {}
+    }
+    eprintln!("slm-router: shutting down; waiting for open requests");
 }

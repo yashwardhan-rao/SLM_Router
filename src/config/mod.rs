@@ -4,6 +4,7 @@ use crate::routing::{Policy, RoutingConfig};
 use serde::Deserialize;
 use std::net::SocketAddr;
 
+mod check;
 mod tier;
 pub use tier::TierCfg;
 
@@ -63,6 +64,7 @@ pub struct LocalCfg {
     pub model: String,
     #[serde(default = "default_first_byte_ms")]
     pub first_byte_timeout_ms: u64,
+    pub read_timeout_ms: Option<u64>,
     /// Consecutive failures (unreachable or 5xx) that open the circuit; 0 disables it.
     #[serde(default = "default_breaker_failures")]
     pub breaker_failures: u32,
@@ -90,6 +92,7 @@ pub struct CloudCfg {
     pub model: String,
     /// Name of the env var holding the cloud key.
     pub api_key_env: String,
+    pub read_timeout_ms: Option<u64>,
     #[serde(skip)]
     pub api_key: Option<String>,
 }
@@ -140,7 +143,7 @@ impl Config {
                 "invalid config: version {v}; this build reads version 1"
             ));
         }
-        tier::check(&cfg).map_err(|e| format!("invalid config: {e}"))?;
+        check::shape(&cfg).map_err(|e| format!("invalid config: {e}"))?;
         cfg.routing.tiers = cfg.tier.iter().map(TierCfg::spec).collect();
         Ok(cfg)
     }
@@ -150,6 +153,7 @@ impl Config {
         let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
         let mut cfg = Self::from_toml(&text)?;
         cfg.resolve_secrets(|k| std::env::var(k).ok());
+        cfg.check_secrets()?;
         if let Some(b) = bind {
             cfg.server.bind = b;
         }

@@ -10,7 +10,11 @@ use axum::{
     http::{HeaderValue, StatusCode, header},
     response::Response,
 };
-use std::{convert::Infallible, sync::Arc, time::Instant};
+use std::{
+    convert::Infallible,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 use tokio::sync::mpsc::{self, Sender};
 use tokio_stream::wrappers::ReceiverStream;
 
@@ -46,12 +50,16 @@ pub fn relay(
         Api::Chat => INTERRUPTED_CHAT,
         Api::Responses => INTERRUPTED_RESPONSES,
     };
+    // Tier names are unique, so the record's name finds the tier that answered.
+    let tier = s.ladder.iter().position(|t| t.name == rec.tier);
+    // A client that reads nothing for as long as the tier may stay silent is treated as gone.
+    let stall = tier.map_or(Duration::from_secs(120), |i| s.ladder[i].read_timeout());
     tokio::spawn(async move {
         let scan = match hide_usage {
             true => SseScan::hiding_usage(),
             false => SseScan::default(),
         };
-        let (outcome, scan) = pump(head, &tx, interrupted, scan).await;
+        let (outcome, scan) = pump(head, &tx, interrupted, scan, stall).await;
         let (p, c, est) = scan.tokens(est_prompt);
         rec.outcome = outcome;
         (
@@ -59,8 +67,6 @@ pub fn relay(
             rec.completion_tokens,
             rec.tokens_estimated,
         ) = (p, c, est);
-        // Tier names are unique, so the record's name finds the tier that answered.
-        let tier = s.ladder.iter().position(|t| t.name == rec.tier);
         rec.saved_usd = tier.and_then(|i| saved_usd(&s.ladder, i, p, c));
         rec.total_ms = started.elapsed().as_millis() as u64;
         s.logger.write(&rec);
@@ -75,16 +81,19 @@ pub fn relay(
     resp
 }
 
-/// Forward chunks until the stream ends, the upstream dies or the client goes away.
-/// Returning drops the upstream response, which cancels the upstream request.
+/// Forward chunks until the stream ends, the upstream dies or the client goes away (or stops
+/// reading for `stall`). Returning drops the upstream response, which cancels the upstream request.
 async fn pump(
     head: StreamHead,
     tx: &Sender<Result<Bytes, Infallible>>,
     interrupted: &'static str,
     mut scan: SseScan,
+    stall: Duration,
 ) -> (&'static str, SseScan) {
     let mut resp = head.resp;
     let mut next = Some(head.first);
+    // The last two bytes the client got; nothing sent yet counts as an event boundary.
+    let mut last = *b"\n\n";
     loop {
         let chunk = match next.take() {
             Some(first) => Ok(Some(first)),
@@ -98,29 +107,78 @@ async fn pump(
                 let kept = scan.feed(&b);
                 // A filtering scan forwards only what it kept; a plain one forwards `b` untouched.
                 let out = if scan.filters() { Bytes::from(kept) } else { b };
-                if !out.is_empty() && tx.send(Ok(out)).await.is_err() {
+                if !out.is_empty() && !forward(tx, out, &mut last, stall).await {
                     return ("client_disconnect", scan);
                 }
             }
             Ok(None) => {
-                send_tail(tx, &mut scan).await;
+                send_tail(tx, &mut scan, &mut last, stall).await;
                 return ("ok", scan);
             }
             Err(_) => {
-                send_tail(tx, &mut scan).await;
-                let _ = tx
-                    .send(Ok(Bytes::from_static(interrupted.as_bytes())))
-                    .await;
+                send_tail(tx, &mut scan, &mut last, stall).await;
+                // Close a half-sent line and its event first, or the error would be glued onto it.
+                let mut msg = match last {
+                    [b'\n', b'\n'] => Vec::new(),
+                    [_, b'\n'] => b"\n".to_vec(),
+                    _ => b"\n\n".to_vec(),
+                };
+                msg.extend_from_slice(interrupted.as_bytes());
+                let _ = forward(tx, Bytes::from(msg), &mut last, stall).await;
                 return ("stream_error", scan);
             }
         }
     }
 }
 
+/// Send one chunk and remember its last two bytes. False when the client is gone or stalled.
+async fn forward(
+    tx: &Sender<Result<Bytes, Infallible>>,
+    b: Bytes,
+    last: &mut [u8; 2],
+    stall: Duration,
+) -> bool {
+    *last = match b.len() {
+        0 => *last,
+        1 => [last[1], b[0]],
+        n => [b[n - 2], b[n - 1]],
+    };
+    send_within(tx, b, stall).await
+}
+
+/// `tx.send` that gives up after `limit`: a client that stops reading must not hold the
+/// upstream connection forever.
+async fn send_within(tx: &Sender<Result<Bytes, Infallible>>, b: Bytes, limit: Duration) -> bool {
+    matches!(
+        tokio::time::timeout(limit, tx.send(Ok(b))).await,
+        Ok(Ok(()))
+    )
+}
+
 /// Forward an unterminated last line the filter was still holding.
-async fn send_tail(tx: &Sender<Result<Bytes, Infallible>>, scan: &mut SseScan) {
+async fn send_tail(
+    tx: &Sender<Result<Bytes, Infallible>>,
+    scan: &mut SseScan,
+    last: &mut [u8; 2],
+    stall: Duration,
+) {
     let tail = scan.tail();
     if !tail.is_empty() {
-        let _ = tx.send(Ok(Bytes::from(tail))).await;
+        forward(tx, Bytes::from(tail), last, stall).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_client_that_stops_reading_is_given_up_on() {
+        let (tx, _rx) = mpsc::channel(1);
+        assert!(send_within(&tx, Bytes::from_static(b"a"), Duration::from_millis(50)).await);
+        // The channel is full and nobody reads it: the next send must time out, not hang.
+        let started = Instant::now();
+        assert!(!send_within(&tx, Bytes::from_static(b"b"), Duration::from_millis(50)).await);
+        assert!(started.elapsed() < Duration::from_secs(2));
     }
 }

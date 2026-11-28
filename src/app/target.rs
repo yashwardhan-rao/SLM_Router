@@ -39,12 +39,16 @@ async fn call(
     tier: usize,
 ) -> Result<Opened, Unreachable> {
     let t = &s.ladder[tier];
-    let (key, timeout) = (t.api_key.as_deref(), t.first_byte_timeout());
+    let (key, timeout, http) = (
+        t.api_key.as_deref(),
+        t.first_byte_timeout(),
+        &s.clients[tier],
+    );
     body["model"] = Value::from(t.model.as_str());
     if body["stream"] == true {
-        open_stream(&s.http, &t.base_url, api, key, body, timeout).await
+        open_stream(http, &t.base_url, api, key, body, timeout).await
     } else {
-        post_json(&s.http, &t.base_url, api, key, body, timeout)
+        post_json(http, &t.base_url, api, key, body, timeout)
             .await
             .map(Opened::Full)
     }

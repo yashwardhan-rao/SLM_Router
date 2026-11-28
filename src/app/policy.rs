@@ -23,7 +23,9 @@ pub fn unsupported(api: Api, tier: &str, r: &Reply) -> Option<ApiError> {
     )
 }
 
-/// The header can only tighten the configured default, never loosen it.
+/// The header can narrow `auto`, never change a configured `local-only` or `cloud-only`: asking
+/// for the other one is a conflict (400), never silently overridden, so a private request is
+/// never sent to the cloud.
 pub fn effective_policy(cfg: Policy, header: Option<&HeaderValue>) -> Result<Policy, ApiError> {
     let Some(h) = header else { return Ok(cfg) };
     let want = match h.to_str().ok() {
@@ -36,7 +38,14 @@ pub fn effective_policy(cfg: Policy, header: Option<&HeaderValue>) -> Result<Pol
             ));
         }
     };
-    Ok(if cfg == Policy::Auto { want } else { cfg })
+    match (cfg, want) {
+        (Policy::Auto, w) => Ok(w),
+        (c, w) if w == Policy::Auto || w == c => Ok(c),
+        _ => Err(
+            ApiError::bad_request("X-Router-Policy conflicts with the configured policy")
+                .code("policy_conflict"),
+        ),
+    }
 }
 
 pub fn route_error(e: RouteError) -> ApiError {
