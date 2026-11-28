@@ -58,6 +58,7 @@ def send(args, base, api, sid, messages, stream, extra):
     if args.key:
         headers["authorization"] = "Bearer " + args.key
     req = urllib.request.Request(base + path, json.dumps(body).encode(), headers)
+    time.sleep(args.pace)  # stay under a free-tier provider's requests-per-minute limit
     start = time.perf_counter()
     try:
         with urllib.request.urlopen(req, timeout=args.timeout) as resp:
@@ -172,6 +173,7 @@ def main():
     ap.add_argument("--log", help="the router's JSONL log, joined by session id (required unless --bench)")
     ap.add_argument("--split", default="all", choices=["all", "dev", "holdout"], help="fixture split to send")
     ap.add_argument("--max-tokens", type=int, default=128, help="reply cap per request (default: %(default)s)")
+    ap.add_argument("--pace", type=float, default=0, help="seconds to wait before each request (default: %(default)s)")
     ap.add_argument("--timeout", type=float, default=300, help="seconds per request (default: %(default)s)")
     ap.add_argument("--drill-base", help="a second router whose local model is down")
     ap.add_argument("--drill-log", help="that router's JSONL log")
