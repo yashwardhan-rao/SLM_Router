@@ -304,7 +304,7 @@ One run of `python scripts/bench.py --skip-complex` against a release build (`se
 | `routing.reasoning_cues`, `routing.hint_cues` | built-in lists | Override the keyword cues. |
 | `pricing.input_per_mtok`, `pricing.output_per_mtok` | unset (example: 0.15, 0.60 for Groq) | Cloud prices for `saved_usd`; without them it is `null`. |
 | `session.ttl_secs`, `session.max_pins` | 300, 10000 | Pin idle TTL (match `OLLAMA_KEEP_ALIVE`) and LRU bound. |
-| `log.path` | `slm-router.jsonl` | Append-only, metadata-only request log. No rotation. Each line also carries `classifier_score`, the Rule 5 probability (null when the classifier is disabled or the prompt is over `complex_prompt_tokens`), for tuning `classifier_threshold` on real traffic. |
+| `log.path` | `slm-router.jsonl` | Append-only, metadata-only request log. No built-in rotation: the file is reopened on every write, so moving it aside (logrotate without `copytruncate`) is safe, and the next line starts a new file. `stats` and `report` read the whole file, so rotate a busy log. Each line also carries `classifier_score`, the Rule 5 probability (null when the classifier is disabled or the prompt is over `complex_prompt_tokens`), for tuning `classifier_threshold` on real traffic. |
 
 **Commands**
 
