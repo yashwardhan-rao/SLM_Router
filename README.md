@@ -495,6 +495,7 @@ Completed work is ticked below. The full release history is in [CHANGELOG.md](CH
 - [x] v0.9.0-rc.1: `slm-router calibrate`, `init` with `[[tier]]` presets, `report`, config `version`, frozen log and `report --json` schemas, macOS build, Dockerfile, systemd unit
 - [x] v0.9.0-rc.2: pre-1.0 audit fixes (policy conflicts, proxy-free local tiers, per-tier read timeouts, graceful shutdown), `cargo audit` and Docker build in CI
 - [x] v1.0.0: the stable release: Ollama and Groq verified live, a measured bill, a shared request-body memory budget; semver from here on
+- [x] v1.1.0: easy install: one-line installers, a setup wizard that measures your local model, an optional cloud step with the key in `.env`, `slm-router ask`, and route headers on every reply
 
 **What 1.0 is.** One binary. Point your OpenAI SDK at it. It answers easy prompts with your local model, sends hard ones to the cheapest cloud model that can handle them, keeps every prompt on your machine when a `local-only` policy is set (by config or per request), and shows what it saved against an always-cloud baseline. In `auto` mode routing is by difficulty, not content: there is no PII or secret detection, so use `local-only` for anything sensitive.
 

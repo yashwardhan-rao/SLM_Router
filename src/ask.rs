@@ -1,7 +1,9 @@
-//! `slm-router ask`: send one question to a running router, then print the answer and its route.
+//! `slm-router ask`: send one question to a running router, print the answer as it streams in,
+//! then its route.
 //! It replaces a pasted shell helper and works in any terminal, PowerShell 5.1 included.
 
 use serde_json::{Value, json};
+use std::io::Write;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::{Duration, Instant};
 
@@ -23,14 +25,15 @@ pub fn url_from_bind(bind: &str) -> String {
 }
 
 /// Ask the router at `url` one question. `model` is `auto`, `local`, `cloud` or a tier name.
-/// Returns what to print: the answer, then `tier=… reason=… failed_over=… <secs> s`.
+/// The answer goes to `out` as it streams in, then `tier=… reason=… failed_over=… <secs> s`.
 pub async fn ask(
     url: &str,
     key: Option<&str>,
     text: &str,
     model: &str,
     session: Option<&str>,
-) -> Result<String, String> {
+    out: &mut impl Write,
+) -> Result<(), String> {
     let base = url.trim_end_matches('/').trim_end_matches("/v1");
     // The router is usually on this machine; a proxy setting must not send it elsewhere.
     // No overall timeout: a big local model can take minutes, and the router enforces its own.
@@ -39,7 +42,7 @@ pub async fn ask(
         .connect_timeout(Duration::from_secs(10))
         .build()
         .map_err(|e| format!("cannot start an HTTP client: {e}"))?;
-    let body = json!({"model": format!("slm-router/{model}"),
+    let body = json!({"model": format!("slm-router/{model}"), "stream": true,
         "messages": [{"role": "user", "content": text}]});
     let mut req = c.post(format!("{base}/v1/chat/completions")).json(&body);
     if let Some(k) = key {
@@ -49,9 +52,7 @@ pub async fn ask(
         req = req.header("x-session-id", s);
     }
     let started = Instant::now();
-    // shortcut: waits for the whole answer with no progress shown; stream it if slow models make
-    // `ask` feel stuck.
-    let resp = req.send().await.map_err(|e| match e.is_connect() {
+    let mut resp = req.send().await.map_err(|e| match e.is_connect() {
         true => format!("no router answers at {base}; start it with: slm-router serve --warmup"),
         false => format!("cannot reach the router at {base}: {e}"),
     })?;
@@ -61,29 +62,94 @@ pub async fn ask(
         v.unwrap_or("?").to_string()
     };
     let (tier, reason) = (header("x-slm-router-tier"), header("x-slm-router-reason"));
-    let text = resp
-        .text()
-        .await
-        .map_err(|e| format!("the router's reply broke off: {e}"))?;
-    let secs = started.elapsed().as_secs_f64();
-    let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let sse = header("content-type").starts_with("text/event-stream");
+    let broke = |e: reqwest::Error| format!("the router's reply broke off: {e}");
     if status != 200 {
+        let text = resp.text().await.map_err(broke)?;
+        let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
         let msg = v["error"]["message"].as_str().unwrap_or(text.trim());
         return Err(format!("HTTP {status}: {msg}"));
     }
+    let mut shown = Shown::default();
+    if sse {
+        let mut buf = Vec::new();
+        while let Some(chunk) = resp.chunk().await.map_err(broke)? {
+            buf.extend_from_slice(&chunk);
+            while let Some(i) = buf.iter().position(|&b| b == b'\n') {
+                let line: Vec<u8> = buf.drain(..=i).collect();
+                let line = String::from_utf8_lossy(&line);
+                let Some(data) = line.trim().strip_prefix("data:").map(str::trim) else {
+                    continue;
+                };
+                let v: Value = serde_json::from_str(data).unwrap_or(Value::Null);
+                if let Some(m) = v["error"]["message"].as_str() {
+                    shown.end(out);
+                    return Err(format!("the answer broke off: {m}"));
+                }
+                shown.delta(out, &v["choices"][0]["delta"]);
+            }
+        }
+    } else {
+        // An upstream may answer a streamed request with one JSON body; show that as it is.
+        let v: Value = resp.json().await.unwrap_or(Value::Null);
+        shown.text(
+            out,
+            v["choices"][0]["message"]["content"].as_str().unwrap_or(""),
+        );
+    }
+    shown.end(out);
+    let secs = started.elapsed().as_secs_f64();
     // Failover always replaces the reason with one of these, so the reason alone tells.
     let failed_over = matches!(
         reason.as_str(),
         "local_unavailable" | "tier_unavailable" | "circuit_open"
     );
-    let answer = v["choices"][0]["message"]["content"].as_str().unwrap_or("");
-    let answer = match answer.trim() {
-        "" => "(no answer text: a thinking model may have spent its whole context thinking)",
-        a => a,
-    };
-    Ok(format!(
-        "{answer}\ntier={tier} reason={reason} failed_over={failed_over} {secs:.1} s"
-    ))
+    let _ = writeln!(
+        out,
+        "tier={tier} reason={reason} failed_over={failed_over} {secs:.1} s"
+    );
+    Ok(())
+}
+
+/// What has been printed so far: leading blank lines are dropped, a thinking model gets one
+/// "(thinking...)" line, and the route line always starts on a line of its own.
+#[derive(Default)]
+struct Shown {
+    text: bool,
+    thinking: bool,
+    line_open: bool,
+}
+
+impl Shown {
+    fn delta(&mut self, out: &mut impl Write, d: &Value) {
+        let reasoning = d["reasoning"].as_str().or(d["reasoning_content"].as_str());
+        if !self.text && !self.thinking && reasoning.is_some_and(|r| !r.is_empty()) {
+            self.thinking = true;
+            let _ = writeln!(out, "(thinking...)").and_then(|()| out.flush());
+        }
+        self.text(out, d["content"].as_str().unwrap_or(""));
+    }
+
+    fn text(&mut self, out: &mut impl Write, t: &str) {
+        let t = if self.text { t } else { t.trim_start() };
+        if t.is_empty() {
+            return;
+        }
+        self.text = true;
+        self.line_open = !t.ends_with('\n');
+        let _ = write!(out, "{t}").and_then(|()| out.flush());
+    }
+
+    fn end(&self, out: &mut impl Write) {
+        if !self.text {
+            let _ = writeln!(
+                out,
+                "(no answer text: a thinking model may have spent its whole context thinking)"
+            );
+        } else if self.line_open {
+            let _ = writeln!(out);
+        }
+    }
 }
 
 #[cfg(test)]
