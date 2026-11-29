@@ -82,17 +82,18 @@ impl Config {
         let (Some(l), Some(c)) = (&self.local, &self.cloud) else {
             return self.tier.clone();
         };
+        let [ls, cs] = self.routing.legacy_specs();
         let local = TierCfg {
             name: "local".into(),
             base_url: l.base_url.clone(),
             model: l.model.clone(),
             api_key_env: None,
             api_key: None,
-            local: true,
-            supports_tools: self.routing.local_supports_tools,
-            max_context_tokens: Some(self.routing.local_max_context_tokens),
-            stateful: false,
-            hard: false,
+            local: ls.local,
+            supports_tools: ls.supports_tools,
+            max_context_tokens: ls.max_context_tokens,
+            stateful: ls.stateful,
+            hard: ls.hard,
             input_per_mtok: None,
             output_per_mtok: None,
             first_byte_timeout_ms: Some(l.first_byte_timeout_ms),
@@ -106,11 +107,11 @@ impl Config {
             model: c.model.clone(),
             api_key_env: Some(c.api_key_env.clone()),
             api_key: c.api_key.clone(),
-            local: false,
-            supports_tools: true,
-            max_context_tokens: None,
-            stateful: true,
-            hard: true,
+            local: cs.local,
+            supports_tools: cs.supports_tools,
+            max_context_tokens: cs.max_context_tokens,
+            stateful: cs.stateful,
+            hard: cs.hard,
             input_per_mtok: self.pricing.map(|p| p.input_per_mtok),
             output_per_mtok: self.pricing.map(|p| p.output_per_mtok),
             first_byte_timeout_ms: None,
@@ -119,6 +120,14 @@ impl Config {
             breaker_cooldown_ms: default_breaker_cooldown_ms(),
         };
         vec![local, cloud]
+    }
+
+    /// The ladder to serve, with `routing.tiers` set to its specs so `decide` routes over it.
+    /// Done at use, not at parse time, so changes to `local` / `cloud` after parsing still apply.
+    pub fn serving_ladder(&mut self) -> Vec<TierCfg> {
+        let ladder = self.ladder();
+        self.routing.tiers = ladder.iter().map(TierCfg::spec).collect();
+        ladder
     }
 
     /// Settings that parse but likely do not do what was meant. Printed at startup, never fatal.

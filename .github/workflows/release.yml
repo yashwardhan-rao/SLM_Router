@@ -15,6 +15,8 @@ jobs:
           - os: ubuntu-latest
             asset: slm-router-linux-x86_64
             bin: slm-router
+            # Uploaded once, next to the binaries they download.
+            extra: install.sh install.ps1
           - os: windows-latest
             asset: slm-router-windows-x86_64.exe
             bin: slm-router.exe
@@ -27,9 +29,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --locked
-      - name: Name the binary
+      - name: Name the binary and write its checksum
         shell: bash
-        run: cp target/release/${{ matrix.bin }} ${{ matrix.asset }}
+        # The install scripts refuse a binary whose SHA-256 does not match this file.
+        run: |
+          cp target/release/${{ matrix.bin }} ${{ matrix.asset }}
+          if command -v sha256sum >/dev/null; then sha256sum ${{ matrix.asset }}
+          else shasum -a 256 ${{ matrix.asset }}; fi > ${{ matrix.asset }}.sha256
       - name: Attach to the release
         shell: bash
         env:
@@ -39,4 +45,4 @@ jobs:
           PRERELEASE=""
           [[ "$GITHUB_REF_NAME" == *-* ]] && PRERELEASE="--prerelease"
           gh release create "$GITHUB_REF_NAME" --generate-notes $PRERELEASE 2>/dev/null || true
-          gh release upload "$GITHUB_REF_NAME" "${{ matrix.asset }}" --clobber
+          gh release upload "$GITHUB_REF_NAME" "${{ matrix.asset }}" "${{ matrix.asset }}.sha256" ${{ matrix.extra }} --clobber

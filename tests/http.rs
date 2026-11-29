@@ -89,6 +89,7 @@ async fn malformed_body_is_a_400_openai_error() {
     let (s, body) = post_chat(&r.base, &json!({"nope": 1}), &[]).await;
     assert_eq!(s, 400);
     assert!(body["error"]["message"].is_string());
+    assert!(body["error"]["param"].is_null() && body["error"].get("param").is_some());
 }
 
 #[tokio::test]
@@ -108,4 +109,22 @@ async fn router_bearer_token_is_enforced_when_configured() {
     // The scheme is case-insensitive (RFC 7235); the token is not.
     let (s, _) = post_chat(&r.base, &user("hi"), &[("authorization", "bearer k")]).await;
     assert_eq!(s, 200);
+}
+
+#[tokio::test]
+async fn bad_policy_header_and_context_overflow_are_400s_before_any_upstream_call() {
+    let r = default_rig().await;
+    let (s, body) = post_chat(&r.base, &user("hi"), &[("x-router-policy", "sometimes")]).await;
+    assert_eq!(
+        (s, &body["error"]["type"]),
+        (400, &json!("invalid_request_error"))
+    );
+    // Kept local by the header, a prompt over the local context has nowhere to go.
+    let long = user(&"word ".repeat(5000));
+    let (s, body) = post_chat(&r.base, &long, &[("x-router-policy", "local-only")]).await;
+    assert_eq!(
+        (s, &body["error"]["code"]),
+        (400, &json!("context_length_exceeded"))
+    );
+    assert_eq!(r.cloud.count() + r.local.count(), 0);
 }

@@ -1,8 +1,12 @@
 //! Relay an upstream event stream to the client, then write its log record.
 
-use super::{AppState, sse::SseScan, telemetry::saved_usd};
+use super::{
+    AppState,
+    sse::SseScan,
+    telemetry::{route_headers, saved_usd},
+};
 use crate::{
-    logging::Record,
+    logging::{Outcome, Record},
     upstream::{Api, StreamHead},
 };
 use axum::{
@@ -20,7 +24,7 @@ use tokio_stream::wrappers::ReceiverStream;
 
 const INTERRUPTED_CHAT: &str = concat!(
     r#"data: {"error":{"message":"upstream connection lost mid-stream","#,
-    r#""type":"upstream_error","code":"stream_interrupted"}}"#,
+    r#""type":"upstream_error","param":null,"code":"stream_interrupted"}}"#,
     "\n\n"
 );
 
@@ -32,28 +36,30 @@ const INTERRUPTED_RESPONSES: &str = concat!(
     "\n\n"
 );
 
-/// Start relaying `head` and return the response immediately. The log record is written when
-/// the stream ends, however it ends.
+/// Start relaying `head`, the reply of ladder tier `tier`, and return the response immediately.
+/// The log record is written when the stream ends, however it ends.
+#[allow(clippy::too_many_arguments)] // one call site; a struct would only rename these
 pub fn relay(
     s: Arc<AppState>,
     mut rec: Record,
     started: Instant,
     head: StreamHead,
+    tier: usize,
     est_prompt: usize,
     api: Api,
     hide_usage: bool,
 ) -> Response {
     let (status, ctype) = (head.status, head.content_type.clone());
+    let mut route = axum::http::HeaderMap::new();
+    route_headers(&mut route, &rec);
     (rec.status, rec.ttfb_ms) = (head.status, head.ttfb_ms);
     let (tx, rx) = mpsc::channel::<Result<Bytes, Infallible>>(16);
     let interrupted = match api {
         Api::Chat => INTERRUPTED_CHAT,
         Api::Responses => INTERRUPTED_RESPONSES,
     };
-    // Tier names are unique, so the record's name finds the tier that answered.
-    let tier = s.ladder.iter().position(|t| t.name == rec.tier);
     // A client that reads nothing for as long as the tier may stay silent is treated as gone.
-    let stall = tier.map_or(Duration::from_secs(120), |i| s.ladder[i].read_timeout());
+    let stall = s.ladder[tier].read_timeout();
     tokio::spawn(async move {
         let scan = match hide_usage {
             true => SseScan::hiding_usage(),
@@ -67,7 +73,7 @@ pub fn relay(
             rec.completion_tokens,
             rec.tokens_estimated,
         ) = (p, c, est);
-        rec.saved_usd = tier.and_then(|i| saved_usd(&s.ladder, i, p, c));
+        rec.saved_usd = saved_usd(&s.ladder, tier, p, c);
         rec.total_ms = started.elapsed().as_millis() as u64;
         s.logger.write(&rec);
     });
@@ -78,6 +84,7 @@ pub fn relay(
         h.insert(header::CONTENT_TYPE, v);
     }
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    h.extend(route);
     resp
 }
 
@@ -89,7 +96,7 @@ async fn pump(
     interrupted: &'static str,
     mut scan: SseScan,
     stall: Duration,
-) -> (&'static str, SseScan) {
+) -> (Outcome, SseScan) {
     let mut resp = head.resp;
     let mut next = Some(head.first);
     // The last two bytes the client got; nothing sent yet counts as an event boundary.
@@ -99,7 +106,7 @@ async fn pump(
             Some(first) => Ok(Some(first)),
             None => tokio::select! {
                 c = resp.chunk() => c,
-                () = tx.closed() => return ("client_disconnect", scan),
+                () = tx.closed() => return (Outcome::ClientDisconnect, scan),
             },
         };
         match chunk {
@@ -108,12 +115,12 @@ async fn pump(
                 // A filtering scan forwards only what it kept; a plain one forwards `b` untouched.
                 let out = if scan.filters() { Bytes::from(kept) } else { b };
                 if !out.is_empty() && !forward(tx, out, &mut last, stall).await {
-                    return ("client_disconnect", scan);
+                    return (Outcome::ClientDisconnect, scan);
                 }
             }
             Ok(None) => {
                 send_tail(tx, &mut scan, &mut last, stall).await;
-                return ("ok", scan);
+                return (Outcome::Ok, scan);
             }
             Err(_) => {
                 send_tail(tx, &mut scan, &mut last, stall).await;
@@ -125,7 +132,7 @@ async fn pump(
                 };
                 msg.extend_from_slice(interrupted.as_bytes());
                 let _ = forward(tx, Bytes::from(msg), &mut last, stall).await;
-                return ("stream_error", scan);
+                return (Outcome::StreamError, scan);
             }
         }
     }

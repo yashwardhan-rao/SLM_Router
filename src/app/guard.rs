@@ -1,7 +1,7 @@
 //! One log record per request, even when the client hangs up before we answer.
 
 use super::AppState;
-use crate::logging::Record;
+use crate::logging::{Outcome, Record};
 use std::{
     ops::{Deref, DerefMut},
     sync::Arc,
@@ -62,7 +62,7 @@ impl Drop for Guard {
     fn drop(&mut self) {
         if let Some(mut rec) = self.rec.take() {
             // 499: the client closed the request (nginx convention); nothing was sent.
-            (rec.status, rec.outcome) = (499, "client_disconnect");
+            (rec.status, rec.outcome) = (499, Outcome::ClientDisconnect);
             rec.total_ms = self.started.elapsed().as_millis() as u64;
             self.s.logger.write(&rec);
         }

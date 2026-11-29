@@ -1,10 +1,13 @@
 #![allow(dead_code)]
 mod fake;
 mod fake_more;
+mod fake_ollama;
 mod stats;
 mod stream;
 mod tiers;
 pub use fake::*;
+#[allow(unused_imports)] // only the setup test binary uses these helpers
+pub use fake_ollama::*;
 #[allow(unused_imports)] // only the stats test binaries use these helpers
 pub use stats::*;
 #[allow(unused_imports)] // only the streaming test binaries use these helpers

@@ -1,16 +1,19 @@
 use clap::Parser;
-use serde_json::json;
 use slm_router::{
-    app, calibrate,
+    ask, calibrate,
     cli::{Cli, Command},
-    config::Config,
-    logging, stats,
-    upstream::{Api, client, post_json},
+    config::{Config, locate},
+    logging, serve, setup, stats,
 };
 use std::process::ExitCode;
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    // Double-clicked, or run bare before any config exists: start the wizard, not a usage error.
+    let env_config = std::env::var("ROUTER_CONFIG").ok();
+    if std::env::args_os().len() == 1 && locate::find(env_config.as_deref()).is_err() {
+        return setup::bare().await;
+    }
     match run(Cli::parse()).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -27,24 +30,33 @@ async fn run(cli: Cli) -> Result<(), String> {
             bind,
             warmup,
         } => {
-            let cfg = Config::load(&config, bind)?;
-            for w in cfg.warnings() {
-                eprintln!("slm-router: warning: {w}");
-            }
-            if warmup {
-                warm_up(&cfg).await;
-            }
-            let listener = tokio::net::TcpListener::bind(&cfg.server.bind)
-                .await
-                .map_err(|e| format!("cannot bind {}: {e}", cfg.server.bind))?;
-            eprintln!("slm-router: listening on http://{}", cfg.server.bind);
-            axum::serve(listener, app::router(cfg))
-                .with_graceful_shutdown(shutdown())
-                .await
-                .map_err(|e| e.to_string())
+            let cfg = Config::load(&locate::find(config.as_deref())?, bind)?;
+            serve::run(cfg, warmup, false).await
+        }
+        Command::Ask {
+            text,
+            model,
+            session,
+            url,
+            config,
+        } => {
+            // From the config, the key is found the way `serve` finds it: environment, then `.env`.
+            let (url, key) = match url {
+                Some(u) => (u, std::env::var("ROUTER_API_KEY").ok()),
+                None => {
+                    let path = locate::find(config.as_deref())?;
+                    let cfg = offline_config(Some(&path.to_string_lossy()))?;
+                    let key = slm_router::dotenv::lookup(&path)?("ROUTER_API_KEY");
+                    (ask::url_from_bind(&cfg.server.bind), key)
+                }
+            };
+            let key = key.filter(|k| !k.is_empty());
+            let out = ask::ask(&url, key.as_deref(), &text, &model, session.as_deref()).await?;
+            println!("{out}");
+            Ok(())
         }
         Command::Stats { config, since } => {
-            match read_log(&config, since.as_deref())? {
+            match read_log(config.as_deref(), since.as_deref())? {
                 Some(s) => println!("{}", stats::text(&s)),
                 None => println!("no requests logged yet"),
             }
@@ -55,7 +67,7 @@ async fn run(cli: Cli) -> Result<(), String> {
             since,
             json,
         } => {
-            let s = read_log(&config, since.as_deref())?
+            let s = read_log(config.as_deref(), since.as_deref())?
                 .unwrap_or_else(|| stats::summarize(&b""[..], 0, None));
             match json {
                 true => println!("{}", serde_json::to_string_pretty(&s).expect("plain data")),
@@ -69,7 +81,7 @@ async fn run(cli: Cli) -> Result<(), String> {
             min_local_recall,
             max_false_local,
         } => {
-            let cfg = offline_config(&config)?;
+            let cfg = offline_config(config.as_deref())?;
             let text = std::fs::read_to_string(&labels)
                 .map_err(|e| format!("cannot read {labels}: {e}"))?;
             let target = match (min_local_recall, max_false_local) {
@@ -86,9 +98,16 @@ async fn run(cli: Cli) -> Result<(), String> {
                 .map_err(|e| format!("cannot read {prompts}: {e}"))?;
             println!(
                 "{}",
-                slm_router::route::run(offline_config(&config)?, &text)?
+                slm_router::route::run(offline_config(config.as_deref())?, &text)?
             );
             Ok(())
+        }
+        Command::Setup { path, force } => {
+            let o = setup::Opts::new(path, force)?;
+            match setup::run(&mut std::io::stdin().lock(), &mut std::io::stdout(), &o).await? {
+                true => setup::start(&o.path).await,
+                false => Ok(()),
+            }
         }
         Command::Init { path, force } => {
             slm_router::init::write(std::path::Path::new(&path), force)?;
@@ -101,7 +120,7 @@ async fn run(cli: Cli) -> Result<(), String> {
 }
 
 /// The log summarised over the `--since` window; None when nothing has been logged yet.
-fn read_log(config: &str, since: Option<&str>) -> Result<Option<stats::Summary>, String> {
+fn read_log(config: Option<&str>, since: Option<&str>) -> Result<Option<stats::Summary>, String> {
     let since = since.map(stats::parse_duration).transpose()?;
     let cfg = offline_config(config)?;
     match std::fs::File::open(&cfg.log.path) {
@@ -115,65 +134,9 @@ fn read_log(config: &str, since: Option<&str>) -> Result<Option<stats::Summary>,
 }
 
 /// Config for the offline commands: serve-only checks (bind, ROUTER_API_KEY) do not apply.
-fn offline_config(path: &str) -> Result<Config, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+fn offline_config(given: Option<&str>) -> Result<Config, String> {
+    let path = locate::find(given)?;
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     Config::from_toml(&text)
-}
-
-/// Best effort: a failed warm-up only means the first real request pays the cold load.
-/// Local tiers warm in parallel, each under its own first-byte timeout, so one slow tier
-/// never holds up the others.
-async fn warm_up(cfg: &Config) {
-    let mut jobs = tokio::task::JoinSet::new();
-    for t in cfg.ladder().into_iter().filter(|t| t.local) {
-        let http = client(&t);
-        jobs.spawn(async move {
-            let body = json!({"model": t.model, "max_tokens": 1,
-                "messages": [{"role": "user", "content": "hi"}]});
-            let wait = t.first_byte_timeout();
-            let r = post_json(
-                &http,
-                &t.base_url,
-                Api::Chat,
-                t.api_key.as_deref(),
-                &body,
-                wait,
-            )
-            .await;
-            match r {
-                Ok(reply) => eprintln!(
-                    "slm-router: warm-up of {} answered with HTTP {}",
-                    t.name, reply.status
-                ),
-                Err(e) => eprintln!("slm-router: warm-up of {} failed: {}", t.name, e.0),
-            }
-        });
-    }
-    jobs.join_all().await;
-}
-
-/// Ctrl+C, or SIGTERM from systemd / `docker stop`: stop accepting, let open requests finish and log.
-async fn shutdown() {
-    let ctrl_c = async {
-        // A handler that cannot be installed must not read as a signal.
-        if tokio::signal::ctrl_c().await.is_err() {
-            std::future::pending::<()>().await;
-        }
-    };
-    #[cfg(unix)]
-    let term = async {
-        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
-            Ok(mut s) => {
-                s.recv().await;
-            }
-            Err(_) => std::future::pending::<()>().await,
-        }
-    };
-    #[cfg(not(unix))]
-    let term = std::future::pending::<()>();
-    tokio::select! {
-        () = ctrl_c => {}
-        () = term => {}
-    }
-    eprintln!("slm-router: shutting down; waiting for open requests");
 }

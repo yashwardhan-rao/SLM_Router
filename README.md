@@ -101,7 +101,30 @@ output_per_mtok = 10.00
 
 ## Quickstart
 
-**1. Get a binary.** Download `slm-router-linux-x86_64`, `slm-router-windows-x86_64.exe` or `slm-router-macos-aarch64` (Apple silicon) from the [latest release](https://github.com/yashwardhan-rao/SLM_Router/releases/latest), or build from source:
+**1. Install.** Run one command. It downloads the binary for your machine, checks its SHA-256, installs it for your user only (no admin rights), adds it to your PATH, and starts `slm-router setup`.
+
+On Windows, in PowerShell 5.1 or 7:
+
+```powershell
+irm https://github.com/yashwardhan-rao/SLM_Router/releases/latest/download/install.ps1 | iex
+```
+
+On macOS (Apple silicon) or Linux (x86_64):
+
+```sh
+curl -fsSL https://github.com/yashwardhan-rao/SLM_Router/releases/latest/download/install.sh | sh
+```
+
+- **Pin a release:** set `SLM_ROUTER_VERSION`, e.g. `v1.1.0`. In PowerShell, set it first with `$env:SLM_ROUTER_VERSION = 'v1.1.0'`; in sh, put it on the `sh` side of the pipe (`| SLM_ROUTER_VERSION=v1.1.0 sh`).
+- **Install location:** on Windows the binary goes to `%LOCALAPPDATA%\Programs\slm-router`. Elsewhere it goes to `~/.local/bin`; set `SLM_ROUTER_INSTALL_DIR` to change that.
+- **Upgrade:** run the same command again.
+
+To install by hand instead, download `slm-router-windows-x86_64.exe`, `slm-router-linux-x86_64` or `slm-router-macos-aarch64` from the [latest release](https://github.com/yashwardhan-rao/SLM_Router/releases/latest), with its `.sha256`, and rename it to `slm-router` (`slm-router.exe` on Windows).
+- **Linux and macOS:** run `chmod +x slm-router`.
+- **Windows:** the binary is unsigned, so SmartScreen may block a copy downloaded in a browser. Choose "More info", then "Run anyway".
+- **Older Linux:** the Linux build links the system glibc of GitHub's current Ubuntu runner, so an older distribution needs a build from source.
+
+To build from source:
 
 ```sh
 git clone https://github.com/yashwardhan-rao/SLM_Router.git
@@ -109,22 +132,55 @@ cd SLM_Router
 cargo build --release          # binary at target/release/slm-router
 ```
 
-**2. Configure.** Write the example config and set the cloud key. Secrets come from environment variables, never from the file.
+**2. Set up.** The installer starts the wizard for you. To run it again later (or after a manual install), use:
 
 ```sh
-slm-router init                              # writes ./slm-router.toml; refuses to overwrite without --force
-                                             # edit [local] and [cloud] models, or use the [[tier]] presets in it
-export GROQ_API_KEY=gsk_...                  # the variable named by [cloud] api_key_env
-ollama pull llama3.2                         # the example's [local] model
+slm-router setup
 ```
 
-**3. Run the proxy.** It binds `127.0.0.1:8080` by default. Binding to any non-loopback address requires `ROUTER_API_KEY`.
+What it does:
+1. Finds Ollama and says how to install or start it if it is not running.
+2. Lists your installed models, or helps you download one, and you choose the one that answers locally.
+3. Measures that model on your machine: how long it takes to load, how much of it fits in GPU memory, and how fast it answers. If the model will feel slow, it says so and offers to pick another.
+4. Optionally adds a cloud model for hard questions: Groq, OpenAI, or any OpenAI-compatible provider. You paste the key once, and setup checks it with the provider. Press Enter to skip this and keep everything on your machine.
+5. Sets the timeouts from those measurements, and picks a free port: 8080, or the next free one if another program has 8080.
+6. Writes the config to your user config folder, where every command finds it from any directory: `%APPDATA%\slm-router\slm-router.toml` on Windows, `~/.config/slm-router/slm-router.toml` elsewhere. A cloud key goes in a `.env` file next to it, so there is no environment variable to set.
+7. Offers to start the router now. Press Enter and it starts, warms up the model and asks it one test question, so you see it work. It keeps running until you press Ctrl+C.
+
+On an upgrade, when a config already exists, setup keeps it unless you say otherwise.
+
+- **About the key:** it stays hidden as you paste it. Setup shows only how many characters arrived.
+- **On Linux and macOS:** the `.env` file is readable by you only.
+- **If the variable is also set in your environment:** that value wins over the file, and setup warns you when the two differ.
+
+To configure by hand instead, `slm-router init` writes the documented example config to `./slm-router.toml`. Edit its `[local]` and `[cloud]` models, or use the `[[tier]]` presets in it. Then set the cloud key in the variable its `api_key_env` names (e.g. `GROQ_API_KEY`), or put a `GROQ_API_KEY=...` line in a `.env` file next to the config. Secrets never go in the config itself.
+
+**3. Run the proxy.** Skip this if setup already started it. It binds the address in the config, `127.0.0.1:8080` unless setup picked another port. Binding to any non-loopback address requires `ROUTER_API_KEY`.
 
 ```sh
 slm-router serve --warmup
 ```
 
-**4. Send a request.** The `model` field of the reply shows which model answered.
+**4. Ask it something.** From another terminal (any shell, PowerShell 5.1 included), run:
+
+```sh
+slm-router ask "What is the capital of France?"
+```
+
+It prints the answer, then which tier answered and why:
+
+```
+Paris.
+tier=local reason=default failed_over=false 0.8 s
+```
+
+- `--model local`, `--model cloud` or `--model <tier name>` forces a tier.
+- `--session ID` keeps follow-up questions on one tier.
+- `--url` points it at a router other than the one in your config.
+
+Every reply the router relays also carries an `x-slm-router-tier` header and an `x-slm-router-reason` header, so your own apps can see the same thing.
+
+The same request with curl. In Windows PowerShell 5.1, `curl` means `Invoke-WebRequest`, so this example needs Git Bash or WSL there.
 
 ```sh
 curl http://127.0.0.1:8080/v1/chat/completions \
@@ -280,7 +336,7 @@ One run of `python scripts/bench.py --skip-complex` against a release build (`se
 
 ## Configuration and CLI
 
-`slm-router init` writes [`slm-router.example.toml`](slm-router.example.toml) to `slm-router.toml`; every option is documented there and unknown keys are rejected at startup. The config is found by `--config`, then `ROUTER_CONFIG`, then `./slm-router.toml`.
+`slm-router init` writes [`slm-router.example.toml`](slm-router.example.toml) to `slm-router.toml`; every option is documented there and unknown keys are rejected at startup. The config is found by `--config`, then `ROUTER_CONFIG`, then `./slm-router.toml`, then the one `slm-router setup` writes in the user config folder.
 
 | Key | Default | Purpose |
 | :--- | :--- | :--- |
@@ -292,10 +348,10 @@ One run of `python scripts/bench.py --skip-complex` against a release build (`se
 | `server.request_stream_usage` | `true` | Ask for exact token usage on streamed chat requests (hidden from clients that did not ask). Turn off if an upstream rejects `stream_options`. |
 | `[[tier]]` | none | A cost-ordered ladder replacing `[local]`, `[cloud]` and `[pricing]`; per-tier keys are in [More than two tiers](#more-than-two-tiers-v060) and the example config. |
 | `local.base_url`, `local.model` | required (example: Ollama `/v1`, `llama3.2`) | Local target. Local tiers never go through an HTTP proxy. |
-| `local.first_byte_timeout_ms` | 15000 | Wait for the response headers (and a stream's first chunk) before failing over; keep it above a cold model load. Ollama sends a non-streamed reply's headers only when generation ends, so a non-streamed local answer must finish within it. Measured on 2026-11-28: an 800-token `llama3.2:1b` answer sent its headers at 5.79 s of 5.79 s total, and with the timeout at 2000 it returned 503 `local_unavailable`. Stream long local answers, or raise this. |
+| `local.first_byte_timeout_ms` | 15000 | Wait for the response headers (and a stream's first chunk) before failing over; keep it above a cold model load. Ollama sends a non-streamed reply's headers only when generation ends, so a non-streamed local answer must finish within it. Measured on 2026-11-28: an 800-token `llama3.2:1b` answer sent its headers at 5.79 s of 5.79 s total, and with the timeout at 2000 it returned 503 `local_unavailable`. Stream long local answers, or raise this. Large and thinking models need far more: on 2026-11-29 `qwen3.8:27b` took 19 s to cold-load on a 16 GB GPU, so with 15000 every cold request timed out mid-load, failed over, and the load was abandoned; at 120000 it served locally. Ollama unloads an idle model after its keep-alive (5 minutes by default), so each cold load must fit as well. `serve --warmup` warns when the load takes longer than this. Thinking models also spend `max_tokens` on hidden reasoning, so a small cap can return empty content. |
 | `local.read_timeout_ms`, `cloud.read_timeout_ms` | 120000 | Longest silence on one read from the upstream, and how long a streaming client may stop reading. Connections also have a 10 s connect timeout and follow no redirects. |
 | `local.breaker_failures`, `local.breaker_cooldown_ms` | 2, 30000 | Circuit breaker. `0` disables it. |
-| `cloud.base_url`, `cloud.model`, `cloud.api_key_env` | Groq, `openai/gpt-oss-120b` (in the example config), `GROQ_API_KEY` | Cloud target; the key is read from the named variable, and `serve` refuses to start if it is unset or empty. |
+| `cloud.base_url`, `cloud.model`, `cloud.api_key_env` | Groq, `openai/gpt-oss-120b` (in the example config), `GROQ_API_KEY` | Cloud target; the key is read from the named variable, and `serve` refuses to start if it is unset or empty. `gpt-oss-120b` takes no images, so image requests routed there get Groq's 400. |
 | `routing.local_supports_tools` | `false` | Skip Rule 3 for a local model that handles tools and images. |
 | `routing.local_max_context_tokens` | 4096 | Match Ollama's loaded context. 512 is reserved for the reply. |
 | `routing.complex_prompt_tokens` | 1500 | Rule 5 length trigger. |
@@ -316,6 +372,7 @@ slm-router stats [--config FILE] [--since 24h]              # counts, % local, t
 slm-router report [--config FILE] [--since 24h] [--json]    # the same numbers as a Markdown report, or JSON
 slm-router calibrate --labels FILE [--config FILE] \
   [--min-local-recall 0.95 | --max-false-local 0.05]         # suggest classifier_threshold from your own labelled prompts
+slm-router setup [--path FILE] [--force]                    # interactive: pick and measure the local model, write the config
 slm-router init [--path slm-router.toml] [--force]          # write the documented example config
 
 python scripts/eval.py --log slm-router.jsonl               # live routing eval against a running router
@@ -345,6 +402,7 @@ Paste the value into `[routing]`; the config is never rewritten. Build the file 
 
 - The body is forwarded as received (not re-serialised); only `model` is rewritten. Routing, pinning, failover and logging work as for chat. Usage comes from `usage.input_tokens` / `output_tokens`, or from the `response.completed` event when streaming.
 - Stateful requests always go to cloud. Forced local or `local-only` returns 400 `stateful_requires_cloud`. A `null` or `false` value is not stateful.
+- The `[local]` + `[cloud]` form counts the cloud as stateful, but Groq is not: it rejects `store` with a 400, so with the example config stateful requests fail there. For chains, use the `[[tier]]` form with a stateful tier such as the OpenAI preset.
 - Stateful chains must start on cloud. If the first turn was served locally and a later turn sends its `previous_response_id`, the cloud's own error (usually 404) is relayed unchanged. Once a session reaches cloud, its pin keeps it there.
 - An upstream without `/v1/responses` (404 or 405 without an OpenAI error body) yields 501 `responses_unsupported`, which never triggers failover.
 - A stream that breaks mid-way ends with an `event: error` frame, code `stream_interrupted`.
@@ -399,15 +457,17 @@ The shipped corpus has 1,808 synthetic prompts generated by `gemini-3.5-flash-li
 
 ```
 src/
-  main.rs, cli.rs        serve, stats, report, calibrate, route and init subcommands
+  main.rs, cli.rs        serve, stats, report, calibrate, route, setup and init subcommands
+  setup/                 the setup wizard: Ollama model list and pull, measuring the model, the config it writes
   route.rs               offline routing decisions for benchmarks
   calibrate/, init.rs    classifier_threshold from labelled prompts; example config writer
   config/                typed, validated TOML config; [[tier]] ladder and legacy desugar
   schema.rs, errors.rs   request types and OpenAI-style errors
   routing/               pure decide(): tier ladder, policy, rules, complexity cues, classifier
   session/               in-memory pin table with TTL and LRU eviction
-  app/                   axum handlers: chat, responses, dispatch (route, fail over, pin, relay), SSE relay, log guard, telemetry
+  app/                   axum handlers: chat, responses, dispatch (route, pin, relay), target (upstream calls and failover), SSE relay, log guard, telemetry
   upstream.rs, circuit.rs  per-tier upstream HTTP clients and circuit breakers
+  warmup.rs              serve --warmup, and its warning when a cold load outlasts first_byte_timeout_ms
   tokens.rs              symbol-density token estimate
   logging.rs, stats/     JSONL log; one summary rendered as stats text, Markdown report or JSON
 scripts/                 corpus.py, judge.py, train.py, features.py, eval.py, routing_bench.py, bench.py
@@ -415,6 +475,7 @@ assets/rule5.bin         embedded classifier (65,574 bytes)
 data/                    rule5_prompts.jsonl, rule5_labels.jsonl
 tests/                   integration tests against fake upstreams, eval and parity fixtures
 Dockerfile, contrib/     container image and example systemd unit
+install.ps1, install.sh  one-line installers, attached to each release
 ```
 
 ## Roadmap

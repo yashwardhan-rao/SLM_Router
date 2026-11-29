@@ -1,4 +1,4 @@
-//! Command line: `serve`, `stats`, `report`, `calibrate`, `route` and `init`, nothing else.
+//! Command line: `serve`, `ask`, `stats`, `report`, `calibrate`, `route`, `setup` and `init`, nothing else.
 
 use clap::{Parser, Subcommand};
 
@@ -17,8 +17,9 @@ pub struct Cli {
 pub enum Command {
     /// Run the proxy.
     Serve {
-        #[arg(long, env = "ROUTER_CONFIG", default_value = "slm-router.toml")]
-        config: String,
+        /// Default: ./slm-router.toml, else the one `slm-router setup` wrote.
+        #[arg(long, env = "ROUTER_CONFIG")]
+        config: Option<String>,
         /// Overrides `server.bind`.
         #[arg(long)]
         bind: Option<String>,
@@ -26,18 +27,37 @@ pub enum Command {
         #[arg(long)]
         warmup: bool,
     },
+    /// Ask the running router one question; prints the answer, then which tier answered and why.
+    Ask {
+        /// The question.
+        text: String,
+        /// `auto`, `local`, `cloud` or a tier name.
+        #[arg(long, default_value = "auto")]
+        model: String,
+        /// Sent as `X-Session-Id`, so follow-up questions stay on one tier.
+        #[arg(long)]
+        session: Option<String>,
+        /// The router, e.g. `http://127.0.0.1:8080`. Default: the config's `server.bind`.
+        #[arg(long)]
+        url: Option<String>,
+        /// Default: ./slm-router.toml, else the one `slm-router setup` wrote.
+        #[arg(long, env = "ROUTER_CONFIG")]
+        config: Option<String>,
+    },
     /// Summarise the request log.
     Stats {
-        #[arg(long, env = "ROUTER_CONFIG", default_value = "slm-router.toml")]
-        config: String,
+        /// Default: ./slm-router.toml, else the one `slm-router setup` wrote.
+        #[arg(long, env = "ROUTER_CONFIG")]
+        config: Option<String>,
         /// Only include requests newer than this, e.g. `24h`.
         #[arg(long)]
         since: Option<String>,
     },
     /// Summarise the request log as Markdown, or JSON with `--json`.
     Report {
-        #[arg(long, env = "ROUTER_CONFIG", default_value = "slm-router.toml")]
-        config: String,
+        /// Default: ./slm-router.toml, else the one `slm-router setup` wrote.
+        #[arg(long, env = "ROUTER_CONFIG")]
+        config: Option<String>,
         /// Only include requests newer than this, e.g. `24h`.
         #[arg(long)]
         since: Option<String>,
@@ -47,8 +67,9 @@ pub enum Command {
     },
     /// Suggest a Rule 5 `classifier_threshold` from your own labelled prompts.
     Calibrate {
-        #[arg(long, env = "ROUTER_CONFIG", default_value = "slm-router.toml")]
-        config: String,
+        /// Default: ./slm-router.toml, else the one `slm-router setup` wrote.
+        #[arg(long, env = "ROUTER_CONFIG")]
+        config: Option<String>,
         /// JSONL, one `{"prompt": "...", "label": "local" | "cloud"}` per line.
         #[arg(long)]
         labels: String,
@@ -65,11 +86,21 @@ pub enum Command {
     /// Hidden: a benchmarking aid for `scripts/eval.py --bench`, outside the stable CLI.
     #[command(hide = true)]
     Route {
-        #[arg(long, env = "ROUTER_CONFIG", default_value = "slm-router.toml")]
-        config: String,
+        /// Default: ./slm-router.toml, else the one `slm-router setup` wrote.
+        #[arg(long, env = "ROUTER_CONFIG")]
+        config: Option<String>,
         /// JSONL, one `{"prompt": "..."}` per line; other fields are ignored.
         #[arg(long)]
         prompts: String,
+    },
+    /// Pick and measure your local model, then write a working config. Asks before replacing one.
+    Setup {
+        /// Where to write the config. Default: the user config dir, where every command finds it.
+        #[arg(long)]
+        path: Option<String>,
+        /// Replace an existing config without asking.
+        #[arg(long)]
+        force: bool,
     },
     /// Write the documented example config to start from.
     Init {

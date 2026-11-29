@@ -1,6 +1,5 @@
 //! `slm-router stats` and `slm-router report`: summarise the JSONL request log.
 
-use std::io::BufRead;
 use std::time::Duration;
 
 mod markdown;
@@ -43,10 +42,6 @@ fn latency(l: Latency, target: &str) -> String {
 }
 
 /// The `stats` text, rendered from one `summarize` pass over the log.
-pub fn report(log: impl BufRead, now_ms: u64, since: Option<Duration>) -> String {
-    text(&summarize(log, now_ms, since))
-}
-
 pub fn text(s: &Summary) -> String {
     let saved = s.saved_usd.map_or("n/a".to_string(), |v| format!("{v:.6}"));
     let mut out = vec![

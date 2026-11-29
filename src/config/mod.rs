@@ -5,6 +5,7 @@ use serde::Deserialize;
 use std::net::SocketAddr;
 
 mod check;
+pub mod locate;
 mod tier;
 pub use tier::TierCfg;
 
@@ -151,11 +152,13 @@ impl Config {
         Ok(cfg)
     }
 
-    /// Read, apply env secrets and an optional bind override, then validate.
-    pub fn load(path: &str, bind: Option<String>) -> Result<Self, String> {
-        let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    /// Read, apply secrets (environment, then the `.env` beside it) and an optional bind override,
+    /// then validate.
+    pub fn load(path: &std::path::Path, bind: Option<String>) -> Result<Self, String> {
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
         let mut cfg = Self::from_toml(&text)?;
-        cfg.resolve_secrets(|k| std::env::var(k).ok());
+        cfg.resolve_secrets(crate::dotenv::lookup(path)?);
         cfg.check_secrets()?;
         if let Some(b) = bind {
             cfg.server.bind = b;
@@ -187,10 +190,6 @@ impl Config {
         }
         if self.session.ttl_secs == 0 || self.session.max_pins == 0 {
             return Err("session.ttl_secs and session.max_pins must be > 0".into());
-        }
-        let t = self.routing.classifier_threshold;
-        if !(t.is_finite() && t > 0.0) {
-            return Err("routing.classifier_threshold must be > 0 (above 1 disables it)".into());
         }
         Ok(())
     }

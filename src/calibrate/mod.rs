@@ -165,10 +165,7 @@ pub fn render(o: &Outcome) -> String {
             s.local
         ));
     }
-    out.join(
-        "
-",
-    )
+    out.join("\n")
 }
 
 /// clap parser for the target flags: a fraction from 0 to 1.

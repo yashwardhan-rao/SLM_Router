@@ -1,0 +1,190 @@
+# Plan: make SLM Router easy to install and set up
+
+## In simple terms
+
+### The problem
+Getting SLM Router working today takes about ten fiddly steps:
+- Find the right file on GitHub, get past Windows' "unknown app" warning, and rename it.
+- Edit a config file by hand and set a secret key in the terminal.
+- Find out that port 8080 is already taken by Steam.
+- Find out the timeout is too short for big models (the 27B never answered).
+- Paste two PowerShell functions just to ask one question.
+
+### The goal: three steps for anyone, on any computer
+1. Paste **one install command**.
+2. Answer a few questions in a **setup wizard**. The main one is picking your local model, the "basic guy".
+3. It works. Ask it something with `slm-router ask "..."` from any terminal.
+
+### Step 1: one-line install
+You paste one line:
+- **Windows:** `irm https://github.com/yashwardhan-rao/SLM_Router/releases/latest/download/install.ps1 | iex`
+- **Mac or Linux:** `curl -fsSL https://github.com/yashwardhan-rao/SLM_Router/releases/latest/download/install.sh | sh`
+
+It then:
+- Picks the right file for your computer.
+- Checks the download is intact and untampered, by comparing its fingerprint (a "checksum") with the one published next to it.
+- Puts it where your terminal can find it, so you type `slm-router` from any folder, with no renaming.
+- Checks Ollama is installed. If it isn't, it tells you the one command to install it.
+- Starts the setup wizard.
+
+### Step 2: the setup wizard
+1. It checks that Ollama is running. If it isn't, it tells you how to start it and waits.
+2. It lists the models you already have: their size, and whether each can use tools or images or "thinks" before answering. You can also download another model from the wizard.
+3. **You pick one.** The wizard then tests it on your machine:
+   - how long it takes to load
+   - how much of it fits on your graphics card
+   - how fast it answers
+
+   If it's too big or too slow, the wizard says so in plain words and lets you pick a smaller one. This is how it works for everyone: it measures each computer instead of guessing.
+4. It fills in the settings from those measurements. The timeout comes out long enough that a big model like your 27B doesn't time out again.
+5. **Cloud model (optional, skipped by default).** If you want hard questions to go to a cloud model, you choose a provider and paste the key once. The wizard checks the key works and saves it in a private file next to the config, so there are no environment variables to set.
+6. It finds a free port, skipping 8080 if Steam has it.
+7. It saves the config in your user folder, so `slm-router serve` works from any folder.
+8. It finishes by starting the router and asking it one test question, so you see it work.
+
+You can also start the wizard by double-clicking the downloaded exe, or by running `slm-router` with no config.
+
+### Step 3: `slm-router ask`, which replaces your `Ask` and `Why` functions
+```
+slm-router ask "What is the capital of France?"
+Paris.
+tier=local reason=default failed_over=false 0.8 s
+```
+- It works in any terminal, PowerShell 5.1 included, with no pasted functions.
+- The router also adds two labels to every reply: which model answered and why. `ask` reads them, and so can your own apps.
+
+### What I won't touch
+- **The 37 uncommitted files.** Those are yours to review first; a summary is at the bottom.
+- **Not in this round:**
+  - faster answers from "thinking" models
+  - a `demo` command
+  - builds for Intel Macs and ARM Linux
+  - app-store installs (winget, Homebrew)
+
+### How I'll check it works
+- Each step is finished and tested before the next one starts.
+- The automated tests use fake versions of Ollama and the cloud, so they need no internet.
+- Then I try it for real on this PC:
+  1. Make a test release (`v1.1.0-rc.1`, not a real release) and install it with the one-line command in the old Windows PowerShell.
+  2. Pick your 27B and check the wizard warns that it spills to the CPU.
+  3. Pick the 4B instead.
+  4. Check the wizard skips port 8080.
+  5. Run the router from a different folder and ask it a question.
+
+Before writing any code I'll ask you about the branch. New work goes on its own branch, and those uncommitted files decide where that branch starts.
+
+---
+
+## Technical details (for the session that builds it)
+
+### Part 1: installers
+- **`.github/workflows/release.yml`:**
+  - Write and upload `<asset>.sha256` (`sha256sum`, or `shasum -a 256` on macOS).
+  - The ubuntu leg also uploads `install.sh` and `install.ps1`.
+- **`install.ps1` (repo root, Windows PowerShell 5.1 safe):**
+  - Download: force TLS 1.2, set `$ProgressPreference='SilentlyContinue'`, and map `PROCESSOR_ARCHITECTURE` to the asset. Take the version from `$env:SLM_ROUTER_VERSION`, else latest (`latest` skips `-rc` prereleases).
+  - Verify and install: check the download with `Get-FileHash`, then install to `%LOCALAPPDATA%\Programs\slm-router\slm-router.exe`.
+  - PATH: add the folder to the user `Path` and to `$env:Path`.
+  - Errors: a locked exe means "stop slm-router first". Never `exit` inside `iex`; use `return` or `throw`.
+  - Then: check for Ollama (`Get-Command ollama` or `/api/version`). Print `winget install Ollama.Ollama` if it's missing. Run `slm-router setup`.
+- **`install.sh` (POSIX sh):**
+  - Map `uname` to the asset: Linux x86_64 and macOS arm64. Anything else gets a "build with cargo" message.
+  - Use curl or wget, and `sha256sum` or `shasum`.
+  - Install to `${SLM_ROUTER_INSTALL_DIR:-$HOME/.local/bin}`, and print the PATH line if needed.
+  - Run the Ollama check, then `slm-router setup </dev/tty` when a terminal exists.
+- **`.gitattributes`:** add `*.sh text eol=lf`.
+- **README Quickstart:** the one-liners first. Manual download is the fallback: SmartScreen "More info → Run anyway", rename, `chmod +x`, and the glibc limit.
+- **Verify, don't assume:** that a script-downloaded exe skips SmartScreen. Also check whether `cargo-dist` gives the same with less work: it replaces `release.yml`, so use it only if it's maintained and verifies checksums.
+
+### Part 2: config lookup and `setup`
+- **Lookup** (new `src/config/locate.rs`):
+  - Order: `--config` → `ROUTER_CONFIG` → `./slm-router.toml` if it exists → the user config file if it exists.
+  - If none is found, fail with "no config found here or in <dir>; run slm-router setup".
+  - The user dir is `%APPDATA%\slm-router\`, or `$XDG_CONFIG_HOME` / `~/.config/slm-router/`. Use std env vars only.
+  - `src/cli.rs`: `config` becomes `Option<String>`. Update the 5 call sites in `src/main.rs`, `tests/cli.rs`, and SPEC user story 40.
+- **CLI:**
+  - Add `Setup { path, force }`.
+  - Bare `slm-router` with no config found runs setup. With no arguments at all, end with "Press Enter to close".
+  - Add both to SPEC's CLI list.
+- **Wizard modules** (each file under 200 lines, no new crate, Ollama URL from `OLLAMA_HOST` or `127.0.0.1:11434`):
+  - `src/setup/mod.rs`: the flow, generic over `BufRead + Write`.
+  - `src/setup/ollama.rs`, which covers:
+    - `/api/version`, `/api/tags`, and `/api/show` (`capabilities`)
+    - `/api/pull`, streamed
+    - measuring the chosen model:
+      - unload with `keep_alive: 0`
+      - load through `/api/generate` and read `load_duration`
+      - `/api/ps` `size_vram/size` for the GPU share
+      - a ~100-token `/api/chat` with `think: false`, giving tokens/s from `eval_count/eval_duration`
+  - `src/setup/render.rs`: pure; choices in, TOML out.
+- **Rules:**
+  - `first_byte_timeout_ms = max(15000, round_up_5s(2 × load + 1000 tokens / tok_s))`, and `read_timeout_ms` is at least that.
+  - `supports_tools = tools && vision`, because images share the flag.
+  - Warn below 100% on the GPU or under ~15 tok/s.
+  - `shortcut: no hardware probe, so starter suggestions aren't sized to the machine; add one if users keep picking models that spill.`
+- **Starter list:** three sizes, used only when nothing is installed. Re-check the tags on ollama.com.
+- **Port:** probe 8080 with `TcpListener::bind`, then 8081–8099.
+- **Skipping cloud:** writes a one-tier local-only ladder. That is valid today (`config/check.rs`, `ladder::pick` falls back to the only tier). Stateful requests then get 400 `stateful_requires_cloud`; say so.
+- **Write:**
+  - Use an absolute `log.path` as a TOML literal string.
+  - Validate with `Config::from_toml` + `validate()`.
+  - Generalise `init::write` (`src/init.rs`) to take the text, and write atomically through it.
+  - Don't overwrite without `--force` or a yes at the prompt.
+
+### Part 3: optional cloud step
+- Offer: Skip, the example config's presets (Groq, OpenAI, dated prices), or a custom URL and model.
+- Validate the key with `GET {base}/models`.
+- Write `.env` next to the config: `KEY=VALUE` lines, mode 0600 on Unix.
+- New `src/dotenv.rs` (no crate) loads it in `serve`, never overriding real env vars.
+
+### Part 4: `ask` and the route headers
+- **Headers:** add `x-slm-router-tier` and `x-slm-router-reason` to every proxied reply, full and streamed.
+  - Full replies: set them in `relay()` and the stream path in `src/app/dispatch.rs`, plus `stream::relay`. The values come from the `Guard` record (`tier`, `reason`).
+  - Router-made errors are out of scope.
+  - This is an additive change: note it in SPEC and CHANGELOG.
+- **`slm-router ask TEXT [--model auto|local|cloud|<tier>] [--session ID] [--url URL]`:**
+  - It finds the router from the resolved config's `bind`, with `ROUTER_API_KEY` if that's set, through reqwest.
+  - It prints the answer, or the tool call, then `tier=… reason=… failed_over=… <secs> s`.
+  - `failed_over` means `reason` is one of local_unavailable / tier_unavailable / circuit_open.
+  - Non-200 replies print `HTTP <code>: <message>`, with a non-zero exit.
+- **Setup's last step:** offer "start now?". Yes starts `serve --warmup` in-process, sends one `ask`, and keeps serving.
+
+### Verification
+- `cargo clippy --all-targets -- -D warnings && cargo test`, offline:
+  - Fakes: fake Ollama `/api/*` and provider `/models` through `tests/common/fake.rs::spawn(Router)`.
+  - Wizard: drive it with scripted stdin, and check the written config parses and validates.
+  - Unit tests: `render`, the timeout rule, the port probe and `locate`'s order.
+  - Headers: assert them on full and streamed replies.
+  - `ask`: test it against a fake-upstream router.
+- `tests/docs.rs` keeps passing.
+- `shellcheck install.sh` if it's available.
+- **Live:**
+  1. Tag `v1.1.0-rc.1`. In `powershell.exe -NoProfile`, set `$env:SLM_ROUTER_VERSION`, then run the `irm | iex` line.
+  2. Pick the 27B and expect the spill warning and a timeout of at least 120 s. Pick the 4B instead.
+  3. Expect port 8080 to be skipped.
+  4. Run `serve` from another folder, then run `ask`.
+  5. Run `install.sh` in Git Bash or WSL.
+- Write backslash-bearing files with Write/Edit, not Bash heredocs.
+
+### Before coding
+- Copy this plan over `docs/plans/install-and-setup.md`.
+- Ask about the branch: the uncommitted files have to be sorted first.
+
+---
+
+## The uncommitted changes, in simple terms (left for you to review)
+These come from the last session's fixes, and nothing in them is committed.
+
+- **One needs your decision.** `/v1/responses` now rejects badly typed requests (e.g. `stream: "yes"`) that it used to accept. Version 1.x promises only additions, so decide whether this stricter check is OK.
+- **Small visible changes:**
+  - Error replies now include `"param": null`, as OpenAI's do.
+  - A bad `classifier_threshold` setting is now caught as soon as the config loads.
+  - The hidden `route` command prints proper error codes.
+- **Fixes:**
+  - Warm-up now waits for a slow model to finish loading, and warns if your timeout is too short. This is the 27B fix.
+  - A flaky test was steadied.
+  - The model bake-off script copes better with Ollama errors.
+- **The rest:**
+  - Code tidying with no change in behaviour.
+  - Doc notes on big-model timeouts.
+  - Doc notes on what Groq's model can't do (no images, no `store`).

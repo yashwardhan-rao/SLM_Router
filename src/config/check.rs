@@ -20,6 +20,10 @@ pub(super) fn shape(cfg: &Config) -> Result<(), String> {
             return Err("config needs [[tier]] entries, or both [local] and [cloud]".into());
         }
     }
+    let t = cfg.routing.classifier_threshold;
+    if !(t.is_finite() && t > 0.0) {
+        return Err("routing.classifier_threshold must be > 0 (above 1 disables it)".into());
+    }
     if cfg.server.max_inflight_body_bytes < cfg.server.max_body_bytes {
         return Err("server.max_inflight_body_bytes must be at least server.max_body_bytes".into());
     }
@@ -70,7 +74,8 @@ impl Config {
         for t in self.ladder() {
             if let (Some(var), None) = (&t.api_key_env, &t.api_key) {
                 return Err(format!(
-                    "tier {:?}: environment variable {var} (api_key_env) is unset or empty",
+                    "tier {:?}: environment variable {var} (api_key_env) is unset or empty; set it, \
+                     or add a {var}=<key> line to the .env file next to the config",
                     t.name
                 ));
             }

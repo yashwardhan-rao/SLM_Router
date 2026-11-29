@@ -34,6 +34,13 @@ fn every_error_code_the_router_returns_is_documented() {
     sources(Path::new("src"), &mut src);
     let mut codes = quoted_after(&src, ".code(\"");
     codes.extend(quoted_after(&src, r#""code":""#));
+    // Routing errors carry their codes in `RouteError::code`. The match stops compiling when a
+    // variant is added, until it is listed here too.
+    use slm_router::routing::RouteError::{self, *};
+    let listed = |e: RouteError| match e {
+        PolicyConflict | ContextExceeded | NeedsCloud | NoSuchTier => e.code(),
+    };
+    codes.extend([PolicyConflict, ContextExceeded, NeedsCloud, NoSuchTier].map(listed));
     assert!(codes.len() >= 5, "found only {codes:?}");
     let docs = docs();
     for c in codes {

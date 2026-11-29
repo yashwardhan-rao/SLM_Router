@@ -1,4 +1,4 @@
-//! In-memory circuit breaker for the local model. The clock is passed in, so it is pure to test.
+//! In-memory circuit breaker, one per tier. The clock is passed in, so it is pure to test.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -39,7 +39,7 @@ impl Breaker {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// May this request call the local model? True for at most one probe per cooldown when open.
+    /// May this request call the tier? True for at most one probe per cooldown when open.
     pub fn allow(&self, now: Instant) -> bool {
         let mut st = self.state();
         match *st {
@@ -54,7 +54,7 @@ impl Breaker {
         }
     }
 
-    /// Outcome of a real call to the local model.
+    /// Outcome of a real call to the tier.
     pub fn record(&self, ok: bool, now: Instant) {
         let mut st = self.state();
         let open = State::Open {

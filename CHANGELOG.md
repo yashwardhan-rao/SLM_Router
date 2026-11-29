@@ -2,6 +2,42 @@
 
 Notable changes to SLM_Router. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). From 1.0.0 on, the surface listed under Stability in [SPEC.md](SPEC.md) only changes in a major version; before 1.0.0 a minor version could change defaults or config.
 
+## [Unreleased]
+
+## [1.1.0-rc.1] - 2026-11-29
+
+Release candidate for 1.1.0: easy install and setup. Install it with the one-liner below, pinned to this release, to try it before 1.1.0 is final. `latest` still points to 1.0.0.
+
+### Added
+- One-line installers attached to each release:
+  - `install.ps1` for Windows, in PowerShell 5.1 or 7.
+  - `install.sh` for Linux x86_64 and macOS on Apple silicon.
+
+  Each downloads the binary, checks its SHA-256 and installs it for the current user without admin rights. It then adds the binary to PATH and starts `slm-router setup`. `SLM_ROUTER_VERSION` pins a release.
+- Each release binary now ships with a `.sha256` file.
+- `slm-router setup`, an interactive wizard.
+  - It lists your Ollama models or downloads one, and you choose the one that answers locally.
+  - It measures that model on your machine: load time, how much fits in GPU memory, and tokens/s. A model that will feel slow gets a warning and the offer of another.
+  - It writes a working config with timeouts set from those measurements and a free port.
+  - The config goes in the user config folder: `%APPDATA%\slm-router\` on Windows, `~/.config/slm-router/` elsewhere.
+  - An existing config is kept unless you say otherwise, so upgrading through the installers does not repeat the wizard.
+- Every command now also finds its config in the user config folder, after `./slm-router.toml`.
+- Running the binary with no arguments when no config exists starts `setup`. This covers a double-clicked exe.
+- Setup can add a cloud model for hard questions: Groq, OpenAI, or any OpenAI-compatible provider. The key stays hidden as you paste it. Setup checks it with the provider and saves it in a `.env` file next to the config (owner-only on Unix). Skipping keeps the config local-only.
+- `serve` reads API keys from the `.env` file next to the config when the variable is not set in the environment. A real environment variable always wins.
+- Setup ends by offering to start the router. Press Enter and it serves the new config, warmed up, and asks it one test question.
+- `slm-router ask "..."` sends one question to the running router. It prints the answer, then the tier that answered, the reason, whether the request failed over, and the time taken. It works in any terminal, PowerShell 5.1 included, so no pasted shell helpers are needed.
+- Every reply the router relays now carries `x-slm-router-tier` and `x-slm-router-reason` headers. This covers full and streamed replies, so any client can see which tier answered and why.
+
+### Changed
+- `serve`'s "cannot bind" error now suggests `--bind` or re-running `setup`.
+
+### Fixed
+- `serve --warmup` now waits up to the read timeout for a cold model load, instead of giving up at the first-byte timeout. It warns when the load takes longer than `first_byte_timeout_ms`.
+- `/v1/responses` now returns a 400 when `instructions` is not a string, `stream` is not a boolean, or `tools` is not an array. Before, the request was routed on a misreading of it: `stream: "yes"` counted as not streaming. A `null` is still accepted. Requests that follow OpenAI's documented types are unaffected.
+- The router's own error bodies include `"param": null`, as OpenAI's do.
+- A bad `routing.classifier_threshold` is rejected when any command loads the config, not only by `serve`.
+
 ## [1.0.0] - 2026-11-28
 
 The first stable release. The surface listed under Stability in [SPEC.md](SPEC.md) (endpoints, config schema 1, log schema 1, `report --json` schema 1, the CLI and `decide()`) now only changes in a major version.
@@ -163,7 +199,8 @@ Release candidate for 1.0.0. It replaces the 0.7.0, 0.8.0 and 1.0.0 version numb
 - One metadata-only JSONL log line per request, and `slm-router stats [--since]`.
 - `slm-router.example.toml`, CI (fmt, clippy, tests) and `scripts/bench.py`.
 
-[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.1.0-rc.1...HEAD
+[1.1.0-rc.1]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.0.0...v1.1.0-rc.1
 [1.0.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v0.9.0-rc.2...v1.0.0
 [0.9.0-rc.2]: https://github.com/yashwardhan-rao/SLM_Router/compare/v0.9.0-rc.1...v0.9.0-rc.2
 [0.9.0-rc.1]: https://github.com/yashwardhan-rao/SLM_Router/compare/v0.6.0...v0.9.0-rc.1
