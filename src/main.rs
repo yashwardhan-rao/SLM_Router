@@ -40,13 +40,17 @@ async fn run(cli: Cli) -> Result<(), String> {
             url,
             config,
         } => {
-            let url = match url {
-                Some(u) => u,
-                None => ask::url_from_bind(&offline_config(config.as_deref())?.server.bind),
+            // From the config, the key is found the way `serve` finds it: environment, then `.env`.
+            let (url, key) = match url {
+                Some(u) => (u, std::env::var("ROUTER_API_KEY").ok()),
+                None => {
+                    let path = locate::find(config.as_deref())?;
+                    let cfg = offline_config(Some(&path.to_string_lossy()))?;
+                    let key = slm_router::dotenv::lookup(&path)?("ROUTER_API_KEY");
+                    (ask::url_from_bind(&cfg.server.bind), key)
+                }
             };
-            let key = std::env::var("ROUTER_API_KEY")
-                .ok()
-                .filter(|k| !k.is_empty());
+            let key = key.filter(|k| !k.is_empty());
             let out = ask::ask(&url, key.as_deref(), &text, &model, session.as_deref()).await?;
             println!("{out}");
             Ok(())
