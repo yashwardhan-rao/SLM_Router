@@ -51,9 +51,16 @@ async fn run(cli: Cli) -> Result<(), String> {
                 }
             };
             let key = key.filter(|k| !k.is_empty());
-            let out = ask::ask(&url, key.as_deref(), &text, &model, session.as_deref()).await?;
-            println!("{out}");
-            Ok(())
+            let mut out = std::io::stdout();
+            ask::ask(
+                &url,
+                key.as_deref(),
+                &text,
+                &model,
+                session.as_deref(),
+                &mut out,
+            )
+            .await
         }
         Command::Stats { config, since } => {
             match read_log(config.as_deref(), since.as_deref())? {

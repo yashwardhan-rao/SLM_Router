@@ -4,6 +4,18 @@ mod common;
 use common::*;
 use slm_router::ask::ask;
 
+/// Ask "hi" and return everything `ask` wrote.
+async fn asked(
+    url: &str,
+    key: Option<&str>,
+    model: &str,
+    session: Option<&str>,
+) -> Result<String, String> {
+    let mut out = Vec::new();
+    ask(url, key, "hi", model, session, &mut out).await?;
+    Ok(String::from_utf8(out).unwrap())
+}
+
 fn route(h: &reqwest::header::HeaderMap) -> (String, String) {
     let get = |n: &str| h.get(n).map(|v| v.to_str().unwrap().to_string());
     (
@@ -44,12 +56,12 @@ async fn streamed_replies_carry_the_route_headers_too() {
 #[tokio::test]
 async fn ask_prints_the_answer_and_its_route() {
     let r = rig(Mode::Ok, Mode::Ok, |_| {}).await;
-    let out = ask(&r.base, None, "hi", "auto", Some("s-1")).await.unwrap();
+    let out = asked(&r.base, None, "auto", Some("s-1")).await.unwrap();
     assert!(
         out.starts_with("hello\ntier=local reason=default failed_over=false "),
         "{out}"
     );
-    assert!(out.ends_with(" s"), "{out}");
+    assert!(out.ends_with(" s\n"), "{out}");
     let log = log_lines_wait(&r.dir.log(), 1).await;
     assert_eq!(
         (
@@ -60,7 +72,7 @@ async fn ask_prints_the_answer_and_its_route() {
     );
 
     // A trailing /v1 on the URL is fine, and `--model` forces a tier.
-    let out = ask(&format!("{}/v1/", r.base), None, "hi", "cloud", None)
+    let out = asked(&format!("{}/v1/", r.base), None, "cloud", None)
         .await
         .unwrap();
     assert!(
@@ -70,9 +82,27 @@ async fn ask_prints_the_answer_and_its_route() {
 }
 
 #[tokio::test]
+async fn ask_prints_a_streamed_answer_and_reports_a_stream_that_dies() {
+    let r = rig(Mode::Sse(&[HELLO, USAGE]), Mode::Ok, |_| {}).await;
+    let out = asked(&r.base, None, "auto", None).await.unwrap();
+    assert!(
+        out.starts_with("hello world!\ntier=local reason=default "),
+        "{out}"
+    );
+
+    let r = rig(Mode::SseDies, Mode::Ok, |_| {}).await;
+    let mut out = Vec::new();
+    let e = ask(&r.base, None, "hi", "auto", None, &mut out)
+        .await
+        .unwrap_err();
+    assert_eq!(String::from_utf8(out).unwrap(), "partial text\n");
+    assert!(e.contains("upstream connection lost mid-stream"), "{e}");
+}
+
+#[tokio::test]
 async fn ask_flags_a_failover() {
     let r = rig(Mode::Status(500, "boom"), Mode::Ok, |_| {}).await;
-    let out = ask(&r.base, None, "hi", "auto", None).await.unwrap();
+    let out = asked(&r.base, None, "auto", None).await.unwrap();
     assert!(
         out.contains("tier=cloud reason=local_unavailable failed_over=true"),
         "{out}"
@@ -83,7 +113,7 @@ async fn ask_flags_a_failover() {
 async fn ask_reports_errors_with_their_status() {
     let err = r#"{"error":{"message":"model is too busy","type":"x"}}"#;
     let r = rig(Mode::Status(400, err), Mode::Ok, |_| {}).await;
-    let e = ask(&r.base, None, "hi", "local", None).await.unwrap_err();
+    let e = asked(&r.base, None, "local", None).await.unwrap_err();
     assert_eq!(e, "HTTP 400: model is too busy");
 
     // A key the router does not accept: the router's own 401.
@@ -91,20 +121,16 @@ async fn ask_reports_errors_with_their_status() {
         c.server.api_key = Some("right".into())
     })
     .await;
-    let e = ask(&r.base, Some("wrong"), "hi", "auto", None)
+    let e = asked(&r.base, Some("wrong"), "auto", None)
         .await
         .unwrap_err();
     assert!(e.starts_with("HTTP 401: "), "{e}");
-    assert!(
-        ask(&r.base, Some("right"), "hi", "auto", None)
-            .await
-            .is_ok()
-    );
+    assert!(asked(&r.base, Some("right"), "auto", None).await.is_ok());
 
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", l.local_addr().unwrap());
     drop(l);
-    let e = ask(&url, None, "hi", "auto", None).await.unwrap_err();
+    let e = asked(&url, None, "auto", None).await.unwrap_err();
     assert!(
         e.contains("no router answers at") && e.contains("slm-router serve"),
         "{e}"

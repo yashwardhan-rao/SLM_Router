@@ -12,17 +12,17 @@ mod key;
 mod measure;
 mod ollama;
 mod pick;
+mod prompt;
 mod render;
 
 use crate::{
     config::{Config, locate},
     init,
 };
+use prompt::{EOF, ask, no, yes};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-
-const EOF: &str = "setup needs answers typed at the keyboard, and its input ended";
 
 pub struct Opts {
     /// The Ollama to use, e.g. `http://127.0.0.1:11434`.
@@ -54,21 +54,6 @@ impl Opts {
     }
 }
 
-/// Print `q` and read one answer, trimmed; None when the input has ended.
-fn ask(inp: &mut impl BufRead, out: &mut impl Write, q: &str) -> Result<Option<String>, String> {
-    let _ = write!(out, "{q}").and_then(|()| out.flush());
-    let mut line = String::new();
-    match inp.read_line(&mut line) {
-        Ok(0) => Ok(None),
-        Ok(_) => Ok(Some(line.trim().to_string())),
-        Err(e) => Err(format!("cannot read the answer: {e}")),
-    }
-}
-
-fn yes(a: Option<String>) -> bool {
-    a.is_some_and(|a| a.eq_ignore_ascii_case("y") || a.eq_ignore_ascii_case("yes"))
-}
-
 /// Ok(true) when the user wants the router started now; the caller does that with [`start`].
 pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Result<bool, String> {
     let shown = o.path.display();
@@ -76,7 +61,7 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
     if o.path.exists() && !o.force {
         say!(out, "You already have a config at {shown}.");
         let a = ask(inp, out, "Keep it? [Y/n] ")?.unwrap_or_default();
-        if !(a.eq_ignore_ascii_case("n") || a.eq_ignore_ascii_case("no")) {
+        if !no(&a) {
             say!(
                 out,
                 "Kept it. Start the router with:  slm-router serve --warmup"
@@ -150,18 +135,22 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
             locate::FILE_NAME
         );
     }
-    say!(out, "Start the router:  slm-router serve --warmup");
     say!(
         out,
-        "Then ask it:       slm-router ask \"What is the capital of France?\""
+        "Any OpenAI client can use it at http://{bind}/v1 with model \"slm-router/auto\"."
     );
-    say!(
-        out,
-        "Or point any OpenAI client at http://{bind}/v1 with model \"slm-router/auto\"."
-    );
-    // Enter starts it; ended input (a script, a pipe) never does, so nothing is left running.
+    // Only "n" declines: anything else, even the serve command typed here, starts it. Ended input
+    // (a script, a pipe) never does, so nothing is left running.
     let a = ask(inp, out, "\nStart the router now? [Y/n] ")?;
-    Ok(a.is_some_and(|a| a.is_empty() || yes(Some(a))))
+    let start = a.is_some_and(|a| !no(&a));
+    if !start {
+        say!(out, "Start it later with:  slm-router serve --warmup");
+        say!(
+            out,
+            "Then, in another window:  slm-router ask \"What is the capital of France?\""
+        );
+    }
+    Ok(start)
 }
 
 /// Serve the config setup just wrote, warmed up, and ask it one test question.

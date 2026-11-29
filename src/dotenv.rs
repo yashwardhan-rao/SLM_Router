@@ -39,15 +39,42 @@ pub fn read(config: &Path) -> Result<HashMap<String, String>, String> {
 }
 
 /// Secret lookup for `serve`: the environment first, then the `.env` beside `config`. An empty
-/// variable counts as unset, as it does everywhere else.
+/// variable counts as unset, as it does everywhere else. When both hold a key and they differ,
+/// it warns: a stale variable left from an older setup silently beats the key setup just saved.
 pub fn lookup(config: &Path) -> Result<impl Fn(&str) -> Option<String>, String> {
-    read(config).map(merge)
+    let shown = path(config).display().to_string();
+    read(config).map(|file| merge(file, shown))
 }
 
-fn merge(file: HashMap<String, String>) -> impl Fn(&str) -> Option<String> {
+fn merge(file: HashMap<String, String>, shown: String) -> impl Fn(&str) -> Option<String> {
     move |k| {
         let env = std::env::var(k).ok().filter(|v| !v.is_empty());
-        env.or_else(|| file.get(k).cloned())
+        match (env, file.get(k)) {
+            (Some(e), Some(f)) if !f.is_empty() && e != *f => {
+                eprintln!(
+                    "slm-router: warning: {k} is set in your environment and in {shown}, to \
+                     different keys. The environment one is used. If it is an old key, {}",
+                    remove_hint(k)
+                );
+                Some(e)
+            }
+            (Some(e), _) => Some(e),
+            (None, f) => f.cloned(),
+        }
+    }
+}
+
+/// How to remove a stale environment variable named `k`, for this platform.
+pub fn remove_hint(k: &str) -> String {
+    match cfg!(windows) {
+        true => format!(
+            "remove it with  [Environment]::SetEnvironmentVariable('{k}', $null, 'User')  \
+             then open a new window"
+        ),
+        false => format!(
+            "delete the line that sets {k} in your shell profile (e.g. ~/.bashrc), then open a \
+             new terminal"
+        ),
     }
 }
 
@@ -91,7 +118,7 @@ mod tests {
     fn a_real_environment_variable_wins_over_the_file() {
         // PATH is always set; the other name never is.
         let file = parse("PATH=from-file\nSLM_ROUTER_TEST_NEVER_SET=from-file\n");
-        let get = merge(file);
+        let get = merge(file, ".env".into());
         assert_ne!(get("PATH").as_deref(), Some("from-file"));
         assert_eq!(
             get("SLM_ROUTER_TEST_NEVER_SET").as_deref(),
