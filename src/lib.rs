@@ -13,3 +13,4 @@ pub mod session;
 pub mod stats;
 pub mod tokens;
 pub mod upstream;
+pub mod warmup;
