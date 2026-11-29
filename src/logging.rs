@@ -25,7 +25,7 @@ pub struct Record {
     pub pinned: bool,
     pub stream: bool,
     pub status: u16,
-    pub outcome: &'static str,
+    pub outcome: Outcome,
     pub ttfb_ms: u64,
     pub total_ms: u64,
     pub prompt_tokens: u64,
@@ -34,6 +34,16 @@ pub struct Record {
     pub saved_usd: Option<f64>,
     /// Rule 5 classifier probability, 3 decimals; null when the classifier is disabled.
     pub classifier_score: Option<f64>,
+}
+
+/// How the request ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    Ok,
+    UpstreamError,
+    ClientDisconnect,
+    StreamError,
 }
 
 pub fn now_ms() -> u64 {
@@ -50,7 +60,9 @@ impl Logger {
         Self { path: path.into() }
     }
 
-    /// A failed write warns on stderr and never fails the request.
+    /// A failed write warns on stderr and never fails the request. The file is reopened on every
+    /// write so moving it aside (log rotation) is safe.
+    // shortcut: a blocking open + write on a tokio worker thread; move it to spawn_blocking if load grows.
     pub fn write(&self, rec: &Record) {
         let result = serde_json::to_string(rec)
             .map_err(std::io::Error::other)

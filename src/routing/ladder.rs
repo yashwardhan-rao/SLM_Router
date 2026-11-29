@@ -24,6 +24,11 @@ impl RoutingConfig {
         if !self.tiers.is_empty() {
             return Cow::Borrowed(&self.tiers);
         }
+        Cow::Owned(self.legacy_specs().to_vec())
+    }
+
+    /// The legacy `[local]` + `[cloud]` pair. `Config::ladder()` builds its two tiers from these.
+    pub fn legacy_specs(&self) -> [TierSpec; 2] {
         let local = TierSpec {
             local: true,
             supports_tools: self.local_supports_tools,
@@ -38,7 +43,18 @@ impl RoutingConfig {
             stateful: true,
             hard: true,
         };
-        Cow::Owned(vec![local, cloud])
+        [local, cloud]
+    }
+}
+
+impl TierSpec {
+    /// What the log's `target` field records for this tier.
+    pub fn target(&self) -> Target {
+        if self.local {
+            Target::Local
+        } else {
+            Target::Cloud
+        }
     }
 }
 
@@ -74,13 +90,9 @@ fn fails(t: &TierSpec, f: &Features, hard: Option<Reason>) -> Option<Reason> {
 }
 
 pub(super) fn dec(specs: &[TierSpec], tier: usize, reason: Reason) -> Decision {
-    let target = match specs[tier].local {
-        true => Target::Local,
-        false => Target::Cloud,
-    };
     Decision {
         tier,
-        target,
+        target: specs[tier].target(),
         reason,
     }
 }

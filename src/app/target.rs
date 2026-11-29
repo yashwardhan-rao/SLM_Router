@@ -1,14 +1,17 @@
-//! One upstream call to a tier, gated by that tier's circuit breaker.
+//! Upstream calls to a tier, each gated by that tier's circuit breaker, and failover up the ladder.
 
-use super::AppState;
-use crate::upstream::{Api, Opened, Unreachable, open_stream, post_json};
+use super::{AppState, guard::Guard};
+use crate::{
+    routing::{Decision, Features, Policy, Reason, next_up},
+    upstream::{Api, Opened, Unreachable, open_stream, post_json},
+};
 use serde_json::Value;
 use std::time::Instant;
 
 /// Calls ladder tier `tier`; one behind an open circuit is skipped (`true`) and reported
 /// unreachable. An attempt dropped by a client disconnect is never recorded; the breaker's probe
 /// lease covers that.
-pub async fn attempt(
+async fn attempt(
     s: &AppState,
     body: &mut Value,
     api: Api,
@@ -21,6 +24,42 @@ pub async fn attempt(
     let result = call(s, body, api, tier).await;
     breaker.record(!failed(&result), Instant::now());
     (result, false)
+}
+
+/// Calls the decided tier, then moves up the ladder while it fails. Returns the last result,
+/// whether that tier's breaker skipped it, and the tier.
+pub async fn call_up(
+    s: &AppState,
+    body: &mut Value,
+    api: Api,
+    rec: &mut Guard,
+    decision: Decision,
+    feats: &Features,
+    policy: Policy,
+) -> (Result<Opened, Unreachable>, bool, usize) {
+    let specs = s.cfg.routing.specs();
+    let mut tier = decision.tier;
+    let (mut result, mut skipped) = attempt(s, body, api, tier).await;
+    // Failover only for routed requests: a forced tier must not leak elsewhere. No byte has
+    // reached the client yet, so switching tiers is still invisible to it. Up the ladder only.
+    while failed(&result) && decision.reason != Reason::Forced {
+        let Some(next) = next_up(&specs, tier, feats, policy) else {
+            break;
+        };
+        if !rec.failed_over {
+            // The first hop's cause: why the tier routing chose did not answer.
+            rec.reason = match (skipped, specs[tier].local) {
+                (true, _) => Reason::CircuitOpen,
+                (false, true) => Reason::LocalUnavailable,
+                (false, false) => Reason::TierUnavailable,
+            };
+            (rec.failed_over, rec.pinned) = (true, false);
+        }
+        tier = next;
+        (rec.target, rec.tier) = (specs[tier].target(), s.ladder[tier].name.clone());
+        (result, skipped) = attempt(s, body, api, tier).await;
+    }
+    (result, skipped, tier)
 }
 
 /// Unreachable or 5xx. A 4xx or a stream that dies later means the tier is alive.

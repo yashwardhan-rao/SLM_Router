@@ -1,6 +1,6 @@
 //! Token accounting and the counterfactual cloud saving for the request log.
 
-use crate::logging::{Record, now_ms};
+use crate::logging::{Outcome, Record, now_ms};
 use crate::routing::{Policy, Reason, Target};
 use crate::{config::TierCfg, schema::text_of, session::SessionSource};
 use serde_json::Value;
@@ -65,7 +65,7 @@ pub fn new_record(seq: u64, session_id: String, source: SessionSource, policy: P
         pinned: false,
         stream: false,
         status: 0,
-        outcome: "ok",
+        outcome: Outcome::Ok,
         ttfb_ms: 0,
         total_ms: 0,
         prompt_tokens: 0,

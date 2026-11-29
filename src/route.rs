@@ -19,10 +19,9 @@ struct Row {
 
 /// One JSON line per prompt: tier, target, reason, classifier score and the median routing time
 /// in microseconds. Input is JSONL with a `prompt` field; other fields are ignored.
-pub fn run(cfg: Config, text: &str) -> Result<String, String> {
-    let ladder = cfg.ladder();
-    let mut routing = cfg.routing.clone();
-    routing.tiers = ladder.iter().map(|t| t.spec()).collect();
+pub fn run(mut cfg: Config, text: &str) -> Result<String, String> {
+    let ladder = cfg.serving_ladder();
+    let routing = &cfg.routing;
     let mut out = Vec::new();
     let mut warm = false;
     for (i, line) in text.lines().enumerate() {
@@ -38,8 +37,8 @@ pub fn run(cfg: Config, text: &str) -> Result<String, String> {
         let route = || {
             let f = features(&req);
             (
-                decide(&f, &routing, cfg.server.policy, None),
-                classifier_score(&f, &routing),
+                decide(&f, routing, cfg.server.policy, None),
+                classifier_score(&f, routing),
             )
         };
         if !warm {
@@ -59,7 +58,7 @@ pub fn run(cfg: Config, text: &str) -> Result<String, String> {
         let score = score.map(|p| (f64::from(p) * 1000.0).round() / 1000.0);
         let mut v = match decision {
             Ok(d) => json!({"tier": ladder[d.tier].name, "target": d.target, "reason": d.reason}),
-            Err(e) => json!({"error": format!("{e:?}")}),
+            Err(e) => json!({"error": e.code()}),
         };
         v["line"] = json!(i + 1);
         v["classifier_score"] = json!(score);
