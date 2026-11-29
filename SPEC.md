@@ -146,7 +146,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
   - It optionally adds a cloud tier named `cloud`, with `hard = true`.
     - The choices are the example config's Groq or OpenAI preset, with their dated prices, or any OpenAI-compatible base URL and model, whose key goes in `SLM_ROUTER_CLOUD_KEY`.
     - The key is checked with `GET {base}/models`. A 401 or 403 asks for the key again. Any other failure asks whether to save the key anyway. A model missing from the list only gets a warning.
-    - The key is saved in the `.env` beside the config: written atomically, keeping its other lines, and owner-only (0600) on Unix. The key is never printed.
+    - The key is saved in the `.env` beside the config: written atomically, keeping its other lines, and owner-only (0600) on Unix. The key is never printed. In a terminal it is read without echo, and only its length is shown; scripted input is read as it comes.
     - With a cloud tier, the local tier gets `max_context_tokens` set to the model's context, so longer prompts move up.
     - Skipping, which is the default and also what ended input does, keeps the config local-only. Stateful `/v1/responses` requests then get 400 `stateful_requires_cloud`.
   - It writes the local tier: `first_byte_timeout_ms` covers twice the load plus an answer that fills the model's context. `supports_tools` is set only when the model has both tools and vision, because image requests follow that flag. The bind is the first free port from 8080 to 8099 on loopback.

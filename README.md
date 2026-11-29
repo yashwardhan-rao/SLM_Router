@@ -149,7 +149,7 @@ What it does:
 
 On an upgrade, when a config already exists, setup keeps it unless you say otherwise.
 
-- **About the key:** it shows on screen as you paste it.
+- **About the key:** it stays hidden as you paste it. Setup shows only how many characters arrived.
 - **On Linux and macOS:** the `.env` file is readable by you only.
 - **If the variable is also set in your environment:** that value wins over the file, and setup warns you when the two differ.
 

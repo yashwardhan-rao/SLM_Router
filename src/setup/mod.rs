@@ -31,6 +31,8 @@ pub struct Opts {
     pub path: PathBuf,
     /// Replace an existing config without asking.
     pub force: bool,
+    /// Read the cloud key without echo. Only for a real terminal: scripted input has none.
+    pub hide_key: bool,
 }
 
 impl Opts {
@@ -47,6 +49,7 @@ impl Opts {
             ollama,
             path,
             force,
+            hide_key: std::io::IsTerminal::is_terminal(&std::io::stdin()),
         })
     }
 }
@@ -116,7 +119,7 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
         }
         break (model, m);
     };
-    let cloud = cloud::choose(inp, out).await?;
+    let cloud = cloud::choose(inp, out, o.hide_key).await?;
     let bind = pick::free_bind()
         .ok_or("ports 8080 to 8099 on 127.0.0.1 are all in use; free one, then run setup again")?;
     if bind != "127.0.0.1:8080" {

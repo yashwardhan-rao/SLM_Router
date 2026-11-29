@@ -19,7 +19,7 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
   - An existing config is kept unless you say otherwise, so upgrading through the installers does not repeat the wizard.
 - Every command now also finds its config in the user config folder, after `./slm-router.toml`.
 - Running the binary with no arguments when no config exists starts `setup`. This covers a double-clicked exe.
-- Setup can add a cloud model for hard questions: Groq, OpenAI, or any OpenAI-compatible provider. It checks the pasted key with the provider and saves it in a `.env` file next to the config (owner-only on Unix). Skipping keeps the config local-only.
+- Setup can add a cloud model for hard questions: Groq, OpenAI, or any OpenAI-compatible provider. The key stays hidden as you paste it. Setup checks it with the provider and saves it in a `.env` file next to the config (owner-only on Unix). Skipping keeps the config local-only.
 - `serve` reads API keys from the `.env` file next to the config when the variable is not set in the environment. A real environment variable always wins.
 - Setup ends by offering to start the router. Press Enter and it serves the new config, warmed up, and asks it one test question.
 - `slm-router ask "..."` sends one question to the running router. It prints the answer, then the tier that answered, the reason, whether the request failed over, and the time taken. It works in any terminal, PowerShell 5.1 included, so no pasted shell helpers are needed.

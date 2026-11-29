@@ -6,24 +6,31 @@ use serde_json::Value;
 use std::io::{BufRead, Write};
 use std::path::Path;
 
-/// Read a key and check it with the provider. None goes back to the menu.
+/// Read a key and check it with the provider. None goes back to the menu. With `hide`, the key
+/// is read from the terminal without echo; scripted input is read as it comes.
 pub async fn read(
     inp: &mut impl BufRead,
     out: &mut impl Write,
     c: &reqwest::Client,
     cloud: &Cloud,
+    hide: bool,
 ) -> Result<Option<String>, String> {
     loop {
-        // shortcut: the key shows as it is pasted; hiding it needs a terminal crate, so add one if
-        // users ask.
         let q = format!(
-            "Paste your {} API key (it shows as you paste; Enter alone goes back): ",
+            "Paste your {} API key (Enter alone goes back): ",
             cloud.label
         );
-        let key = ask(inp, out, &q)?.unwrap_or_default();
+        let key = match hide {
+            true => hidden(out, &q)?,
+            false => ask(inp, out, &q)?.unwrap_or_default(),
+        };
         let key = key.trim_matches(|c: char| c == '"' || c == '\'' || c.is_whitespace());
         if key.is_empty() {
             return Ok(None);
+        }
+        if hide {
+            // Nothing was shown, so confirm the paste arrived without showing it.
+            say!(out, "Got a key of {} characters.", key.chars().count());
         }
         let r = c
             .get(format!("{}/models", cloud.base_url))
@@ -63,6 +70,16 @@ pub async fn read(
         if yes(ask(inp, out, "Save it anyway? [y/N] ")?) {
             return Ok(Some(key.to_string()));
         }
+    }
+}
+
+/// One line from the terminal, not echoed. Empty when the input has ended.
+fn hidden(out: &mut impl Write, q: &str) -> Result<String, String> {
+    let _ = write!(out, "{q}").and_then(|()| out.flush());
+    match rpassword::read_password() {
+        Ok(k) => Ok(k),
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => Ok(String::new()),
+        Err(e) => Err(format!("cannot read the key: {e}")),
     }
 }
 
