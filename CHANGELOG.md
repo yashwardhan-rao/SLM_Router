@@ -4,6 +4,14 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+## [1.1.0-rc.2] - 2026-11-29
+
+Second release candidate for 1.1.0, with fixes from the first live test of rc.1.
+
+### Fixed
+- Setup's last question, "Start the router now? [Y/n]", now starts the router on any answer except `n` or `no`. In the first test a user typed the serve command there, which counted as no, so nothing started. The command to start it later is shown only when you decline.
+- `serve`, run in a terminal, now says that the router runs in that window, that `slm-router ask` goes in another one, and that Ctrl+C stops it.
+
 ## [1.1.0-rc.1] - 2026-11-29
 
 Release candidate for 1.1.0: easy install and setup. Install it with the one-liner below, pinned to this release, to try it before 1.1.0 is final. `latest` still points to 1.0.0.
@@ -199,7 +207,8 @@ Release candidate for 1.0.0. It replaces the 0.7.0, 0.8.0 and 1.0.0 version numb
 - One metadata-only JSONL log line per request, and `slm-router stats [--since]`.
 - `slm-router.example.toml`, CI (fmt, clippy, tests) and `scripts/bench.py`.
 
-[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.1.0-rc.1...HEAD
+[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.1.0-rc.2...HEAD
+[1.1.0-rc.2]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.1.0-rc.1...v1.1.0-rc.2
 [1.1.0-rc.1]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.0.0...v1.1.0-rc.1
 [1.0.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v0.9.0-rc.2...v1.0.0
 [0.9.0-rc.2]: https://github.com/yashwardhan-rao/SLM_Router/compare/v0.9.0-rc.1...v0.9.0-rc.2
