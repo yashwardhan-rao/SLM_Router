@@ -132,7 +132,7 @@ async fn ask_reports_errors_with_their_status() {
     drop(l);
     let e = asked(&url, None, "auto", None).await.unwrap_err();
     assert!(
-        e.contains("no router answers at") && e.contains("slm-router serve"),
+        e.contains("no router answers at") && e.contains("slm-router start"),
         "{e}"
     );
 }

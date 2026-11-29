@@ -51,3 +51,59 @@ async fn ask_answers_through_its_own_router_when_none_is_running() {
     // The process exits right after the answer; its request must still be in the log.
     assert_eq!(log_lines(&dir.log()).len(), 1);
 }
+
+/// Stops the background router even when an assertion fails first.
+struct Stopper(std::path::PathBuf);
+
+impl Drop for Stopper {
+    fn drop(&mut self) {
+        let exe = env!("CARGO_BIN_EXE_slm-router");
+        let _ = Command::new(exe)
+            .arg("stop")
+            .arg("--config")
+            .arg(&self.0)
+            .output();
+    }
+}
+
+fn said(o: &Output) -> String {
+    let (out, err) = (
+        String::from_utf8_lossy(&o.stdout),
+        String::from_utf8_lossy(&o.stderr),
+    );
+    format!("{out}{err}")
+}
+
+#[tokio::test]
+async fn start_status_ask_and_stop_run_the_router_in_the_background() {
+    let up = fake(Mode::Ok, "local").await;
+    let dir = TempDir::new();
+    let cfg = config_file(&dir, &up.url);
+    let _stopper = Stopper(cfg.clone());
+    let cmd = |c: &str| vec![c.into(), "--config".into(), cfg.clone().into_os_string()];
+
+    let started = run(cmd("start")).await;
+    assert!(started.status.success(), "{}", said(&started));
+    assert!(said(&started).contains("Started"), "{}", said(&started));
+    let status = said(&run(cmd("status")).await);
+    assert!(status.contains("Running in the background"), "{status}");
+    assert!(said(&run(cmd("start")).await).contains("already running"));
+
+    let mut ask = cmd("ask");
+    ask.push("hi".into());
+    let asked = run(ask).await;
+    assert!(
+        said(&asked).starts_with("hello\ntier=local"),
+        "{}",
+        said(&asked)
+    );
+    assert!(
+        !said(&asked).contains("no router is running"),
+        "it must use the background router"
+    );
+
+    let stopped = said(&run(cmd("stop")).await);
+    assert!(stopped.contains("Stopped the router"), "{stopped}");
+    assert!(said(&run(cmd("status")).await).contains("Not running"));
+    assert!(said(&run(cmd("stop")).await).contains("not running"));
+}

@@ -39,6 +39,12 @@ want=$(cut -d' ' -f1 <"$tmp.sha256")
 got=$(sha "$tmp" | cut -d' ' -f1)
 [ "$got" = "$want" ] || die "the download is damaged (SHA-256 $got, expected $want). Nothing was installed."
 chmod +x "$tmp"
+# A router started with `slm-router start` would keep running the old binary, so stop it now
+# and start the new one at the end. 1.1.0 has no `stop`, so nothing restarts after it.
+restart=
+if [ -x "$dir/slm-router" ] && "$dir/slm-router" stop 2>/dev/null | grep -q '^Stopped the router'; then
+  restart=1
+fi
 mv -f "$tmp" "$dir/slm-router"
 
 echo "Installed $("$dir/slm-router" --version) at $dir/slm-router"
@@ -50,3 +56,5 @@ esac
 # `curl | sh` gives the script no keyboard, so the wizard reads the terminal directly.
 if [ -t 1 ] && (exec </dev/tty) 2>/dev/null; then "$dir/slm-router" setup </dev/tty
 else echo "Next, run:  slm-router setup"; fi
+# Setup may have started it already; `start` then says so and does nothing.
+if [ -n "$restart" ]; then "$dir/slm-router" start; fi

@@ -62,10 +62,7 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
         say!(out, "You already have a config at {shown}.");
         let a = ask(inp, out, "Keep it? [Y/n] ")?.unwrap_or_default();
         if !no(&a) {
-            say!(
-                out,
-                "Kept it. Start the router with:  slm-router serve --warmup"
-            );
+            say!(out, "Kept it. Start the router with:  slm-router start");
             return Ok(false);
         }
     }
@@ -105,14 +102,7 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
         break (model, m);
     };
     let cloud = cloud::choose(inp, out, o.hide_key).await?;
-    let bind = pick::free_bind()
-        .ok_or("ports 8080 to 8099 on 127.0.0.1 are all in use; free one, then run setup again")?;
-    if bind != "127.0.0.1:8080" {
-        say!(
-            out,
-            "Port 8080 is taken by another program, so the router will use {bind}."
-        );
-    }
+    let bind = pick::bind_for(out, &o.path).await?;
     let dir = o
         .path
         .parent()
@@ -144,7 +134,7 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
     let a = ask(inp, out, "\nStart the router now? [Y/n] ")?;
     let start = a.is_some_and(|a| !no(&a));
     if !start {
-        say!(out, "Start it later with:  slm-router serve --warmup");
+        say!(out, "Start it later with:  slm-router start");
         say!(
             out,
             "Then, in another window:  slm-router ask \"What is the capital of France?\""
@@ -153,9 +143,22 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
     Ok(start)
 }
 
-/// Serve the config setup just wrote, warmed up, and ask it one test question.
+/// Asked once the router is up, so the user sees a real answer come back.
+const PROBE: &str = "What is the capital of France?";
+
+/// Start the config setup just wrote in the background and ask it one test question. The window
+/// stays free: in the live test, a router holding it looked stuck.
 pub async fn start(path: &Path) -> Result<(), String> {
-    crate::serve::run(Config::load(path, None)?, true, true).await
+    let cfg = crate::background::start(path).await?;
+    println!("\n> slm-router ask \"{PROBE}\"");
+    let url = crate::ask::url_from_bind(&cfg.server.bind);
+    let key = cfg.server.api_key.as_deref();
+    crate::ask::ask(&url, key, PROBE, "auto", None, &mut std::io::stdout()).await?;
+    println!(
+        "\nIt keeps running in the background, so this window is free. Ask it anything with  \
+         slm-router ask \"...\"  and stop it with  slm-router stop"
+    );
+    Ok(())
 }
 
 /// `slm-router` run with no arguments and no config yet, e.g. a double-clicked exe: run setup,
