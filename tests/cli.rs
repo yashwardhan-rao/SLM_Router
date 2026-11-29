@@ -25,13 +25,13 @@ fn serve_takes_config_bind_and_warmup() {
         panic!("expected serve")
     };
     assert_eq!(
-        (config.as_str(), bind.as_deref(), warmup),
-        ("a.toml", Some("127.0.0.1:9"), true)
+        (config.as_deref(), bind.as_deref(), warmup),
+        (Some("a.toml"), Some("127.0.0.1:9"), true)
     );
 }
 
 #[test]
-fn serve_defaults_to_local_config_file_without_warmup() {
+fn serve_leaves_the_config_to_lookup_and_runs_without_warmup() {
     let Command::Serve {
         config,
         bind,
@@ -40,10 +40,21 @@ fn serve_defaults_to_local_config_file_without_warmup() {
     else {
         panic!()
     };
-    assert_eq!(
-        (config.as_str(), bind, warmup),
-        ("slm-router.toml", None, false)
-    );
+    // None: `config::locate` then tries ./slm-router.toml, then the user config dir.
+    assert_eq!((config, bind, warmup), (None, None, false));
+}
+
+#[test]
+fn setup_takes_an_optional_path_and_force() {
+    let Command::Setup { path, force } = parse(&["setup"]).unwrap().command else {
+        panic!("expected setup")
+    };
+    assert_eq!((path, force), (None, false));
+    let cli = parse(&["setup", "--path", "x.toml", "--force"]).unwrap();
+    let Command::Setup { path, force } = cli.command else {
+        panic!("expected setup")
+    };
+    assert_eq!((path.as_deref(), force), (Some("x.toml"), true));
 }
 
 #[test]
@@ -67,7 +78,10 @@ fn calibrate_takes_config_and_requires_labels() {
     else {
         panic!("expected calibrate")
     };
-    assert_eq!((config.as_str(), labels.as_str()), ("c.toml", "f.jsonl"));
+    assert_eq!(
+        (config.as_deref(), labels.as_str()),
+        (Some("c.toml"), "f.jsonl")
+    );
     assert_eq!((min_local_recall, max_false_local), (None, None));
     assert!(parse(&["calibrate"]).is_err());
     let cli = parse(&["calibrate", "--labels", "f", "--min-local-recall", "0.95"]).unwrap();
