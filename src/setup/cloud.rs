@@ -64,7 +64,11 @@ fn from_preset(p: &Preset) -> Cloud {
 const CUSTOM_KEY_ENV: &str = "SLM_ROUTER_CLOUD_KEY";
 
 /// Offer a cloud model for hard questions. None, also when the input ends, keeps all local.
-pub async fn choose(inp: &mut impl BufRead, out: &mut impl Write) -> Result<Option<Cloud>, String> {
+pub async fn choose(
+    inp: &mut impl BufRead,
+    out: &mut impl Write,
+    hide_key: bool,
+) -> Result<Option<Cloud>, String> {
     let c = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(15))
@@ -110,7 +114,7 @@ pub async fn choose(inp: &mut impl BufRead, out: &mut impl Write) -> Result<Opti
                 continue;
             }
         };
-        let Some(key) = key::read(inp, out, &c, &cloud).await? else {
+        let Some(key) = key::read(inp, out, &c, &cloud, hide_key).await? else {
             continue;
         };
         if std::env::var(&cloud.key_env).is_ok_and(|v| !v.is_empty() && v != key) {
