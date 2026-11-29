@@ -50,12 +50,18 @@ pub enum Command {
         /// Default: ./slm-router.toml, else the one `slm-router setup` wrote.
         #[arg(long, env = "ROUTER_CONFIG")]
         config: Option<String>,
+        /// Also start it every time you log in.
+        #[arg(long)]
+        at_login: bool,
     },
     /// Stop the router `start` launched.
     Stop {
         /// Default: ./slm-router.toml, else the one `slm-router setup` wrote.
         #[arg(long, env = "ROUTER_CONFIG")]
         config: Option<String>,
+        /// Also stop starting it at login.
+        #[arg(long)]
+        at_login: bool,
     },
     /// Say whether the router is running.
     Status {

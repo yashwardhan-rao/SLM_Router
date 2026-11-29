@@ -177,13 +177,19 @@ Before writing any code I'll ask you about the branch. New work goes on its own 
 Found in the live tests of 1.1.0-rc.1 and rc.2 on 2026-11-29, or deferred from this plan. Most important first.
 
 - [ ] **Uninstall scripts** (the user marked this as important). Ship `uninstall.ps1` and `uninstall.sh` next to the installers, used the same way (`irm .../uninstall.ps1 | iex`). They:
+  - stop a background router first (`slm-router stop --at-login`), which also removes the login file
   - remove the binary folder (`%LOCALAPPDATA%\Programs\slm-router`, or `~/.local/bin/slm-router`)
   - remove the PATH entry the installer added
-  - ask before deleting the settings folder (`%APPDATA%\slm-router` or `~/.config/slm-router`), which holds the config, the `.env` keys and the log
+  - ask before deleting the settings folder (`%APPDATA%\slm-router` or `~/.config/slm-router`), which holds the config, the `.env` keys, the log, `slm-router.pid` and `slm-router.out.log`
 
   A `slm-router uninstall` command does not work well, because a running exe cannot delete itself on Windows. Test only against the throwaway key `HKCU:\Software\SlmRouterInstallTest`, never the real PATH.
-- [ ] **Run the router in the background, the way Ollama does.** In the test, the user expected `serve` to return the prompt, and pressed Ctrl+C to get it back. Options: start it at login (Task Scheduler on Windows, a systemd user unit, launchd), or a `start`/`stop` pair.
-- [ ] **Offer "Start the router now?" after "Keep it?"** Every upgrade through the installers keeps the config, and then only prints the serve command.
+- [x] **Run the router in the background, the way Ollama does.** Done on `feat/background` (for 1.2.0):
+  - `start`, `stop` and `status`
+  - `start --at-login`
+  - `ask` with no router running
+  - setup starting the router in the background
+- [ ] **Check login start on real Linux and macOS desktops.** The autostart entry and LaunchAgent are written and unit-tested, but have never run at a real login.
+- [ ] **Offer "Start the router now?" after "Keep it?"** Every upgrade through the installers keeps the config. The installer then restarts a router `start` had launched, but a first-time `start` is only suggested.
 - [ ] **Make "money saved" a real figure.** `saved_usd` is an estimate: local token counts times the top tier's listed price. It misses the hidden reasoning tokens a reasoning model bills, cached and long-context rates, and price changes. On a free tier the money really saved is $0.
   - Show measured cloud spend, from the cloud's own usage numbers, next to the estimate.
   - Say which price and date the estimate used, and warn when the prices are old.

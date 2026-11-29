@@ -6,6 +6,7 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ### Added
 - `slm-router start`, `stop` and `status` run the router in the background, so no window has to stay open. `start` checks the config and keys in your window first, then returns once the router answers. Its output goes to `slm-router.out.log` next to the config.
+- `slm-router start --at-login` also starts the router every time you log in, and `stop --at-login` undoes it. Setup offers this too, defaulting to no. It writes one small file: a `.cmd` in the Startup folder on Windows, a LaunchAgent on macOS, or an XDG autostart entry on Linux desktops.
 - `slm-router ask` works with no router running: it starts one just for that question (it loads the model first), answers, and exits.
 
 ### Changed

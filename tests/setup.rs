@@ -16,6 +16,7 @@ async fn run(
         path: path.clone(),
         force: false,
         hide_key: false,
+        login: None,
     };
     let mut out = Vec::new();
     let r = setup::run(&mut answers.as_bytes(), &mut out, &o).await;

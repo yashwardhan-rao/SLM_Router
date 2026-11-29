@@ -145,7 +145,8 @@ What it does:
 4. Optionally adds a cloud model for hard questions: Groq, OpenAI, or any OpenAI-compatible provider. You paste the key once, and setup checks it with the provider. Press Enter to skip this and keep everything on your machine.
 5. Sets the timeouts from those measurements, and picks a free port: 8080, or the next free one if another program has 8080.
 6. Writes the config to your user config folder, where every command finds it from any directory: `%APPDATA%\slm-router\slm-router.toml` on Windows, `~/.config/slm-router/slm-router.toml` elsewhere. A cloud key goes in a `.env` file next to it, so there is no environment variable to set.
-7. Offers to start the router now. Press Enter and it starts, warms up the model and asks it one test question, so you see it work. It keeps running until you press Ctrl+C.
+7. Offers to start the router now. Press Enter and it starts in the background, warms up the model and asks it one test question, so you see it work. Your prompt comes back, and the router keeps running until `slm-router stop`.
+8. Offers to start it automatically every time you log in (default no).
 
 On an upgrade, when a config already exists, setup keeps it unless you say otherwise.
 
@@ -162,6 +163,11 @@ slm-router start      # then: slm-router status, slm-router stop
 ```
 
 It runs until you stop it, even after you close the window. Its startup messages go to `slm-router.out.log`, next to the config.
+
+To have it start every time you log in, use `slm-router start --at-login`; `slm-router stop --at-login` undoes that. It writes one small file that runs `slm-router start` at login:
+- Windows: `slm-router.cmd` in your Startup folder. At login it shows a minimised window for a moment.
+- macOS: a LaunchAgent in `~/Library/LaunchAgents`.
+- Linux desktops: `~/.config/autostart/slm-router.desktop`. On a server without a desktop, use `contrib/slm-router.service` instead.
 
 To run it in a window of its own instead, use `slm-router serve --warmup`; Ctrl+C stops it.
 

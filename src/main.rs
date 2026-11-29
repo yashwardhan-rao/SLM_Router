@@ -3,7 +3,7 @@ use slm_router::{
     ask, background, calibrate,
     cli::{Cli, Command},
     config::{Config, locate},
-    logging, serve, setup, stats,
+    logging, login, serve, setup, stats,
 };
 use std::process::ExitCode;
 
@@ -116,10 +116,22 @@ async fn run(cli: Cli) -> Result<(), String> {
             );
             Ok(())
         }
-        Command::Start { config } => background::start(&locate::find(config.as_deref())?)
-            .await
-            .map(drop),
-        Command::Stop { config } => {
+        Command::Start { config, at_login } => {
+            let path = locate::find(config.as_deref())?;
+            background::start(&path).await?;
+            if at_login {
+                let f = login::enable(&path)?;
+                println!("It starts at login too ({}).", f.display());
+            }
+            Ok(())
+        }
+        Command::Stop { config, at_login } => {
+            if at_login {
+                match login::disable()? {
+                    Some(f) => println!("It no longer starts at login (removed {}).", f.display()),
+                    None => println!("It was not set to start at login."),
+                }
+            }
             match background::stop(&locate::find(config.as_deref())?).await? {
                 Some(pid) => println!("Stopped the router (process {pid})."),
                 None => println!("The router is not running."),
@@ -128,6 +140,9 @@ async fn run(cli: Cli) -> Result<(), String> {
         }
         Command::Status { config } => {
             println!("{}", background::status(&locate::find(config.as_deref())?)?);
+            if let Some(f) = login::this_file().filter(|f| f.exists()) {
+                println!("It starts at login ({}).", f.display());
+            }
             Ok(())
         }
         Command::Setup { path, force } => {

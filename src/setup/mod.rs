@@ -8,6 +8,7 @@ macro_rules! say {
 }
 
 mod cloud;
+mod finish;
 mod key;
 mod measure;
 mod ollama;
@@ -19,6 +20,7 @@ use crate::{
     config::{Config, locate},
     init,
 };
+pub use finish::start;
 use prompt::{EOF, ask, no, yes};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -33,6 +35,8 @@ pub struct Opts {
     pub force: bool,
     /// Read the cloud key without echo. Only for a real terminal: scripted input has none.
     pub hide_key: bool,
+    /// The file that starts the router at login, to offer writing; None asks nothing.
+    pub login: Option<PathBuf>,
 }
 
 impl Opts {
@@ -50,6 +54,7 @@ impl Opts {
             path,
             force,
             hide_key: std::io::IsTerminal::is_terminal(&std::io::stdin()),
+            login: crate::login::this_file(),
         })
     }
 }
@@ -137,28 +142,25 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
         say!(out, "Start it later with:  slm-router start");
         say!(
             out,
-            "Then, in another window:  slm-router ask \"What is the capital of France?\""
+            "Then ask it:  slm-router ask \"What is the capital of France?\""
+        );
+    }
+    // Default no: this changes what the computer runs at every login.
+    if let Some(f) = &o.login
+        && yes(ask(
+            inp,
+            out,
+            "Start it automatically when you log in? [y/N] ",
+        )?)
+    {
+        crate::login::write(f, &o.path)?;
+        say!(
+            out,
+            "It starts at login now ({}). To undo that:  slm-router stop --at-login",
+            f.display()
         );
     }
     Ok(start)
-}
-
-/// Asked once the router is up, so the user sees a real answer come back.
-const PROBE: &str = "What is the capital of France?";
-
-/// Start the config setup just wrote in the background and ask it one test question. The window
-/// stays free: in the live test, a router holding it looked stuck.
-pub async fn start(path: &Path) -> Result<(), String> {
-    let cfg = crate::background::start(path).await?;
-    println!("\n> slm-router ask \"{PROBE}\"");
-    let url = crate::ask::url_from_bind(&cfg.server.bind);
-    let key = cfg.server.api_key.as_deref();
-    crate::ask::ask(&url, key, PROBE, "auto", None, &mut std::io::stdout()).await?;
-    println!(
-        "\nIt keeps running in the background, so this window is free. Ask it anything with  \
-         slm-router ask \"...\"  and stop it with  slm-router stop"
-    );
-    Ok(())
 }
 
 /// `slm-router` run with no arguments and no config yet, e.g. a double-clicked exe: run setup,
