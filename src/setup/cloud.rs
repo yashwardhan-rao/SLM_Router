@@ -120,9 +120,10 @@ pub async fn choose(
         if std::env::var(&cloud.key_env).is_ok_and(|v| !v.is_empty() && v != key) {
             say!(
                 out,
-                "Note: {} is also set in your environment, to another key. That one wins when the \
-                 router starts; unset it to use the key you pasted.",
-                cloud.key_env
+                "\nImportant: {k} is also set in your environment, to a different key, and that \
+                 one wins when the router starts. To use the key you just pasted, {}.\n",
+                crate::dotenv::remove_hint(&cloud.key_env),
+                k = cloud.key_env
             );
         }
         cloud.key = key;
