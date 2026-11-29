@@ -49,22 +49,13 @@ pub fn effective_policy(cfg: Policy, header: Option<&HeaderValue>) -> Result<Pol
 }
 
 pub fn route_error(e: RouteError) -> ApiError {
-    match e {
-        RouteError::PolicyConflict => {
-            ApiError::bad_request("requested model conflicts with the routing policy")
-                .code("policy_conflict")
+    let msg = match e {
+        RouteError::PolicyConflict => "requested model conflicts with the routing policy",
+        RouteError::ContextExceeded => "prompt exceeds the context of every tier it may use",
+        RouteError::NeedsCloud => {
+            "previous_response_id, conversation, store and background need a stateful tier"
         }
-        RouteError::ContextExceeded => {
-            ApiError::bad_request("prompt exceeds the context of every tier it may use")
-                .code("context_length_exceeded")
-        }
-        RouteError::NeedsCloud => ApiError::bad_request(
-            "previous_response_id, conversation, store and background need a stateful tier",
-        )
-        .code("stateful_requires_cloud"),
-        RouteError::NoSuchTier => {
-            ApiError::bad_request("no tier is configured for the requested model")
-                .code("model_not_found")
-        }
-    }
+        RouteError::NoSuchTier => "no tier is configured for the requested model",
+    };
+    ApiError::bad_request(msg).code(e.code())
 }

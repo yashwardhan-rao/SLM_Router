@@ -3,7 +3,7 @@
 
 use super::{
     AppState,
-    dispatch::{Job, serve},
+    dispatch::{Job, parse_body, serve},
 };
 use crate::{
     errors::ApiError,
@@ -25,11 +25,7 @@ pub async fn responses(
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
 ) -> Result<Response, ApiError> {
-    // Over-limit bodies get an OpenAI-style 413 instead of axum's plain-text one.
-    let body =
-        body.map_err(|e| ApiError::new(e.status(), "invalid_request_error", e.body_text()))?;
-    let body: Value = serde_json::from_slice(&body)
-        .map_err(|e| ApiError::bad_request(format!("invalid request body: {e}")))?;
+    let body: Value = parse_body(body)?;
     let view = responses_view(&body)
         .map_err(|e| ApiError::bad_request(format!("invalid request body: {e}")))?;
     let mut feats = features(&view);

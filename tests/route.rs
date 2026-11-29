@@ -90,3 +90,16 @@ fn the_routing_bench_fixture_is_balanced_and_routable() {
     assert_eq!(out.lines().count(), 120);
     assert!(!out.contains("\"error\""), "{out}");
 }
+
+#[test]
+fn a_route_error_prints_the_code_serve_returns() {
+    let mut cfg = config(
+        "http://x/v1",
+        "http://y/v1",
+        std::path::Path::new("unused.jsonl"),
+    );
+    cfg.server.policy = slm_router::routing::Policy::LocalOnly;
+    let out = route::run(cfg, &jsonl(&[&"word ".repeat(5000)])).unwrap();
+    let line: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(line["error"], "context_length_exceeded");
+}

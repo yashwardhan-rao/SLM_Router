@@ -49,9 +49,7 @@ pub struct AppState {
 }
 
 pub fn router(mut cfg: Config) -> Router {
-    // Desugared here, not at parse time, so changes to `cfg.local` / `cfg.cloud` still apply.
-    let ladder = cfg.ladder();
-    cfg.routing.tiers = ladder.iter().map(TierCfg::spec).collect();
+    let ladder = cfg.serving_ladder();
     let body_limit = cfg.server.max_body_bytes;
     let clients = ladder.iter().map(crate::upstream::client).collect();
     let body_budget_kib = limit::budget_kib(cfg.server.max_inflight_body_bytes);

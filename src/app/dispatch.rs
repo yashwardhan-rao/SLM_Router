@@ -1,23 +1,27 @@
-//! Shared tail of both endpoints: route, call, fail over, pin, relay, log.
+//! Shared head and tail of both endpoints: parse; then route, call, fail over, pin, relay, log.
 
 use super::{
     AppState,
     guard::Guard,
     policy::{effective_policy, route_error, unsupported},
     stream,
-    target::{attempt, failed},
+    target::{call_up, failed},
     telemetry::{new_record, saved_usd, usage},
 };
 use crate::{
     errors::ApiError,
-    routing::{Features, Forced, Policy, Reason, Target, classifier_score, decide, next_up},
+    logging::Outcome,
+    routing::{Features, Forced, Policy, Reason, classifier_score, decide},
     session::SessionSource,
     upstream::{Api, Opened, Reply},
 };
 use axum::{
+    body::Bytes,
+    extract::rejection::BytesRejection,
     http::{HeaderMap, HeaderValue, StatusCode, header::CONTENT_TYPE},
     response::{IntoResponse, Response},
 };
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::{
     sync::{Arc, atomic::Ordering},
@@ -33,6 +37,14 @@ pub struct Job {
     pub source: SessionSource,
     /// The router asked for the stream's usage chunk; the client did not, so it is hidden.
     pub hide_usage: bool,
+}
+
+/// The request body as `T`. An over-limit body gets an OpenAI-style 413, not axum's plain text.
+pub fn parse_body<T: DeserializeOwned>(body: Result<Bytes, BytesRejection>) -> Result<T, ApiError> {
+    let body =
+        body.map_err(|e| ApiError::new(e.status(), "invalid_request_error", e.body_text()))?;
+    serde_json::from_slice(&body)
+        .map_err(|e| ApiError::bad_request(format!("invalid request body: {e}")))
 }
 
 /// Status, body and the allowlisted headers as the upstream sent them.
@@ -75,36 +87,18 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
     rec.reason = decision.reason;
     rec.pinned = decision.reason == Reason::Pinned;
     rec.stream = body["stream"] == true;
+    // shortcut: auto requests score the classifier twice (here and in `decide`, ~30 µs each);
+    // carry the score in `Decision` if routing latency ever matters.
     rec.classifier_score =
         classifier_score(&feats, &s.cfg.routing).map(|p| (f64::from(p) * 1000.0).round() / 1000.0);
 
-    let specs = s.cfg.routing.specs();
-    let mut tier = decision.tier;
-    let (mut result, mut skipped) = attempt(&s, &mut body, api, tier).await;
-    // Failover only for routed requests: a forced tier must not leak elsewhere. No byte has
-    // reached the client yet, so switching tiers is still invisible to it. Up the ladder only.
-    while failed(&result) && decision.reason != Reason::Forced {
-        let Some(next) = next_up(&specs, tier, &feats, policy) else {
-            break;
-        };
-        if !rec.failed_over {
-            // The first hop's cause: why the tier routing chose did not answer.
-            rec.reason = match (skipped, specs[tier].local) {
-                (true, _) => Reason::CircuitOpen,
-                (false, true) => Reason::LocalUnavailable,
-                (false, false) => Reason::TierUnavailable,
-            };
-            (rec.failed_over, rec.pinned) = (true, false);
-        }
-        tier = next;
-        (rec.target, rec.tier) = (target_of(specs[tier].local), s.ladder[tier].name.clone());
-        (result, skipped) = attempt(&s, &mut body, api, tier).await;
-    }
-    let local = specs[tier].local;
+    let (result, skipped, tier) =
+        call_up(&s, &mut body, api, &mut rec, decision, &feats, policy).await;
+    let local = s.ladder[tier].local;
     if failed(&result) && (skipped || local) {
         // A remote tier's own 5xx or 502 is relayed below; a dead local or open circuit is a 503.
         rec.status = 503;
-        rec.outcome = "upstream_error";
+        rec.outcome = Outcome::UpstreamError;
         rec.log();
         let (code, msg) = match local {
             true => (
@@ -123,7 +117,7 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
     if let Ok(Opened::Full(reply)) = &result
         && let Some(err) = unsupported(api, &s.ladder[tier].name, reply)
     {
-        (rec.status, rec.ttfb_ms, rec.outcome) = (501, reply.ttfb_ms, "upstream_error");
+        (rec.status, rec.ttfb_ms, rec.outcome) = (501, reply.ttfb_ms, Outcome::UpstreamError);
         rec.log();
         return Err(err);
     }
@@ -140,37 +134,21 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
         s.pins.set(&sid, tier);
     }
     match result {
-        Ok(Opened::Full(reply)) => {
-            let ok = reply.status < 400;
-            let (p, c, est) = match ok {
-                true => usage(&reply.body, feats.est_prompt_tokens),
-                false => (0, 0, false),
-            };
-            rec.status = reply.status;
-            rec.ttfb_ms = reply.ttfb_ms;
-            rec.outcome = if ok { "ok" } else { "upstream_error" };
-            (
-                rec.prompt_tokens,
-                rec.completion_tokens,
-                rec.tokens_estimated,
-            ) = (p, c, est);
-            rec.saved_usd = saved_usd(&s.ladder, tier, p, c);
-            rec.log();
-            Ok(relay(reply))
-        }
+        Ok(Opened::Full(reply)) => Ok(full(&s, rec, tier, reply, feats.est_prompt_tokens)),
         // The relay task owns the record and logs it when the stream ends.
         Ok(Opened::Stream(head)) => Ok(stream::relay(
             s,
             rec.into_record(),
             started,
             head,
+            tier,
             feats.est_prompt_tokens,
             api,
             hide_usage,
         )),
         Err(e) => {
             rec.status = 502;
-            rec.outcome = "upstream_error";
+            rec.outcome = Outcome::UpstreamError;
             rec.log();
             Err(ApiError::upstream(
                 StatusCode::BAD_GATEWAY,
@@ -180,8 +158,27 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
     }
 }
 
-fn target_of(local: bool) -> Target {
-    if local { Target::Local } else { Target::Cloud }
+/// Logs a full (non-stream) reply of tier `tier`, then relays it.
+fn full(s: &AppState, mut rec: Guard, tier: usize, reply: Reply, est_prompt: usize) -> Response {
+    let ok = reply.status < 400;
+    let (p, c, est) = match ok {
+        true => usage(&reply.body, est_prompt),
+        false => (0, 0, false),
+    };
+    (rec.status, rec.ttfb_ms) = (reply.status, reply.ttfb_ms);
+    rec.outcome = if ok {
+        Outcome::Ok
+    } else {
+        Outcome::UpstreamError
+    };
+    (
+        rec.prompt_tokens,
+        rec.completion_tokens,
+        rec.tokens_estimated,
+    ) = (p, c, est);
+    rec.saved_usd = saved_usd(&s.ladder, tier, p, c);
+    rec.log();
+    relay(reply)
 }
 
 #[cfg(test)]
