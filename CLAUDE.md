@@ -12,12 +12,12 @@ Headless, OpenAI-compatible LLM router. Routes each `/v1/chat/completions` reque
 
 ## Conventions
 
-- Validate every request and response at the boundary with typed serde structs. Reject unknown or malformed input with a 4xx.
+- Validate every request at the boundary with typed serde structs. Reject unknown or malformed input with a 4xx. Upstream replies are relayed byte for byte, not re-validated.
 - Pass unrecognised request fields through to the upstream untouched (`#[serde(flatten)]` extras) so the proxy stays drop-in.
 - Return structured errors with correct HTTP status codes (OpenAI-style error body).
 - No `TODO: implement later` stubs in core routing paths.
 - Keep routing decisions pure and testable: classifier in, policy in, model choice out. No I/O inside the decision function.
-- Log every routing decision (chosen model, reason, latency) as structured JSON.
+- Log every routing decision (chosen tier, reason, latency) as structured JSON.
 
 ## Modularity
 

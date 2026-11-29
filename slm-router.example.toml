@@ -95,6 +95,10 @@ model = "llama3.2"
 # should have stayed local. It covers the response headers (and a stream's first chunk); Ollama sends
 # a non-streamed reply's headers only when it is done, so non-streamed answers must finish within it.
 # Default: 15000. Local tiers never go through an HTTP proxy.
+# Large and thinking models need more. On 2026-11-29 qwen3.8:27b took 19 s to cold-load on a 16 GB
+# GPU, and its non-streamed answers, hidden reasoning included, often ran past 15 s. Ollama unloads an
+# idle model after its keep-alive (5 minutes by default), so every cold load must fit too.
+# `serve --warmup` warns when the load takes longer than this.
 first_byte_timeout_ms = 15000
 # Longest silence on one read from this upstream, and how long a streaming client may stop
 # reading, before the request is ended. Default: 120000. (Also settable under [cloud].)
@@ -109,6 +113,12 @@ breaker_cooldown_ms = 30000
 [cloud]
 # Any OpenAI-compatible endpoint. This form sends Chat Completions tool calls to the cloud, so
 # use one that accepts them; Groq's passed the live tests (tests/live_cloud.rs) for tools, streaming usage and failover on 2026-11-28.
+# Two things this Groq model cannot do (checked 2026-11-29), and that this form still sends it:
+# - images: gpt-oss-120b takes text only, so image requests get Groq's 400. Use a vision model
+#   here, or set local_supports_tools = true for a local model with vision (it then takes tools too).
+# - /v1/responses state: this form counts the cloud as stateful, but Groq rejects `store`, so
+#   `store` requests get Groq's 400 and chains cannot work. For chains, use the [[tier]] form
+#   with a stateful tier (the OpenAI preset above).
 base_url = "https://api.groq.com/openai/v1"
 model = "openai/gpt-oss-120b"
 # Name of the environment variable that holds the cloud API key; `serve` refuses to start if it is unset.

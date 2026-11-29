@@ -292,10 +292,10 @@ One run of `python scripts/bench.py --skip-complex` against a release build (`se
 | `server.request_stream_usage` | `true` | Ask for exact token usage on streamed chat requests (hidden from clients that did not ask). Turn off if an upstream rejects `stream_options`. |
 | `[[tier]]` | none | A cost-ordered ladder replacing `[local]`, `[cloud]` and `[pricing]`; per-tier keys are in [More than two tiers](#more-than-two-tiers-v060) and the example config. |
 | `local.base_url`, `local.model` | required (example: Ollama `/v1`, `llama3.2`) | Local target. Local tiers never go through an HTTP proxy. |
-| `local.first_byte_timeout_ms` | 15000 | Wait for the response headers (and a stream's first chunk) before failing over; keep it above a cold model load. Ollama sends a non-streamed reply's headers only when generation ends, so a non-streamed local answer must finish within it. Measured on 2026-11-28: an 800-token `llama3.2:1b` answer sent its headers at 5.79 s of 5.79 s total, and with the timeout at 2000 it returned 503 `local_unavailable`. Stream long local answers, or raise this. |
+| `local.first_byte_timeout_ms` | 15000 | Wait for the response headers (and a stream's first chunk) before failing over; keep it above a cold model load. Ollama sends a non-streamed reply's headers only when generation ends, so a non-streamed local answer must finish within it. Measured on 2026-11-28: an 800-token `llama3.2:1b` answer sent its headers at 5.79 s of 5.79 s total, and with the timeout at 2000 it returned 503 `local_unavailable`. Stream long local answers, or raise this. Large and thinking models need far more: on 2026-11-29 `qwen3.8:27b` took 19 s to cold-load on a 16 GB GPU, so with 15000 every cold request timed out mid-load, failed over, and the load was abandoned; at 120000 it served locally. Ollama unloads an idle model after its keep-alive (5 minutes by default), so each cold load must fit as well. `serve --warmup` warns when the load takes longer than this. Thinking models also spend `max_tokens` on hidden reasoning, so a small cap can return empty content. |
 | `local.read_timeout_ms`, `cloud.read_timeout_ms` | 120000 | Longest silence on one read from the upstream, and how long a streaming client may stop reading. Connections also have a 10 s connect timeout and follow no redirects. |
 | `local.breaker_failures`, `local.breaker_cooldown_ms` | 2, 30000 | Circuit breaker. `0` disables it. |
-| `cloud.base_url`, `cloud.model`, `cloud.api_key_env` | Groq, `openai/gpt-oss-120b` (in the example config), `GROQ_API_KEY` | Cloud target; the key is read from the named variable, and `serve` refuses to start if it is unset or empty. |
+| `cloud.base_url`, `cloud.model`, `cloud.api_key_env` | Groq, `openai/gpt-oss-120b` (in the example config), `GROQ_API_KEY` | Cloud target; the key is read from the named variable, and `serve` refuses to start if it is unset or empty. `gpt-oss-120b` takes no images, so image requests routed there get Groq's 400. |
 | `routing.local_supports_tools` | `false` | Skip Rule 3 for a local model that handles tools and images. |
 | `routing.local_max_context_tokens` | 4096 | Match Ollama's loaded context. 512 is reserved for the reply. |
 | `routing.complex_prompt_tokens` | 1500 | Rule 5 length trigger. |
@@ -345,6 +345,7 @@ Paste the value into `[routing]`; the config is never rewritten. Build the file 
 
 - The body is forwarded as received (not re-serialised); only `model` is rewritten. Routing, pinning, failover and logging work as for chat. Usage comes from `usage.input_tokens` / `output_tokens`, or from the `response.completed` event when streaming.
 - Stateful requests always go to cloud. Forced local or `local-only` returns 400 `stateful_requires_cloud`. A `null` or `false` value is not stateful.
+- The `[local]` + `[cloud]` form counts the cloud as stateful, but Groq is not: it rejects `store` with a 400, so with the example config stateful requests fail there. For chains, use the `[[tier]]` form with a stateful tier such as the OpenAI preset.
 - Stateful chains must start on cloud. If the first turn was served locally and a later turn sends its `previous_response_id`, the cloud's own error (usually 404) is relayed unchanged. Once a session reaches cloud, its pin keeps it there.
 - An upstream without `/v1/responses` (404 or 405 without an OpenAI error body) yields 501 `responses_unsupported`, which never triggers failover.
 - A stream that breaks mid-way ends with an `event: error` frame, code `stream_interrupted`.
@@ -406,8 +407,9 @@ src/
   schema.rs, errors.rs   request types and OpenAI-style errors
   routing/               pure decide(): tier ladder, policy, rules, complexity cues, classifier
   session/               in-memory pin table with TTL and LRU eviction
-  app/                   axum handlers: chat, responses, dispatch (route, fail over, pin, relay), SSE relay, log guard, telemetry
+  app/                   axum handlers: chat, responses, dispatch (route, pin, relay), target (upstream calls and failover), SSE relay, log guard, telemetry
   upstream.rs, circuit.rs  per-tier upstream HTTP clients and circuit breakers
+  warmup.rs              serve --warmup, and its warning when a cold load outlasts first_byte_timeout_ms
   tokens.rs              symbol-density token estimate
   logging.rs, stats/     JSONL log; one summary rendered as stats text, Markdown report or JSON
 scripts/                 corpus.py, judge.py, train.py, features.py, eval.py, routing_bench.py, bench.py
