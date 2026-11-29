@@ -101,7 +101,30 @@ output_per_mtok = 10.00
 
 ## Quickstart
 
-**1. Get a binary.** Download `slm-router-linux-x86_64`, `slm-router-windows-x86_64.exe` or `slm-router-macos-aarch64` (Apple silicon) from the [latest release](https://github.com/yashwardhan-rao/SLM_Router/releases/latest), or build from source:
+**1. Install.** Run one command. It downloads the binary for your machine, checks its SHA-256, installs it for your user only (no admin rights), adds it to your PATH, and starts `slm-router setup`.
+
+On Windows, in PowerShell 5.1 or 7:
+
+```powershell
+irm https://github.com/yashwardhan-rao/SLM_Router/releases/latest/download/install.ps1 | iex
+```
+
+On macOS (Apple silicon) or Linux (x86_64):
+
+```sh
+curl -fsSL https://github.com/yashwardhan-rao/SLM_Router/releases/latest/download/install.sh | sh
+```
+
+- **Pin a release:** set `SLM_ROUTER_VERSION`, e.g. `v1.1.0`. In PowerShell, set it first with `$env:SLM_ROUTER_VERSION = 'v1.1.0'`; in sh, put it on the `sh` side of the pipe (`| SLM_ROUTER_VERSION=v1.1.0 sh`).
+- **Install location:** on Windows the binary goes to `%LOCALAPPDATA%\Programs\slm-router`. Elsewhere it goes to `~/.local/bin`; set `SLM_ROUTER_INSTALL_DIR` to change that.
+- **Upgrade:** run the same command again.
+
+To install by hand instead, download `slm-router-windows-x86_64.exe`, `slm-router-linux-x86_64` or `slm-router-macos-aarch64` from the [latest release](https://github.com/yashwardhan-rao/SLM_Router/releases/latest), with its `.sha256`, and rename it to `slm-router` (`slm-router.exe` on Windows).
+- **Linux and macOS:** run `chmod +x slm-router`.
+- **Windows:** the binary is unsigned, so SmartScreen may block a copy downloaded in a browser. Choose "More info", then "Run anyway".
+- **Older Linux:** the Linux build links the system glibc of GitHub's current Ubuntu runner, so an older distribution needs a build from source.
+
+To build from source:
 
 ```sh
 git clone https://github.com/yashwardhan-rao/SLM_Router.git
@@ -417,6 +440,7 @@ assets/rule5.bin         embedded classifier (65,574 bytes)
 data/                    rule5_prompts.jsonl, rule5_labels.jsonl
 tests/                   integration tests against fake upstreams, eval and parity fixtures
 Dockerfile, contrib/     container image and example systemd unit
+install.ps1, install.sh  one-line installers, attached to each release
 ```
 
 ## Roadmap
