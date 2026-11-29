@@ -162,7 +162,8 @@ pub async fn bind_for(out: &mut impl Write, config: &std::path::Path) -> Result<
         match crate::background::stop(config).await {
             Ok(Some(_)) => say!(
                 out,
-                "Stopped the running router, so it restarts with the new config."
+                "Stopped the running router to apply the new config. Say yes at the end to start \
+                 it again, or run  slm-router start  later."
             ),
             _ => say!(
                 out,
