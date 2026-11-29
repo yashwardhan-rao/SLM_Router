@@ -7,6 +7,8 @@
 # Secrets never go in this file. They are read from environment variables:
 #   ROUTER_API_KEY   bearer token clients must send to the router (optional on loopback)
 #   <cloud.api_key_env>   the cloud provider key; the variable name is set below
+# `serve` also reads a variable that is not set from a `.env` file next to this one, with lines
+# such as GROQ_API_KEY=... (a real environment variable wins). `slm-router setup` writes it.
 #
 # Unknown keys are rejected at startup, so a typo fails loudly instead of being ignored.
 

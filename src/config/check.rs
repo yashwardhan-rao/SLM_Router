@@ -74,7 +74,8 @@ impl Config {
         for t in self.ladder() {
             if let (Some(var), None) = (&t.api_key_env, &t.api_key) {
                 return Err(format!(
-                    "tier {:?}: environment variable {var} (api_key_env) is unset or empty",
+                    "tier {:?}: environment variable {var} (api_key_env) is unset or empty; set it, \
+                     or add a {var}=<key> line to the .env file next to the config",
                     t.name
                 ));
             }

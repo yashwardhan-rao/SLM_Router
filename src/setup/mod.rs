@@ -7,6 +7,8 @@ macro_rules! say {
     ($out:expr, $($t:tt)*) => {{ let _ = writeln!($out, $($t)*); }};
 }
 
+mod cloud;
+mod key;
 mod measure;
 mod ollama;
 mod pick;
@@ -114,7 +116,8 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
         }
         break (model, m);
     };
-    let bind = free_bind()
+    let cloud = cloud::choose(inp, out).await?;
+    let bind = pick::free_bind()
         .ok_or("ports 8080 to 8099 on 127.0.0.1 are all in use; free one, then run setup again")?;
     if bind != "127.0.0.1:8080" {
         say!(
@@ -128,11 +131,12 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
         .filter(|d| !d.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let log = std::path::absolute(dir.join("slm-router.jsonl")).map_err(|e| e.to_string())?;
-    let text = render::render(&o.ollama, &model, &m, &bind, &log);
+    let text = render::render(&o.ollama, &model, &m, cloud.as_ref(), &bind, &log);
     Config::from_toml(&text)
         .and_then(|c| c.validate())
         .map_err(|e| format!("setup made a config that does not load, which is a bug: {e}"))?;
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    key::save(out, &o.path, cloud.as_ref())?;
     init::write_text(&o.path, &text, true)?;
     say!(out, "\nWrote {shown}");
     let here = Path::new(locate::FILE_NAME);
@@ -160,14 +164,6 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
 /// Serve the config setup just wrote, warmed up, and ask it one test question.
 pub async fn start(path: &Path) -> Result<(), String> {
     crate::serve::run(Config::load(path, None)?, true, true).await
-}
-
-/// The first free port from 8080, probed with the same loopback bind `serve` makes.
-fn free_bind() -> Option<String> {
-    let addrs = (8080..=8099).map(|p| format!("127.0.0.1:{p}"));
-    addrs
-        .into_iter()
-        .find(|a| std::net::TcpListener::bind(a).is_ok())
 }
 
 /// `slm-router` run with no arguments and no config yet, e.g. a double-clicked exe: run setup,

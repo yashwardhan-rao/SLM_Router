@@ -150,3 +150,11 @@ async fn download(
         }
     }
 }
+
+/// The first free port from 8080, probed with the same loopback bind `serve` makes.
+pub fn free_bind() -> Option<String> {
+    let addrs = (8080..=8099).map(|p| format!("127.0.0.1:{p}"));
+    addrs
+        .into_iter()
+        .find(|a| std::net::TcpListener::bind(a).is_ok())
+}

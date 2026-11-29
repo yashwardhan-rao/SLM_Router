@@ -1,6 +1,6 @@
 //! The config `setup` writes: choices and measurements in, TOML text out. No I/O.
 
-use super::{measure::Measured, ollama::Model};
+use super::{cloud::Cloud, measure::Measured, ollama::Model};
 use std::path::Path;
 use std::time::Duration;
 
@@ -39,8 +39,16 @@ fn quote(s: &str) -> String {
     toml::Value::String(s.into()).to_string()
 }
 
-/// A one-tier, local-only config for `model`, served by the Ollama at `ollama`.
-pub fn render(ollama: &str, model: &Model, m: &Measured, bind: &str, log: &Path) -> String {
+/// The config for `model`, served by the Ollama at `ollama`: one local tier, plus the cloud tier
+/// when there is one.
+pub fn render(
+    ollama: &str,
+    model: &Model,
+    m: &Measured,
+    cloud: Option<&Cloud>,
+    bind: &str,
+    log: &Path,
+) -> String {
     // Requests with images need this flag too, so a model without vision must not claim it.
     let (tools, why) = match (model.can("tools"), model.can("vision")) {
         (true, true) => (true, ""),
@@ -51,7 +59,23 @@ pub fn render(ollama: &str, model: &Model, m: &Measured, bind: &str, log: &Path)
         _ => (false, "  # this model has no tool support"),
     };
     let fb = timeout_ms(m);
-    format!(
+    // Alone, the local tier takes everything; with a cloud above it, longer prompts move up.
+    let (ctx_limit, above) = match cloud {
+        None => (String::new(), String::new()),
+        Some(c) => (
+            format!("max_context_tokens = {}\n", m.context),
+            format!(
+                "\n# Hard questions, and prompts too long for the local model, go here.\n\
+                 # Its key is in the .env file next to this one.\n\
+                 [[tier]]\nname = \"cloud\"\nbase_url = {}\nmodel = {}\napi_key_env = {}\n{}",
+                quote(&c.base_url),
+                quote(&c.model),
+                quote(&c.key_env),
+                c.extra
+            ),
+        ),
+    };
+    let text = format!(
         r##"# Written by `slm-router setup`. Run it again to pick another model.
 # Every option is explained in the example config: slm-router init --path example.toml
 version = 1
@@ -72,7 +96,7 @@ local = true
 supports_tools = {tools}{why}
 first_byte_timeout_ms = {fb}
 read_timeout_ms = {rt}
-"##,
+{ctx_limit}"##,
         bind = quote(bind),
         log = quote(&log.display().to_string()),
         summary = summary(m),
@@ -80,7 +104,8 @@ read_timeout_ms = {rt}
         base = quote(&format!("{ollama}/v1")),
         model = quote(&model.name),
         rt = fb.max(120_000),
-    )
+    );
+    text + &above
 }
 
 #[cfg(test)]
@@ -123,10 +148,20 @@ mod tests {
                 params: String::new(),
                 caps: caps(&have),
             };
-            let text = render("http://127.0.0.1:11434", &model, &m, "127.0.0.1:8081", log);
+            let text = render(
+                "http://127.0.0.1:11434",
+                &model,
+                &m,
+                None,
+                "127.0.0.1:8081",
+                log,
+            );
             let cfg = Config::from_toml(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
             cfg.validate().unwrap();
+            assert_eq!(cfg.ladder().len(), 1);
             let t = &cfg.ladder()[0];
+            // Alone, the local tier takes every prompt, however long.
+            assert_eq!(t.max_context_tokens, None);
             assert_eq!(
                 (t.model.as_str(), t.base_url.as_str()),
                 ("qwen3.8:27b", "http://127.0.0.1:11434/v1")

@@ -14,6 +14,16 @@ pub fn write(path: &Path, force: bool) -> Result<(), String> {
 /// already exist. The text goes to a temp file in the same directory first and is renamed into
 /// place, so a crash or full disk never leaves a half-written config.
 pub fn write_text(path: &Path, text: &str, force: bool) -> Result<(), String> {
+    write_file(path, text, force, false)
+}
+
+/// `write_text` for a file of secrets: it replaces any old one, and on Unix it is owner-only
+/// from the moment it is created.
+pub fn write_secret(path: &Path, text: &str) -> Result<(), String> {
+    write_file(path, text, true, true)
+}
+
+fn write_file(path: &Path, text: &str, force: bool, private: bool) -> Result<(), String> {
     let shown = path.display();
     // shortcut: exists-then-rename can race a concurrent writer, use a no-clobber link if init ever runs unattended.
     if path.exists() && !force {
@@ -39,7 +49,9 @@ pub fn write_text(path: &Path, text: &str, force: bool) -> Result<(), String> {
         name.to_string_lossy(),
         std::process::id()
     ));
-    std::fs::write(&tmp, text).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+    create(&tmp, private)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()))
+        .map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
     // std's rename replaces an existing file on Windows too (MoveFileExW with REPLACE_EXISTING),
     // but Windows still refuses over a read-only target; with --force, remove it and retry once.
     let first = std::fs::rename(&tmp, path);
@@ -56,9 +68,23 @@ pub fn write_text(path: &Path, text: &str, force: bool) -> Result<(), String> {
         } else {
             // The old file is gone; keep the new text where the user can find it.
             format!(
-                "cannot write {shown}: {e}; the new config is in {}",
+                "cannot write {shown}: {e}; the new text is in {}",
                 tmp.display()
             )
         }
     })
+}
+
+/// A new temp file. A stale one is removed first, so a private file never inherits its mode.
+fn create(tmp: &Path, private: bool) -> std::io::Result<std::fs::File> {
+    let _ = std::fs::remove_file(tmp);
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(unix)]
+    if private {
+        std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = private; // Windows: the user's AppData folder is already private to them.
+    o.open(tmp)
 }
