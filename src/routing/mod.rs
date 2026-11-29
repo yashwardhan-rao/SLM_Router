@@ -82,6 +82,18 @@ pub enum RouteError {
     NoSuchTier,
 }
 
+impl RouteError {
+    /// The OpenAI-style error code `serve` returns with the 400, and `route` prints.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::PolicyConflict => "policy_conflict",
+            Self::ContextExceeded => "context_length_exceeded",
+            Self::NeedsCloud => "stateful_requires_cloud",
+            Self::NoSuchTier => "model_not_found",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Features {
     pub forced: Forced,

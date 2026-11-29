@@ -25,10 +25,19 @@ pub struct RoutingConfig {
     pub tiers: Vec<super::TierSpec>,
 }
 
-const REASONING: &str = "prove, show that, derive, justify, step by step, analyze, analyse,     refactor, trade off, counterexample, induction";
+const REASONING: &str = "prove, show that, derive, justify, step by step, analyze, analyse, \
+    refactor, trade off, counterexample, induction";
 
 /// By category: debugging, concurrency, algorithms and performance, systems, maths, question shape.
-const HINTS: &str = "bug, debug, fix, compile, error, crash, hang, segfault, panic, leak, wrong,     borrow checker, race condition, deadlock, lock free, thread safe, memory order, memory ordering,     concurrency, concurrent, mutex, atomic, goroutine, thread,     algorithm, complexity, optimize, efficient, efficiently, latency, throughput, recurrence,     invariant, edge case,     design, architecture, distributed, shard, replication, consistency, consensus, cluster,     microservice, partition, rebalancing, scale, proxy, tcp,     theorem, lemma, integer, equation, summation, gradient, probability, floating point,     why, compare, implement, how would you";
+const HINTS: &str = "bug, debug, fix, compile, error, crash, hang, segfault, panic, leak, wrong, \
+    borrow checker, race condition, deadlock, lock free, thread safe, memory order, memory ordering, \
+    concurrency, concurrent, mutex, atomic, goroutine, thread, \
+    algorithm, complexity, optimize, efficient, efficiently, latency, throughput, recurrence, \
+    invariant, edge case, \
+    design, architecture, distributed, shard, replication, consistency, consensus, cluster, \
+    microservice, partition, rebalancing, scale, proxy, tcp, \
+    theorem, lemma, integer, equation, summation, gradient, probability, floating point, \
+    why, compare, implement, how would you";
 
 fn list(csv: &str) -> Vec<String> {
     csv.split(',').map(|c| c.trim().to_string()).collect()

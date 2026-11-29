@@ -3,10 +3,11 @@ use common::*;
 use serde_json::json;
 use std::time::Duration;
 
-/// Router whose local always answers 503; the breaker opens after 2 failures for 200ms.
+/// Router whose local always answers 503; the breaker opens after 2 failures for 1 s, long enough
+/// that a slow CI runner still sends the next request inside the cooldown.
 async fn dead_local() -> Rig {
     rig(Mode::Status(503, "{}"), Mode::Ok, |c| {
-        c.local.as_mut().unwrap().breaker_cooldown_ms = 200;
+        c.local.as_mut().unwrap().breaker_cooldown_ms = 1000;
     })
     .await
 }
@@ -29,8 +30,8 @@ async fn third_request_skips_a_dead_local_and_is_logged_as_a_failover() {
         (Some("circuit_open"), Some(true), Some(200))
     );
     let log = std::fs::read(r.dir.log()).unwrap();
-    let report = slm_router::stats::report(&log[..], u64::MAX, None);
-    assert!(report.contains("failovers: 3"), "{report}");
+    let summary = slm_router::stats::summarize(&log[..], u64::MAX, None);
+    assert_eq!(summary.failovers, 3);
 }
 
 #[tokio::test]
@@ -53,7 +54,7 @@ async fn after_the_cooldown_one_probe_reaches_local() {
     let r = dead_local().await;
     post_chat(&r.base, &user("a"), &[]).await;
     post_chat(&r.base, &user("b"), &[]).await;
-    tokio::time::sleep(Duration::from_millis(250)).await;
+    tokio::time::sleep(Duration::from_millis(1200)).await;
     post_chat(&r.base, &user("probe"), &[]).await;
     assert_eq!(r.local.count(), 3);
     post_chat(&r.base, &user("after a failed probe"), &[]).await;

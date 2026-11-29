@@ -85,27 +85,37 @@ fn item_message(item: &Value) -> Option<Message> {
     }
 }
 
+/// The `/v1/responses` fields routing reads, type-checked. Unknown fields need no `extra` here:
+/// the original body is what gets forwarded.
+#[derive(Deserialize)]
+struct ResponsesRequest {
+    model: String,
+    input: Value,
+    instructions: Option<String>,
+    stream: Option<bool>,
+    tools: Option<Vec<Value>>,
+    tool_choice: Option<Value>,
+}
+
 /// A chat-shaped view of a `/v1/responses` body so `features` and `session_id` apply unchanged.
-/// The original body is what gets forwarded.
 pub fn responses_view(v: &Value) -> Result<ChatRequest, String> {
-    let model = v["model"].as_str().ok_or("`model` must be a string")?;
+    let r = ResponsesRequest::deserialize(v).map_err(|e| e.to_string())?;
     let mut messages = Vec::new();
-    if let Some(i) = v["instructions"].as_str().filter(|s| !s.is_empty()) {
+    if let Some(i) = r.instructions.filter(|s| !s.is_empty()) {
         messages.push(msg("system", i.into()));
     }
-    match &v["input"] {
+    match &r.input {
         Value::String(s) => messages.push(msg("user", s.as_str().into())),
         Value::Array(items) => messages.extend(items.iter().filter_map(item_message)),
         _ => return Err("`input` must be a string or an array of items".into()),
     }
-    let some = |x: &Value| Some(x.clone()).filter(|x| !x.is_null());
     Ok(ChatRequest {
-        model: model.into(),
+        model: r.model,
         messages,
-        stream: v["stream"].as_bool(),
-        tools: some(&v["tools"]),
-        tool_choice: some(&v["tool_choice"]),
-        response_format: some(&v["text"]["format"]),
+        stream: r.stream,
+        tools: r.tools.map(Value::Array),
+        tool_choice: r.tool_choice,
+        response_format: Some(v["text"]["format"].clone()).filter(|f| !f.is_null()),
         extra: Map::new(),
     })
 }

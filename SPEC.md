@@ -48,8 +48,8 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 36. As an operator, I want the proxy bound to `127.0.0.1` by default, so that I do not expose an open LLM gateway by accident.
 37. As an operator, I want the router to refuse to start on a non-loopback address unless `ROUTER_API_KEY` is set, so that a network-reachable router is never unauthenticated.
 38. As an operator, I want an optional bearer token for clients of the router, so that I can share it on a trusted network.
-39. As an operator, I want cloud API keys read only from environment variables and never forwarded from client headers, so that secrets stay server-side.
-40. As an operator, I want one TOML config file located by `--config`, `ROUTER_CONFIG`, or `./slm-router.toml`, so that setup is one file.
+39. As an operator, I want cloud API keys read only from environment variables, or (since v1.1.0) the `.env` file next to the config, and never forwarded from client headers, so that secrets stay server-side.
+40. As an operator, I want one TOML config file located by `--config`, `ROUTER_CONFIG`, `./slm-router.toml`, or (since v1.1.0) the one `slm-router setup` writes in the user config folder, so that setup is one file and every command finds it from any directory.
 41. As an operator, I want a missing or invalid config to exit non-zero with a clear message, so that misconfiguration is caught at startup, not at the first request.
 42. As an operator, I want routing thresholds and the reasoning-cue list in config, so that I can tune routing without a rebuild.
 43. As an operator, I want a `serve --warmup` flag that sends one tiny request to the local model at startup, so that the first real request is not the cold load.
@@ -122,6 +122,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 **Failure handling**
 - Local connection refused, 5xx, or no response headers (or, when streaming, no first chunk) within the local `first_byte_timeout_ms` (default 15000) fails over to cloud, only before any bytes are sent to the client. The reason is `local_unavailable`, and the session is not pinned.
 - A circuit breaker opens after `breaker_failures` (default 2) consecutive local failures (unreachable or 5xx). For `breaker_cooldown_ms` (default 30000) local is skipped, then one probe is let through. A skipped auto request fails over with reason `circuit_open` and `failed_over` set. A skipped forced-local or `local-only` request returns 503.
+- Every reply relayed from a tier carries `x-slm-router-tier` (the tier that finally answered) and `x-slm-router-reason` (the logged reason) (since v1.1.0). This covers full and streamed replies, and that tier's own error replies too. Errors the router makes itself do not carry them. `failed_over` is true exactly when the reason is `local_unavailable`, `tier_unavailable` or `circuit_open`.
 - Errors from the tier that finally answers are the client's errors: status, body and the headers `content-type`, `retry-after`, `x-ratelimit-*` and `x-request-id` pass through unchanged (other upstream headers are dropped), with no retry. The only cross-tier fallback is the pre-first-byte failover up the ladder (see **Tiers**); forced requests and the top tier never fall back. A router-originated 502 never includes the upstream URL.
 - Mid-stream upstream failure ends the SSE stream with an OpenAI-style error event and logs a partial record. Client disconnect cancels the upstream request and logs tokens counted so far. There is no mid-stream failover.
 - All router-originated errors use the OpenAI error body shape with correct HTTP status codes.
@@ -133,13 +134,33 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 
 **Security**
 - Binds to loopback by default. Binding elsewhere (`--bind` or `server.bind`) requires `ROUTER_API_KEY`, otherwise startup fails.
-- Optional bearer token protects the router. The `Bearer` scheme is matched case-insensitively and the token in constant time. Cloud keys are read from the environment variable named in config; `serve` refuses to start when a named variable is unset or empty. The client's Authorization header is never forwarded upstream.
+- Optional bearer token protects the router. The `Bearer` scheme is matched case-insensitively and the token in constant time. Cloud keys are read from the environment variable named in config. Since v1.1.0, a variable that is unset or empty there is read from the `.env` file next to the config instead. A real environment variable always wins. That file holds `KEY=VALUE` lines, which may carry an `export ` prefix and one pair of quotes; lines that do not parse are skipped, because the folder may hold another app's `.env`. `serve` refuses to start when a named variable is found in neither place. `ROUTER_API_KEY` is found the same way by `serve`, and by `ask` when `ask` finds the router through the config. With `--url`, `ask` reads the environment only. The client's Authorization header is never forwarded upstream.
 - Header-derived session ids are logged as sent; fingerprint ids are a hash keyed per process, so they cannot be recomputed from a guessed prompt and change on restart.
 
 **Config and CLI**
-- Single TOML file with an optional top-level `version` (absent or 1; any other value is rejected at load, since v0.9.0-rc.1) and sections for server, local + cloud or `[[tier]]`, routing, pricing, session and log. Secrets are never in the file; the config names the env var. Loaded once at startup into typed, validated structs; no hot reload. Invalid config exits non-zero with a clear message.
+- Single TOML file with an optional top-level `version` (absent or 1; any other value is rejected at load, since v0.9.0-rc.1) and sections for server, local + cloud or `[[tier]]`, routing, pricing, session and log. Secrets are never in the file; the config names the env var (set in the environment or in the `.env` beside the config). Loaded once at startup into typed, validated structs; no hot reload. Invalid config exits non-zero with a clear message.
 - CLI subcommands: `serve` (with `--warmup` and `--bind`; it stops on Ctrl+C or SIGTERM once open requests finish), `stats`, `report [--since] [--json]`, `calibrate --labels FILE` and `init [--path] [--force]` (all since v0.9.0-rc.1), plus a hidden `route --prompts FILE` for benchmarks. `init` writes the example config compiled into the binary. It refuses an existing file without `--force`, never creates directories, and writes a temp file in the target's directory that is renamed into place.
-- `--warmup` sends one tiny request to the local model at startup.
+- `setup [--path] [--force]` (since v1.1.0) is interactive.
+  - It lists the models in Ollama (`OLLAMA_HOST`, else `127.0.0.1:11434`), or pulls one.
+  - It measures the chosen model: a timed load, its share in GPU memory, and tokens/s.
+  - It optionally adds a cloud tier named `cloud`, with `hard = true`.
+    - The choices are the example config's Groq or OpenAI preset, with their dated prices, or any OpenAI-compatible base URL and model, whose key goes in `SLM_ROUTER_CLOUD_KEY`.
+    - The key is checked with `GET {base}/models`. A 401 or 403 asks for the key again. Any other failure asks whether to save the key anyway. A model missing from the list only gets a warning.
+    - The key is saved in the `.env` beside the config: written atomically, keeping its other lines, and owner-only (0600) on Unix. The key is never printed. In a terminal it is read without echo, and only its length is shown; scripted input is read as it comes.
+    - With a cloud tier, the local tier gets `max_context_tokens` set to the model's context, so longer prompts move up.
+    - Skipping, which is the default and also what ended input does, keeps the config local-only. Stateful `/v1/responses` requests then get 400 `stateful_requires_cloud`.
+  - It writes the local tier: `first_byte_timeout_ms` covers twice the load plus an answer that fills the model's context. `supports_tools` is set only when the model has both tools and vision, because image requests follow that flag. The bind is the first free port from 8080 to 8099 on loopback.
+  - The file goes to the user config folder (`%APPDATA%\slm-router\slm-router.toml` on Windows, `$XDG_CONFIG_HOME` or `~/.config` elsewhere) unless `--path` says otherwise. The folder is created if needed.
+  - An existing config is kept unless the user answers no, or `--force` is given.
+  - Its last question offers to start the router. Enter or yes serves the new config with `--warmup`, then asks it one test question. Ended input never starts it.
+  - Run with no arguments while no config can be found, the binary starts `setup` and waits for Enter before exiting, so a double-clicked executable stays open.
+- `ask TEXT [--model] [--session] [--url]` (since v1.1.0) sends one non-streamed chat request to a running router.
+  - It reaches the router at the config's `server.bind` (an any-address bind is reached on loopback), or at `--url`. It sends `ROUTER_API_KEY` when that is set, and never uses an HTTP proxy.
+  - `--model` is `auto` (default), `local`, `cloud` or a tier name, sent as `slm-router/<model>`. `--session` is sent as `X-Session-Id`.
+  - It prints the answer, then `tier=… reason=… failed_over=… <secs> s` from the route headers.
+  - A non-200 reply prints `HTTP <code>: <message>` and exits non-zero.
+- Config lookup when `--config` and `ROUTER_CONFIG` are unset: `./slm-router.toml`, then the user config file. If neither exists, the command fails with a message to run `setup`.
+- `--warmup` sends one tiny request to each local tier at startup, bounded by its read timeout rather than its first-byte timeout, since paying the cold load is the point. When that takes longer than the tier's first-byte timeout it prints a warning to raise `first_byte_timeout_ms`, because each later cold load would time out and fail over.
 
 **Logging and stats**
 - Append-only JSONL, one line per routed request, schema version 1. Requests rejected before routing (400 for a malformed body or a policy or route conflict, 401, 413) are answered but not logged. Fields: timestamp, request id, session id, session source, policy, target (`local` or `cloud`: whether the serving tier is local), tier (its name; additive in v0.6.0, still version 1), reason, failed-over flag, pinned flag, stream flag, returned status, outcome (ok, upstream_error, client_disconnect, stream_error), TTFB ms, total ms, prompt tokens, completion tokens, tokens-estimated flag, saved USD, and (additive, still version 1) the Rule 5 classifier score for the last user message to 3 decimals, null when the classifier is disabled or the prompt is over `complex_prompt_tokens` (rule 5 never scores those).
@@ -167,7 +188,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 
 From 1.0.0 the project follows semver. Within 1.x the following are stable. They may gain optional additions, but they never lose a field or change meaning without a major version. The 0.9.0 release candidates already shipped this surface:
 
-- **HTTP:** `POST /v1/chat/completions`, `POST /v1/responses`, `GET /v1/models`, the reserved model ids, the `X-Session-Id` and `X-Router-Policy` headers, and the OpenAI error body shape.
+- **HTTP:** `POST /v1/chat/completions`, `POST /v1/responses`, `GET /v1/models`, the reserved model ids, the `X-Session-Id` and `X-Router-Policy` headers, the `x-slm-router-tier` and `x-slm-router-reason` reply headers (since v1.1.0), and the OpenAI error body shape.
 - **Config schema version 1:** every key documented in `slm-router.example.toml`, in both the legacy and the `[[tier]]` form. A config that declares another `version` is rejected.
 - **Log schema version 1:** exactly these fields, pinned by `tests/log_schema.rs`: `v`, `ts`, `request_id`, `session_id`, `session_source`, `policy`, `target`, `tier`, `reason`, `failed_over`, `pinned`, `stream`, `status`, `outcome`, `ttfb_ms`, `total_ms`, `prompt_tokens`, `completion_tokens`, `tokens_estimated`, `saved_usd`, `classifier_score`. Reasons: `forced`, `policy`, `stateful`, `pinned`, `capability`, `context`, `complexity`, `classifier`, `default`, `local_unavailable`, `tier_unavailable`, `circuit_open`. Outcomes: `ok`, `upstream_error`, `client_disconnect`, `stream_error`. Adding a field or value bumps `v`.
 - **`report --json` schema version 1:** the summary object (`v`, `requests`, `local`, `cloud`, `failovers`, `pct_local`, `tokens_kept_local`, `saved_usd`, `latency_ms.{local,cloud}.{p50,p95}`, `reasons`, `tiers`, `errors` as `[{name, count}]`, `client_disconnects`, `tokens_estimated`, `skipped_lines`).
@@ -184,7 +205,7 @@ From 1.0.0 the project follows semver. Within 1.x the following are stable. They
 - Prometheus or other metrics endpoints.
 - Embeddings, legacy completions and other OpenAI endpoints besides chat completions, responses and the models list.
 - Log rotation, log shipping, persistent pins.
-- Windows-service packaging, installers and published container images (a `Dockerfile` and an example systemd unit ship in the repo since v0.9.0-rc.1).
+- Windows-service packaging, OS packages (MSI, winget, Homebrew) and published container images. A `Dockerfile` and an example systemd unit ship in the repo since v0.9.0-rc.1, and the one-line `install.ps1` / `install.sh` scripts since v1.1.0.
 - A published client SDK (the importable routing function is the only library surface).
 - Counting electricity or hardware cost in savings.
 

@@ -23,7 +23,7 @@ fn sdk_nulls_and_defaults_trigger_nothing() {
     let v = req(json!({
         "previous_response_id": null, "conversation": null, "store": false,
         "background": false, "tools": [], "tool_choice": "none",
-        "text": {"format": {"type": "text"}}, "instructions": null,
+        "text": {"format": {"type": "text"}}, "instructions": null, "stream": null,
     }));
     assert!(!caps(&v));
     assert!(!stateful(&v));
@@ -126,6 +126,9 @@ fn malformed_bodies_are_rejected() {
         json!({"model": "m", "input": 3}),
         json!({"input": "hi"}),
         json!({"model": 1, "input": "hi"}),
+        json!({"model": "m", "input": "hi", "stream": "yes"}),
+        json!({"model": "m", "input": "hi", "instructions": ["x"]}),
+        json!({"model": "m", "input": "hi", "tools": "x"}),
         json!("not an object"),
     ] {
         assert!(responses_view(&bad).is_err(), "{bad}");

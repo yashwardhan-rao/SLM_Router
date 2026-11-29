@@ -185,7 +185,14 @@ async fn auth_limits_and_validation_apply() {
     assert_eq!(status, 200);
     let (status, _) = post(&r.base, &resp(json!({"input": "x".repeat(600)})), &auth).await;
     assert_eq!(status, 413);
-    let (status, body) = post(&r.base, &json!({"model": "m", "input": 7}), &auth).await;
-    assert_eq!(status, 400, "{body}");
+    for bad in [
+        json!({"model": "m", "input": 7}),
+        json!({"model": "m", "input": "hi", "stream": 1}),
+        json!({"model": "m", "input": "hi", "instructions": 7}),
+        json!({"model": "m", "input": "hi", "tools": {}}),
+    ] {
+        let (status, body) = post(&r.base, &bad, &auth).await;
+        assert_eq!(status, 400, "{bad} {body}");
+    }
     assert_eq!(r.local.count(), 1);
 }

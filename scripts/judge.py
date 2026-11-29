@@ -8,7 +8,7 @@ is what "hard" means for this router. Before labelling a corpus, check the judge
     python scripts/judge.py --calibrate --judge-base https://api.example.com/v1 --judge-model m
 
 The judge grades --judge-batch answers per call, the same way in calibration and labelling.
-Cloud calls (any base other than local Ollama) send $JUDGE_API_KEY and reasoning_effort=minimal,
+Cloud calls (any base other than local Ollama) send $JUDGE_API_KEY and --judge-effort (default minimal),
 are paced --pace seconds apart; every call backs off on 429, 502 and 503. Agreement below --min-agreement exits 2.
 Standard library only; corpus.py imports ask(), answer() and grade_batch() from here.
 """
@@ -37,21 +37,22 @@ Grade every item below independently. Return one {{"id", "grade"}} entry per ite
 
 {items}"""
 SCHEMA = {"type": "json_schema", "json_schema": {"name": "grades", "strict": True, "schema": {
-    "type": "object", "required": ["grades"], "properties": {"grades": {"type": "array", "items": {
-        "type": "object", "required": ["id", "grade"],
+    "type": "object", "additionalProperties": False, "required": ["grades"], "properties": {"grades": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False, "required": ["id", "grade"],
         "properties": {"id": {"type": "string"}, "grade": {"type": "string", "enum": ["PASS", "FAIL"]}}}}}}}}
 
 
-def ask(base, model, prompt, max_tokens, key=None, timeout=300, temperature=0, tries=6, cut_ok=False, schema=None):
+def ask(base, model, prompt, max_tokens, key=None, timeout=300, temperature=0, tries=6, cut_ok=False, schema=None, effort="minimal"):
     """One chat completion; returns the reply text. Raises on an empty reply, or a truncated one unless cut_ok."""
     cloud = base != OLLAMA
     body = {"model": model, "messages": [{"role": "user", "content": prompt}],
             "max_tokens": max_tokens, "temperature": temperature}
     if schema:
         body["response_format"] = schema
-    headers = {"content-type": "application/json"}
+    # Some providers' firewalls reject the default "Python-urllib" agent with 403.
+    headers = {"content-type": "application/json", "user-agent": "slm-router-scripts"}
     if cloud:
-        body["reasoning_effort"] = "minimal"
+        body["reasoning_effort"] = effort
         if key:
             headers["authorization"] = "Bearer " + key
     req = urllib.request.Request(base.rstrip("/") + "/chat/completions", json.dumps(body).encode(), headers)
@@ -106,7 +107,7 @@ def grade_batch(args, pairs):
     """Grade [(prompt, reply), ...] in one judge call; see verdicts() for the result."""
     items = [{"id": str(i), "question": q, "answer": a} for i, (q, a) in enumerate(pairs)]
     reply = ask(args.judge_base, args.judge_model, GRADE.format(items=json.dumps(items, ensure_ascii=False, indent=1)),
-                args.judge_tokens, args.judge_key, schema=SCHEMA)
+                args.judge_tokens, args.judge_key, schema=SCHEMA, effort=args.judge_effort)
     return verdicts(reply, len(pairs))
 
 
@@ -116,6 +117,7 @@ def add_args(ap):
     ap.add_argument("--judge-base", default=OLLAMA)
     ap.add_argument("--judge-model", default="qwen2.5-coder:7b")
     ap.add_argument("--judge-key", default=os.environ.get("JUDGE_API_KEY"), help="default: $JUDGE_API_KEY")
+    ap.add_argument("--judge-effort", default="minimal", help="reasoning_effort sent to a cloud judge (Groq: low)")
     ap.add_argument("--judge-batch", type=int, default=12, help="answers graded per judge call")
     ap.add_argument("--judge-tokens", type=int, default=2048, help="cap on each judge reply")
     ap.add_argument("--answer-tokens", type=int, default=384, help="cap on the local answer")
