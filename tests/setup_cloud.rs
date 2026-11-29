@@ -34,6 +34,7 @@ async fn run(answers: String, dir: &TempDir) -> (String, std::path::PathBuf) {
         path: path.clone(),
         force: false,
         hide_key: false,
+        login: None,
     };
     let mut out = Vec::new();
     let started = setup::run(&mut answers.as_bytes(), &mut out, &o).await;

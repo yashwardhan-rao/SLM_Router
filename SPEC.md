@@ -168,7 +168,11 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
   - The router's stdout and stderr go to `slm-router.out.log`, and its process id to `slm-router.pid`, both beside the config. On Windows, this process's own stdio is made non-inheritable first, so a caller capturing `start`'s output is not held open by the router.
   - `start` returns once the router answers, or fails with the tail of its output if it exits first. If something already answers, it changes nothing.
   - `stop` ends the recorded process only after checking that it is still an slm-router, because process ids get reused. On Unix that is SIGTERM, with the usual graceful shutdown; on Windows it is a hard kill. It refuses when something it did not start is answering.
-  - `status` reports one of: running in the background, something else answering, starting, or not running.
+  - `status` reports one of: running in the background, something else answering, starting, or not running. It also says when the router starts at login.
+  - `start --at-login` also writes a login file that runs `<this exe> start --config <absolute path>`, and `stop --at-login` removes it. Setup offers the same, defaulting to no.
+    - Windows: `slm-router.cmd` in the Startup folder, which uses `start /min`.
+    - macOS: `~/Library/LaunchAgents/io.github.yashwardhan-rao.slm-router.plist`, with `RunAtLoad` and `AbandonProcessGroup`.
+    - Linux and other Unix: an XDG autostart entry, `$XDG_CONFIG_HOME` or `~/.config/autostart/slm-router.desktop`, which desktop sessions run.
   - The installers stop a router `start` launched before replacing the binary, and start it again afterwards.
 - Config lookup when `--config` and `ROUTER_CONFIG` are unset: `./slm-router.toml`, then the user config file. If neither exists, the command fails with a message to run `setup`.
 - `--warmup` sends one tiny request to each local tier at startup, bounded by its read timeout rather than its first-byte timeout, since paying the cold load is the point. When that takes longer than the tier's first-byte timeout it prints a warning to raise `first_byte_timeout_ms`, because each later cold load would time out and fail over.
