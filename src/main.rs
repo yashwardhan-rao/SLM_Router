@@ -11,7 +11,8 @@ use std::process::ExitCode;
 #[tokio::main]
 async fn main() -> ExitCode {
     // Double-clicked, or run bare before any config exists: start the wizard, not a usage error.
-    if std::env::args_os().len() == 1 && locate::find(None).is_err() {
+    let env_config = std::env::var("ROUTER_CONFIG").ok();
+    if std::env::args_os().len() == 1 && locate::find(env_config.as_deref()).is_err() {
         return setup::bare().await;
     }
     match run(Cli::parse()).await {
