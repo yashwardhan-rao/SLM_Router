@@ -115,7 +115,7 @@ fn empty_secret_env_vars_count_as_unset() {
 
 #[test]
 fn classifier_threshold_defaults_to_a_probability_and_is_validated() {
-    let mut c = Config::from_toml(MINIMAL).unwrap();
+    let c = Config::from_toml(MINIMAL).unwrap();
     let t = c.routing.classifier_threshold;
     assert!(t > 0.0 && t <= 1.0, "calibrated default {t}");
     let off = format!("[routing]\nclassifier_threshold = 1.5\n{MINIMAL}");
@@ -126,9 +126,10 @@ fn classifier_threshold_defaults_to_a_probability_and_is_validated() {
             .classifier_threshold,
         1.5
     );
-    for bad in [0.0, -0.5, f32::NAN] {
-        c.routing.classifier_threshold = bad;
-        assert!(c.validate().is_err(), "{bad} must be rejected");
+    // Checked at load, so `route` and `calibrate` reject it too, not only `serve`.
+    for bad in ["0.0", "-0.5", "nan"] {
+        let toml = format!("[routing]\nclassifier_threshold = {bad}\n{MINIMAL}");
+        assert!(Config::from_toml(&toml).is_err(), "{bad} must be rejected");
     }
 }
 

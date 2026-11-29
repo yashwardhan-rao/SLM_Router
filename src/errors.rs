@@ -49,8 +49,9 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let body =
-            json!({"error": {"message": self.message, "type": self.kind, "code": self.code}});
+        // OpenAI error bodies always carry `param`; the router never names one, so it is null.
+        let body = json!({"error": {"message": self.message, "type": self.kind,
+                                    "param": null, "code": self.code}});
         (self.status, Json(body)).into_response()
     }
 }
