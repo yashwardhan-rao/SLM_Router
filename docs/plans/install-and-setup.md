@@ -172,19 +172,22 @@ Before writing any code I'll ask you about the branch. New work goes on its own 
 
 ---
 
-## The uncommitted changes, in simple terms (left for you to review)
-These come from the last session's fixes, and nothing in them is committed.
+## Follow-ups after 1.1.0 (to do)
 
-- **One needs your decision.** `/v1/responses` now rejects badly typed requests (e.g. `stream: "yes"`) that it used to accept. Version 1.x promises only additions, so decide whether this stricter check is OK.
-- **Small visible changes:**
-  - Error replies now include `"param": null`, as OpenAI's do.
-  - A bad `classifier_threshold` setting is now caught as soon as the config loads.
-  - The hidden `route` command prints proper error codes.
-- **Fixes:**
-  - Warm-up now waits for a slow model to finish loading, and warns if your timeout is too short. This is the 27B fix.
-  - A flaky test was steadied.
-  - The model bake-off script copes better with Ollama errors.
-- **The rest:**
-  - Code tidying with no change in behaviour.
-  - Doc notes on big-model timeouts.
-  - Doc notes on what Groq's model can't do (no images, no `store`).
+Found in the live tests of 1.1.0-rc.1 and rc.2 on 2026-11-29, or deferred from this plan. Most important first.
+
+- [ ] **Uninstall scripts** (the user marked this as important). Ship `uninstall.ps1` and `uninstall.sh` next to the installers, used the same way (`irm .../uninstall.ps1 | iex`). They:
+  - remove the binary folder (`%LOCALAPPDATA%\Programs\slm-router`, or `~/.local/bin/slm-router`)
+  - remove the PATH entry the installer added
+  - ask before deleting the settings folder (`%APPDATA%\slm-router` or `~/.config/slm-router`), which holds the config, the `.env` keys and the log
+
+  A `slm-router uninstall` command does not work well, because a running exe cannot delete itself on Windows. Test only against the throwaway key `HKCU:\Software\SlmRouterInstallTest`, never the real PATH.
+- [ ] **Run the router in the background, the way Ollama does.** In the test, the user expected `serve` to return the prompt, and pressed Ctrl+C to get it back. Options: start it at login (Task Scheduler on Windows, a systemd user unit, launchd), or a `start`/`stop` pair.
+- [ ] **Offer "Start the router now?" after "Keep it?"** Every upgrade through the installers keeps the config, and then only prints the serve command.
+- [ ] **Make "money saved" a real figure.** `saved_usd` is an estimate: local token counts times the top tier's listed price. It misses the hidden reasoning tokens a reasoning model bills, cached and long-context rates, and price changes. On a free tier the money really saved is $0.
+  - Show measured cloud spend, from the cloud's own usage numbers, next to the estimate.
+  - Say which price and date the estimate used, and warn when the prices are old.
+  - Compute it in `report` from logged tokens and config prices, so the log schema does not change.
+- [ ] **Thinking models can come back empty.** Through the router, qwen3.5:4b can spend the whole 4096-token context thinking. The fix is a per-tier `extra_body` (e.g. `reasoning_effort = "none"`).
+- [ ] **Measuring right after use can report a 0 s load.** The `keep_alive: 0` unload may not have finished before the timed load starts, which understates the timeout setup writes. Wait in `/api/ps` until the model is gone.
+- [ ] **Not covered by any live test:** the OpenAI preset (`gpt-6.2-sol` matches OpenAI's pricing page, but has never been called), and `install.sh` on real Linux and macOS (Git Bash reports MINGW, so it needs WSL or a Mac).
