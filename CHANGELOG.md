@@ -30,7 +30,7 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ### Fixed
 - `serve --warmup` now waits up to the read timeout for a cold model load, instead of giving up at the first-byte timeout. It warns when the load takes longer than `first_byte_timeout_ms`.
-- `/v1/responses` now returns a 400 when `instructions` is not a string, `stream` is not a boolean, or `tools` is not an array. Before, the request was routed on a misreading of it: `stream: "yes"` counted as not streaming. A `null` is still accepted. OpenAI's own API rejects these types too, so no request it accepts is affected.
+- `/v1/responses` now returns a 400 when `instructions` is not a string, `stream` is not a boolean, or `tools` is not an array. Before, the request was routed on a misreading of it: `stream: "yes"` counted as not streaming. A `null` is still accepted. Requests that follow OpenAI's documented types are unaffected.
 - The router's own error bodies include `"param": null`, as OpenAI's do.
 - A bad `routing.classifier_threshold` is rejected when any command loads the config, not only by `serve`.
 
