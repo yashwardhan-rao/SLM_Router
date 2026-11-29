@@ -38,9 +38,9 @@ pub async fn run(cfg: Config, warmup: bool, probe: bool) -> Result<(), String> {
         );
         tokio::spawn(async move {
             println!("\n> slm-router ask \"{PROBE}\"");
-            match ask::ask(&url, key.as_deref(), PROBE, "auto", None).await {
-                Ok(out) => println!("{out}"),
-                Err(e) => println!("The test question failed: {e}"),
+            let mut out = std::io::stdout();
+            if let Err(e) = ask::ask(&url, key.as_deref(), PROBE, "auto", None, &mut out).await {
+                println!("The test question failed: {e}");
             }
             println!("\n{KEEP_OPEN}");
         });

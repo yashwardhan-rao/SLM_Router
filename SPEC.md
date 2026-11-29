@@ -134,7 +134,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 
 **Security**
 - Binds to loopback by default. Binding elsewhere (`--bind` or `server.bind`) requires `ROUTER_API_KEY`, otherwise startup fails.
-- Optional bearer token protects the router. The `Bearer` scheme is matched case-insensitively and the token in constant time. Cloud keys are read from the environment variable named in config. Since v1.1.0, a variable that is unset or empty there is read from the `.env` file next to the config instead. A real environment variable always wins. That file holds `KEY=VALUE` lines, which may carry an `export ` prefix and one pair of quotes; lines that do not parse are skipped, because the folder may hold another app's `.env`. `serve` refuses to start when a named variable is found in neither place. `ROUTER_API_KEY` is found the same way by `serve`, and by `ask` when `ask` finds the router through the config. With `--url`, `ask` reads the environment only. The client's Authorization header is never forwarded upstream.
+- Optional bearer token protects the router. The `Bearer` scheme is matched case-insensitively and the token in constant time. Cloud keys are read from the environment variable named in config. Since v1.1.0, a variable that is unset or empty there is read from the `.env` file next to the config instead. A real environment variable always wins. When both places set a key and the values differ, a warning on stderr names the variable and says how to remove a stale one. That file holds `KEY=VALUE` lines, which may carry an `export ` prefix and one pair of quotes; lines that do not parse are skipped, because the folder may hold another app's `.env`. `serve` refuses to start when a named variable is found in neither place. `ROUTER_API_KEY` is found the same way by `serve`, and by `ask` when `ask` finds the router through the config. With `--url`, `ask` reads the environment only. The client's Authorization header is never forwarded upstream.
 - Header-derived session ids are logged as sent; fingerprint ids are a hash keyed per process, so they cannot be recomputed from a guessed prompt and change on restart.
 
 **Config and CLI**
@@ -154,10 +154,12 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
   - An existing config is kept unless the user answers no, or `--force` is given.
   - Its last question offers to start the router. Any answer except no serves the new config with `--warmup`, then asks it one test question. Ended input never starts it. The command to start it later is shown only when the user declines.
   - Run with no arguments while no config can be found, the binary starts `setup` and waits for Enter before exiting, so a double-clicked executable stays open.
-- `ask TEXT [--model] [--session] [--url]` (since v1.1.0) sends one non-streamed chat request to a running router.
+- `ask TEXT [--model] [--session] [--url]` (since v1.1.0) sends one streamed chat request to a running router.
   - It reaches the router at the config's `server.bind` (an any-address bind is reached on loopback), or at `--url`. It sends `ROUTER_API_KEY` when that is set, and never uses an HTTP proxy.
   - `--model` is `auto` (default), `local`, `cloud` or a tier name, sent as `slm-router/<model>`. `--session` is sent as `X-Session-Id`.
-  - It prints the answer, then `tier=… reason=… failed_over=… <secs> s` from the route headers.
+  - It prints the answer as it streams in, then `tier=… reason=… failed_over=… <secs> s` from the route headers.
+  - A thinking model's hidden reasoning (`delta.reasoning` or `delta.reasoning_content`) is not printed. Instead it shows one `(thinking...)` line.
+  - A stream that ends in an error event exits non-zero, after the text that arrived. An upstream that answers with one JSON body is shown as it is.
   - A non-200 reply prints `HTTP <code>: <message>` and exits non-zero.
 - Config lookup when `--config` and `ROUTER_CONFIG` are unset: `./slm-router.toml`, then the user config file. If neither exists, the command fails with a message to run `setup`.
 - `--warmup` sends one tiny request to each local tier at startup, bounded by its read timeout rather than its first-byte timeout, since paying the cold load is the point. When that takes longer than the tier's first-byte timeout it prints a warning to raise `first_byte_timeout_ms`, because each later cold load would time out and fail over.
