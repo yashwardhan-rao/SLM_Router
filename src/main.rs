@@ -2,14 +2,18 @@ use clap::Parser;
 use slm_router::{
     app, calibrate,
     cli::{Cli, Command},
-    config::Config,
-    logging, stats,
+    config::{Config, locate},
+    logging, setup, stats,
     warmup::warm_up,
 };
 use std::process::ExitCode;
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    // Double-clicked, or run bare before any config exists: start the wizard, not a usage error.
+    if std::env::args_os().len() == 1 && locate::find(None).is_err() {
+        return setup::bare().await;
+    }
     match run(Cli::parse()).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -26,7 +30,7 @@ async fn run(cli: Cli) -> Result<(), String> {
             bind,
             warmup,
         } => {
-            let cfg = Config::load(&config, bind)?;
+            let cfg = Config::load(&locate::find(config.as_deref())?, bind)?;
             for w in cfg.warnings() {
                 eprintln!("slm-router: warning: {w}");
             }
@@ -35,7 +39,13 @@ async fn run(cli: Cli) -> Result<(), String> {
             }
             let listener = tokio::net::TcpListener::bind(&cfg.server.bind)
                 .await
-                .map_err(|e| format!("cannot bind {}: {e}", cfg.server.bind))?;
+                .map_err(|e| {
+                    let b = &cfg.server.bind;
+                    format!(
+                        "cannot bind {b}: {e}. If another program has that port, pass --bind \
+                             with a free one, or run `slm-router setup` again to pick one"
+                    )
+                })?;
             eprintln!("slm-router: listening on http://{}", cfg.server.bind);
             axum::serve(listener, app::router(cfg))
                 .with_graceful_shutdown(shutdown())
@@ -43,7 +53,7 @@ async fn run(cli: Cli) -> Result<(), String> {
                 .map_err(|e| e.to_string())
         }
         Command::Stats { config, since } => {
-            match read_log(&config, since.as_deref())? {
+            match read_log(config.as_deref(), since.as_deref())? {
                 Some(s) => println!("{}", stats::text(&s)),
                 None => println!("no requests logged yet"),
             }
@@ -54,7 +64,7 @@ async fn run(cli: Cli) -> Result<(), String> {
             since,
             json,
         } => {
-            let s = read_log(&config, since.as_deref())?
+            let s = read_log(config.as_deref(), since.as_deref())?
                 .unwrap_or_else(|| stats::summarize(&b""[..], 0, None));
             match json {
                 true => println!("{}", serde_json::to_string_pretty(&s).expect("plain data")),
@@ -68,7 +78,7 @@ async fn run(cli: Cli) -> Result<(), String> {
             min_local_recall,
             max_false_local,
         } => {
-            let cfg = offline_config(&config)?;
+            let cfg = offline_config(config.as_deref())?;
             let text = std::fs::read_to_string(&labels)
                 .map_err(|e| format!("cannot read {labels}: {e}"))?;
             let target = match (min_local_recall, max_false_local) {
@@ -85,9 +95,13 @@ async fn run(cli: Cli) -> Result<(), String> {
                 .map_err(|e| format!("cannot read {prompts}: {e}"))?;
             println!(
                 "{}",
-                slm_router::route::run(offline_config(&config)?, &text)?
+                slm_router::route::run(offline_config(config.as_deref())?, &text)?
             );
             Ok(())
+        }
+        Command::Setup { path, force } => {
+            let o = setup::Opts::new(path, force)?;
+            setup::run(&mut std::io::stdin().lock(), &mut std::io::stdout(), &o).await
         }
         Command::Init { path, force } => {
             slm_router::init::write(std::path::Path::new(&path), force)?;
@@ -100,7 +114,7 @@ async fn run(cli: Cli) -> Result<(), String> {
 }
 
 /// The log summarised over the `--since` window; None when nothing has been logged yet.
-fn read_log(config: &str, since: Option<&str>) -> Result<Option<stats::Summary>, String> {
+fn read_log(config: Option<&str>, since: Option<&str>) -> Result<Option<stats::Summary>, String> {
     let since = since.map(stats::parse_duration).transpose()?;
     let cfg = offline_config(config)?;
     match std::fs::File::open(&cfg.log.path) {
@@ -114,8 +128,10 @@ fn read_log(config: &str, since: Option<&str>) -> Result<Option<stats::Summary>,
 }
 
 /// Config for the offline commands: serve-only checks (bind, ROUTER_API_KEY) do not apply.
-fn offline_config(path: &str) -> Result<Config, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+fn offline_config(given: Option<&str>) -> Result<Config, String> {
+    let path = locate::find(given)?;
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     Config::from_toml(&text)
 }
 

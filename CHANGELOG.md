@@ -11,6 +11,17 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
   Each downloads the binary, checks its SHA-256 and installs it for the current user without admin rights. It then adds the binary to PATH and starts `slm-router setup`. `SLM_ROUTER_VERSION` pins a release.
 - Each release binary now ships with a `.sha256` file.
+- `slm-router setup`, an interactive wizard.
+  - It lists your Ollama models or downloads one, and you choose the one that answers locally.
+  - It measures that model on your machine: load time, how much fits in GPU memory, and tokens/s. A model that will feel slow gets a warning and the offer of another.
+  - It writes a working config with timeouts set from those measurements and a free port.
+  - The config goes in the user config folder: `%APPDATA%\slm-router\` on Windows, `~/.config/slm-router/` elsewhere.
+  - An existing config is kept unless you say otherwise, so upgrading through the installers does not repeat the wizard.
+- Every command now also finds its config in the user config folder, after `./slm-router.toml`.
+- Running the binary with no arguments when no config exists starts `setup`. This covers a double-clicked exe.
+
+### Changed
+- `serve`'s "cannot bind" error now suggests `--bind` or re-running `setup`.
 
 ### Fixed
 - `serve --warmup` now waits up to the read timeout for a cold model load, instead of giving up at the first-byte timeout. It warns when the load takes longer than `first_byte_timeout_ms`.

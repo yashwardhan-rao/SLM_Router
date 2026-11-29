@@ -49,7 +49,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 37. As an operator, I want the router to refuse to start on a non-loopback address unless `ROUTER_API_KEY` is set, so that a network-reachable router is never unauthenticated.
 38. As an operator, I want an optional bearer token for clients of the router, so that I can share it on a trusted network.
 39. As an operator, I want cloud API keys read only from environment variables and never forwarded from client headers, so that secrets stay server-side.
-40. As an operator, I want one TOML config file located by `--config`, `ROUTER_CONFIG`, or `./slm-router.toml`, so that setup is one file.
+40. As an operator, I want one TOML config file located by `--config`, `ROUTER_CONFIG`, `./slm-router.toml`, or (since v1.1.0) the one `slm-router setup` writes in the user config folder, so that setup is one file and every command finds it from any directory.
 41. As an operator, I want a missing or invalid config to exit non-zero with a clear message, so that misconfiguration is caught at startup, not at the first request.
 42. As an operator, I want routing thresholds and the reasoning-cue list in config, so that I can tune routing without a rebuild.
 43. As an operator, I want a `serve --warmup` flag that sends one tiny request to the local model at startup, so that the first real request is not the cold load.
@@ -139,6 +139,14 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 **Config and CLI**
 - Single TOML file with an optional top-level `version` (absent or 1; any other value is rejected at load, since v0.9.0-rc.1) and sections for server, local + cloud or `[[tier]]`, routing, pricing, session and log. Secrets are never in the file; the config names the env var. Loaded once at startup into typed, validated structs; no hot reload. Invalid config exits non-zero with a clear message.
 - CLI subcommands: `serve` (with `--warmup` and `--bind`; it stops on Ctrl+C or SIGTERM once open requests finish), `stats`, `report [--since] [--json]`, `calibrate --labels FILE` and `init [--path] [--force]` (all since v0.9.0-rc.1), plus a hidden `route --prompts FILE` for benchmarks. `init` writes the example config compiled into the binary. It refuses an existing file without `--force`, never creates directories, and writes a temp file in the target's directory that is renamed into place.
+- `setup [--path] [--force]` (since v1.1.0) is interactive.
+  - It lists the models in Ollama (`OLLAMA_HOST`, else `127.0.0.1:11434`), or pulls one.
+  - It measures the chosen model: a timed load, its share in GPU memory, and tokens/s.
+  - It writes a one-tier local config. `first_byte_timeout_ms` covers twice the load plus an answer that fills the model's context. `supports_tools` is set only when the model has both tools and vision, because image requests follow that flag. The bind is the first free port from 8080 to 8099 on loopback.
+  - The file goes to the user config folder (`%APPDATA%\slm-router\slm-router.toml` on Windows, `$XDG_CONFIG_HOME` or `~/.config` elsewhere) unless `--path` says otherwise. The folder is created if needed.
+  - An existing config is kept unless the user answers no, or `--force` is given.
+  - Run with no arguments while no config can be found, the binary starts `setup` and waits for Enter before exiting, so a double-clicked executable stays open.
+- Config lookup when `--config` and `ROUTER_CONFIG` are unset: `./slm-router.toml`, then the user config file. If neither exists, the command fails with a message to run `setup`.
 - `--warmup` sends one tiny request to each local tier at startup, bounded by its read timeout rather than its first-byte timeout, since paying the cold load is the point. When that takes longer than the tier's first-byte timeout it prints a warning to raise `first_byte_timeout_ms`, because each later cold load would time out and fail over.
 
 **Logging and stats**

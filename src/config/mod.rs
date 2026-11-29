@@ -5,6 +5,7 @@ use serde::Deserialize;
 use std::net::SocketAddr;
 
 mod check;
+pub mod locate;
 mod tier;
 pub use tier::TierCfg;
 
@@ -152,8 +153,9 @@ impl Config {
     }
 
     /// Read, apply env secrets and an optional bind override, then validate.
-    pub fn load(path: &str, bind: Option<String>) -> Result<Self, String> {
-        let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    pub fn load(path: &std::path::Path, bind: Option<String>) -> Result<Self, String> {
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
         let mut cfg = Self::from_toml(&text)?;
         cfg.resolve_secrets(|k| std::env::var(k).ok());
         cfg.check_secrets()?;
