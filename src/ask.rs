@@ -26,7 +26,7 @@ pub fn url_from_bind(bind: &str) -> String {
 
 /// Said when `ask` answers through a router of its own because none is running.
 pub const NO_ROUTER: &str = "no router is running, so this answer comes from one started just for this \
-     question (it loads the model first). `slm-router serve` keeps one running.";
+     question (it loads the model first). `slm-router start` keeps one running in the background.";
 
 /// Whether anything accepts connections where a router bound to `bind` would be reached.
 pub fn reachable(bind: &str) -> bool {
@@ -64,7 +64,7 @@ pub async fn ask(
     }
     let started = Instant::now();
     let mut resp = req.send().await.map_err(|e| match e.is_connect() {
-        true => format!("no router answers at {base}; start it with: slm-router serve --warmup"),
+        true => format!("no router answers at {base}; start it with: slm-router start"),
         false => format!("cannot reach the router at {base}: {e}"),
     })?;
     let status = resp.status().as_u16();

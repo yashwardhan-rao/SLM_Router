@@ -1,6 +1,6 @@
 use clap::Parser;
 use slm_router::{
-    ask, calibrate,
+    ask, background, calibrate,
     cli::{Cli, Command},
     config::{Config, locate},
     logging, serve, setup, stats,
@@ -31,7 +31,7 @@ async fn run(cli: Cli) -> Result<(), String> {
             warmup,
         } => {
             let cfg = Config::load(&locate::find(config.as_deref())?, bind)?;
-            serve::run(cfg, warmup, false).await
+            serve::run(cfg, warmup).await
         }
         Command::Ask {
             text,
@@ -114,6 +114,20 @@ async fn run(cli: Cli) -> Result<(), String> {
                 "{}",
                 slm_router::route::run(offline_config(config.as_deref())?, &text)?
             );
+            Ok(())
+        }
+        Command::Start { config } => background::start(&locate::find(config.as_deref())?)
+            .await
+            .map(drop),
+        Command::Stop { config } => {
+            match background::stop(&locate::find(config.as_deref())?).await? {
+                Some(pid) => println!("Stopped the router (process {pid})."),
+                None => println!("The router is not running."),
+            }
+            Ok(())
+        }
+        Command::Status { config } => {
+            println!("{}", background::status(&locate::find(config.as_deref())?)?);
             Ok(())
         }
         Command::Setup { path, force } => {

@@ -1,15 +1,12 @@
 //! `slm-router serve`: warm up if asked, bind, and run until Ctrl+C or SIGTERM.
 
-use crate::{app, ask, config::Config, warmup::warm_up};
+use crate::{app, config::Config, warmup::warm_up};
 
-/// The question setup's "start it now?" asks, so the user sees a real answer come back.
-const PROBE: &str = "What is the capital of France?";
+const KEEP_OPEN: &str = "The router runs in this window, so leave it open, and use another window to \
+     ask it something. Press Ctrl+C here to stop it. To run it without a window, use  slm-router start";
 
-const KEEP_OPEN: &str = "The router runs in this window, so leave it open. Use another window to ask it \
-     something, e.g.  slm-router ask \"What is the capital of France?\"  Press Ctrl+C here to stop it.";
-
-/// Run the router until shutdown. With `probe`, ask it one question as soon as it listens.
-pub async fn run(cfg: Config, warmup: bool, probe: bool) -> Result<(), String> {
+/// Run the router until shutdown.
+pub async fn run(cfg: Config, warmup: bool) -> Result<(), String> {
     for w in cfg.warnings() {
         eprintln!("slm-router: warning: {w}");
     }
@@ -27,23 +24,8 @@ pub async fn run(cfg: Config, warmup: bool, probe: bool) -> Result<(), String> {
         })?;
     eprintln!("slm-router: listening on http://{}", cfg.server.bind);
     // A person at a terminal must know this window is now the router's; service logs need no such note.
-    if !probe && std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+    if std::io::IsTerminal::is_terminal(&std::io::stderr()) {
         eprintln!("slm-router: {KEEP_OPEN}");
-    }
-    if probe {
-        // Already bound, so the connection waits in the backlog until `axum::serve` accepts it.
-        let (url, key) = (
-            ask::url_from_bind(&cfg.server.bind),
-            cfg.server.api_key.clone(),
-        );
-        tokio::spawn(async move {
-            println!("\n> slm-router ask \"{PROBE}\"");
-            let mut out = std::io::stdout();
-            if let Err(e) = ask::ask(&url, key.as_deref(), PROBE, "auto", None, &mut out).await {
-                println!("The test question failed: {e}");
-            }
-            println!("\n{KEEP_OPEN}");
-        });
     }
     axum::serve(listener, app::router(cfg))
         .with_graceful_shutdown(shutdown())

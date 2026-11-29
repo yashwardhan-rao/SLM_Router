@@ -155,13 +155,19 @@ On an upgrade, when a config already exists, setup keeps it unless you say other
 
 To configure by hand instead, `slm-router init` writes the documented example config to `./slm-router.toml`. Edit its `[local]` and `[cloud]` models, or use the `[[tier]]` presets in it. Then set the cloud key in the variable its `api_key_env` names (e.g. `GROQ_API_KEY`), or put a `GROQ_API_KEY=...` line in a `.env` file next to the config. Secrets never go in the config itself.
 
-**3. Run the proxy.** Skip this if setup already started it. It binds the address in the config, `127.0.0.1:8080` unless setup picked another port. Binding to any non-loopback address requires `ROUTER_API_KEY`.
+**3. Run the router.** Skip this if setup already started it. To run it in the background, with no window to keep open:
 
 ```sh
-slm-router serve --warmup
+slm-router start      # then: slm-router status, slm-router stop
 ```
 
-**4. Ask it something.** From another terminal (any shell, PowerShell 5.1 included), run:
+It runs until you stop it, even after you close the window. Its startup messages go to `slm-router.out.log`, next to the config.
+
+To run it in a window of its own instead, use `slm-router serve --warmup`; Ctrl+C stops it.
+
+It binds the address in the config, `127.0.0.1:8080` unless setup picked another port. Binding to any non-loopback address requires `ROUTER_API_KEY`.
+
+**4. Ask it something.** From any terminal (any shell, PowerShell 5.1 included), run the command below. If no router is running, `ask` starts one just for that question, which first loads the model, so this works even without step 3.
 
 ```sh
 slm-router ask "What is the capital of France?"

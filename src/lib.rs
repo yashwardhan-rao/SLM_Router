@@ -1,5 +1,6 @@
 pub mod app;
 pub mod ask;
+pub mod background;
 pub mod calibrate;
 pub mod circuit;
 pub mod cli;
