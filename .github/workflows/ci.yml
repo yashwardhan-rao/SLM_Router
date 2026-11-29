@@ -20,6 +20,13 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      # Every release ships these, and every install runs them.
+      - run: shellcheck install.sh
+      - shell: pwsh
+        run: |
+          $errs = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/install.ps1", [ref]$null, [ref]$errs)
+          if ($errs) { $errs; exit 1 }
 
   audit:
     runs-on: ubuntu-latest

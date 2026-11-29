@@ -184,7 +184,7 @@ From 1.0.0 the project follows semver. Within 1.x the following are stable. They
 - Prometheus or other metrics endpoints.
 - Embeddings, legacy completions and other OpenAI endpoints besides chat completions, responses and the models list.
 - Log rotation, log shipping, persistent pins.
-- Windows-service packaging, installers and published container images (a `Dockerfile` and an example systemd unit ship in the repo since v0.9.0-rc.1).
+- Windows-service packaging, OS packages (MSI, winget, Homebrew) and published container images. A `Dockerfile` and an example systemd unit ship in the repo since v0.9.0-rc.1, and the one-line `install.ps1` / `install.sh` scripts since v1.1.0.
 - A published client SDK (the importable routing function is the only library surface).
 - Counting electricity or hardware cost in savings.
 

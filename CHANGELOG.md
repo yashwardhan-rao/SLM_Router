@@ -2,6 +2,22 @@
 
 Notable changes to SLM_Router. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). From 1.0.0 on, the surface listed under Stability in [SPEC.md](SPEC.md) only changes in a major version; before 1.0.0 a minor version could change defaults or config.
 
+## [Unreleased]
+
+### Added
+- One-line installers attached to each release:
+  - `install.ps1` for Windows, in PowerShell 5.1 or 7.
+  - `install.sh` for Linux x86_64 and macOS on Apple silicon.
+
+  Each downloads the binary, checks its SHA-256 and installs it for the current user without admin rights. It then adds the binary to PATH and starts `slm-router setup`. `SLM_ROUTER_VERSION` pins a release.
+- Each release binary now ships with a `.sha256` file.
+
+### Fixed
+- `serve --warmup` now waits up to the read timeout for a cold model load, instead of giving up at the first-byte timeout. It warns when the load takes longer than `first_byte_timeout_ms`.
+- `/v1/responses` returns a 400 when `model`, `input`, `instructions`, `stream`, `tools` or `tool_choice` has the wrong type. Before, the request was routed on a misreading of it. A `null` is still accepted.
+- The router's own error bodies include `"param": null`, as OpenAI's do.
+- A bad `routing.classifier_threshold` is rejected when any command loads the config, not only by `serve`.
+
 ## [1.0.0] - 2026-11-28
 
 The first stable release. The surface listed under Stability in [SPEC.md](SPEC.md) (endpoints, config schema 1, log schema 1, `report --json` schema 1, the CLI and `decide()`) now only changes in a major version.
