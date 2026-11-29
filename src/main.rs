@@ -47,7 +47,14 @@ async fn run(cli: Cli) -> Result<(), String> {
                     let path = locate::find(config.as_deref())?;
                     let cfg = offline_config(Some(&path.to_string_lossy()))?;
                     let key = slm_router::dotenv::lookup(&path)?("ROUTER_API_KEY");
-                    (ask::url_from_bind(&cfg.server.bind), key)
+                    let url = match ask::reachable(&cfg.server.bind) {
+                        true => ask::url_from_bind(&cfg.server.bind),
+                        false => {
+                            eprintln!("slm-router: {}", ask::NO_ROUTER);
+                            serve::in_process(&path).await?
+                        }
+                    };
+                    (url, key)
                 }
             };
             let key = key.filter(|k| !k.is_empty());
