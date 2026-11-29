@@ -5,6 +5,9 @@ use crate::{app, ask, config::Config, warmup::warm_up};
 /// The question setup's "start it now?" asks, so the user sees a real answer come back.
 const PROBE: &str = "What is the capital of France?";
 
+const KEEP_OPEN: &str = "The router runs in this window, so leave it open. Use another window to ask it \
+     something, e.g.  slm-router ask \"What is the capital of France?\"  Press Ctrl+C here to stop it.";
+
 /// Run the router until shutdown. With `probe`, ask it one question as soon as it listens.
 pub async fn run(cfg: Config, warmup: bool, probe: bool) -> Result<(), String> {
     for w in cfg.warnings() {
@@ -23,6 +26,10 @@ pub async fn run(cfg: Config, warmup: bool, probe: bool) -> Result<(), String> {
             )
         })?;
     eprintln!("slm-router: listening on http://{}", cfg.server.bind);
+    // A person at a terminal must know this window is now the router's; service logs need no such note.
+    if !probe && std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+        eprintln!("slm-router: {KEEP_OPEN}");
+    }
     if probe {
         // Already bound, so the connection waits in the backlog until `axum::serve` accepts it.
         let (url, key) = (
@@ -35,7 +42,7 @@ pub async fn run(cfg: Config, warmup: bool, probe: bool) -> Result<(), String> {
                 Ok(out) => println!("{out}"),
                 Err(e) => println!("The test question failed: {e}"),
             }
-            println!("\nThe router keeps running here. Press Ctrl+C to stop it.");
+            println!("\n{KEEP_OPEN}");
         });
     }
     axum::serve(listener, app::router(cfg))

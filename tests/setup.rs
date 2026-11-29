@@ -158,18 +158,27 @@ async fn without_ollama_it_says_how_to_get_it_and_stops_when_input_ends() {
 }
 
 #[tokio::test]
-async fn enter_at_the_last_question_starts_the_router_and_no_answer_does_not() {
+async fn only_no_at_the_last_question_keeps_the_router_stopped() {
     let models = vec![tag("llama3.2:1b", 1_321_098_329, &["completion", "tools"])];
     let (base, _) = fake_ollama(Ollama {
         models,
         ..Default::default()
     })
     .await;
-    // Each script skips the cloud menu with a blank line first.
-    for (answers, start) in [("1\n\n\n", true), ("1\n\ny\n", true), ("1\n\nn\n", false)] {
+    // Each script skips the cloud menu with a blank line first. A user once typed the serve
+    // command at this prompt, meaning "yes".
+    for (answers, start) in [
+        ("1\n\n\n", true),
+        ("1\n\ny\n", true),
+        ("1\n\nslm-router serve --warmup\n", true),
+        ("1\n\nn\n", false),
+        ("1\n\n", false),
+    ] {
         let dir = TempDir::new();
         let (r, out, _) = run(&base, &dir, answers).await;
         assert_eq!(r.unwrap(), start, "{answers:?}");
-        assert!(out.contains("slm-router ask"), "{out}");
+        // How to start it later is said only when it is not started now.
+        assert_eq!(out.contains("Start it later"), !start, "{out}");
+        assert_eq!(out.contains("slm-router ask"), !start, "{out}");
     }
 }

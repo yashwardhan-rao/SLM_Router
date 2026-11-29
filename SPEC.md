@@ -152,7 +152,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
   - It writes the local tier: `first_byte_timeout_ms` covers twice the load plus an answer that fills the model's context. `supports_tools` is set only when the model has both tools and vision, because image requests follow that flag. The bind is the first free port from 8080 to 8099 on loopback.
   - The file goes to the user config folder (`%APPDATA%\slm-router\slm-router.toml` on Windows, `$XDG_CONFIG_HOME` or `~/.config` elsewhere) unless `--path` says otherwise. The folder is created if needed.
   - An existing config is kept unless the user answers no, or `--force` is given.
-  - Its last question offers to start the router. Enter or yes serves the new config with `--warmup`, then asks it one test question. Ended input never starts it.
+  - Its last question offers to start the router. Any answer except no serves the new config with `--warmup`, then asks it one test question. Ended input never starts it. The command to start it later is shown only when the user declines.
   - Run with no arguments while no config can be found, the binary starts `setup` and waits for Enter before exiting, so a double-clicked executable stays open.
 - `ask TEXT [--model] [--session] [--url]` (since v1.1.0) sends one non-streamed chat request to a running router.
   - It reaches the router at the config's `server.bind` (an any-address bind is reached on loopback), or at `--url`. It sends `ROUTER_API_KEY` when that is set, and never uses an HTTP proxy.
