@@ -4,6 +4,16 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-29
+
+Easy install and setup: a one-line installer, a setup wizard that measures your local model, an optional cloud step, and `slm-router ask`. This release has everything in 1.1.0-rc.1 and rc.2 below, plus fixes from their live tests.
+
+### Added
+- `slm-router ask` prints the answer as it streams in, so a long local answer shows text right away instead of a blank screen. A thinking model shows `(thinking...)` while it reasons.
+
+### Fixed
+- When a key is set both as an environment variable and in the `.env` file next to the config, with different values, `serve` warns at startup. The warning says which value is used (the environment's) and how to remove a stale variable. In a live test, an old `GROQ_API_KEY` left over from 1.0.0 silently beat the key setup had just saved, and every cloud request got a 401. Setup's own note about this now gives the same command.
+
 ## [1.1.0-rc.2] - 2026-11-29
 
 Second release candidate for 1.1.0, with fixes from the first live test of rc.1.
@@ -207,7 +217,8 @@ Release candidate for 1.0.0. It replaces the 0.7.0, 0.8.0 and 1.0.0 version numb
 - One metadata-only JSONL log line per request, and `slm-router stats [--since]`.
 - `slm-router.example.toml`, CI (fmt, clippy, tests) and `scripts/bench.py`.
 
-[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.1.0-rc.2...HEAD
+[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.0.0...v1.1.0
 [1.1.0-rc.2]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.1.0-rc.1...v1.1.0-rc.2
 [1.1.0-rc.1]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.0.0...v1.1.0-rc.1
 [1.0.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v0.9.0-rc.2...v1.0.0
