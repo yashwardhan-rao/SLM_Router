@@ -19,6 +19,7 @@ import pathlib
 import statistics
 import sys
 import time
+import urllib.error
 import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -33,9 +34,19 @@ def chat(model, prompt, max_tokens, options=None):
     body = {"model": model, "stream": False, "messages": [{"role": "user", "content": prompt}],
             "options": {"num_predict": max_tokens, "temperature": 0, **(options or {})}}
     req = urllib.request.Request(NATIVE + "/chat", json.dumps(body).encode(), {"content-type": "application/json"})
-    start = time.perf_counter()
-    with urllib.request.urlopen(req, timeout=900) as resp:
-        r = json.load(resp)
+    for attempt in range(3):
+        start = time.perf_counter()
+        try:
+            with urllib.request.urlopen(req, timeout=900) as resp:
+                r = json.load(resp)
+            break
+        except urllib.error.HTTPError as e:
+            msg = e.read()
+            if e.code == 500 and b"repeat limit" in msg:  # Ollama aborted a looping answer: a failed answer
+                return judge.LOOPED, time.perf_counter() - start, 0.0, False
+            if e.code != 500 or attempt == 2:
+                raise
+            time.sleep(5)  # a transient 500, seen while Ollama was also pulling models
     took = time.perf_counter() - start
     tps = r.get("eval_count", 0) / max(r.get("eval_duration", 1) / 1e9, 1e-9)
     # Thinking models put their reasoning in `thinking`; the router's client sees only `content`.
@@ -77,7 +88,21 @@ def grades(args, cases, got, path):
 
 def cpu_tps(model):
     chat(model, PROBE, 8, {"num_gpu": 0})  # load the CPU copy first, so the timing is decode only
-    return statistics.median(chat(model, PROBE, 128, {"num_gpu": 0})[2] for _ in range(2))
+    runs = [chat(model, PROBE, 128, {"num_gpu": 0}) for _ in range(2)]
+    unload(model)
+    return speed((text, tps) for text, _, tps, _ in runs)
+
+
+def speed(runs):
+    """Median decode tokens/s of (text, tps) runs. A looped answer was aborted, so it has no speed."""
+    tps = [t for text, t in runs if text != judge.LOOPED]
+    return statistics.median(tps) if tps else None
+
+
+def unload(model):
+    """Free the model's RAM now instead of after Ollama's keep-alive, so models never pile up."""
+    body = json.dumps({"model": model, "keep_alive": 0}).encode()
+    urllib.request.urlopen(urllib.request.Request(NATIVE + "/generate", body, {"content-type": "application/json"}))
 
 
 def summarize(model, cases, got, g, cpu):
@@ -87,7 +112,7 @@ def summarize(model, cases, got, g, cpu):
     secs = sorted(r["secs"] for r in got.values())
     return {"model": model, "easy": rate("local"), "hard": rate("cloud"),
             "p50_s": statistics.median(secs), "p95_s": secs[int(0.95 * (len(secs) - 1))],
-            "gpu_tps": statistics.median(r["tps"] for r in got.values()), "cpu_tps": cpu,
+            "gpu_tps": speed((r["text"], r["tps"]) for r in got.values()), "cpu_tps": cpu,
             "cut": sum(r["cut"] for r in got.values())}
 
 
@@ -96,15 +121,19 @@ def table(rows):
     print("| :--- | ---: | ---: | ---: | ---: | ---: |")
     for r in rows:
         (ep, en), (hp, hn) = r["easy"], r["hard"]
+        gpu, cpu = ("n/a" if x is None else f"{x:.0f}" for x in (r["gpu_tps"], r["cpu_tps"]))
         print(f"| `{r['model']}` | {ep}/{en} ({ep / max(en, 1):.0%}) | {hp}/{hn} ({hp / max(hn, 1):.0%}) | "
-              f"{r['p50_s']:.1f} / {r['p95_s']:.1f} s | {r['gpu_tps']:.0f} / {r['cpu_tps']:.0f} tok/s | {r['cut']} |")
+              f"{r['p50_s']:.1f} / {r['p95_s']:.1f} s | {gpu} / {cpu} tok/s | {r['cut']} |")
 
 
 def self_check():
-    got = {"a": {"secs": 1.0, "tps": 10, "cut": False}, "b": {"secs": 3.0, "tps": 30, "cut": True}}
+    got = {"a": {"text": "x", "secs": 1.0, "tps": 10, "cut": False},
+           "b": {"text": "y", "secs": 3.0, "tps": 30, "cut": True},
+           "c": {"text": judge.LOOPED, "secs": 2.0, "tps": 0.0, "cut": False}}
     cases = [{"id": "a", "expect": "local"}, {"id": "b", "expect": "cloud"}]
     s = summarize("m", cases, got, {"a": "PASS", "b": "FAIL"}, 5.0)
-    assert (s["easy"], s["hard"], s["p50_s"], s["cut"]) == ((1, 1), (0, 1), 2.0, 1), s
+    assert (s["easy"], s["hard"], s["p50_s"], s["cut"], s["gpu_tps"]) == ((1, 1), (0, 1), 2.0, 1, 20), s
+    assert speed([(judge.LOOPED, 0.0), (judge.LOOPED, 0.0)]) is None
 
 
 def main():
