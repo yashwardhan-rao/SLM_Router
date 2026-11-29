@@ -152,12 +152,13 @@ impl Config {
         Ok(cfg)
     }
 
-    /// Read, apply env secrets and an optional bind override, then validate.
+    /// Read, apply secrets (environment, then the `.env` beside it) and an optional bind override,
+    /// then validate.
     pub fn load(path: &std::path::Path, bind: Option<String>) -> Result<Self, String> {
         let text = std::fs::read_to_string(path)
             .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
         let mut cfg = Self::from_toml(&text)?;
-        cfg.resolve_secrets(|k| std::env::var(k).ok());
+        cfg.resolve_secrets(crate::dotenv::lookup(path)?);
         cfg.check_secrets()?;
         if let Some(b) = bind {
             cfg.server.bind = b;

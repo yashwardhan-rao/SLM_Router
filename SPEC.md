@@ -48,7 +48,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 36. As an operator, I want the proxy bound to `127.0.0.1` by default, so that I do not expose an open LLM gateway by accident.
 37. As an operator, I want the router to refuse to start on a non-loopback address unless `ROUTER_API_KEY` is set, so that a network-reachable router is never unauthenticated.
 38. As an operator, I want an optional bearer token for clients of the router, so that I can share it on a trusted network.
-39. As an operator, I want cloud API keys read only from environment variables and never forwarded from client headers, so that secrets stay server-side.
+39. As an operator, I want cloud API keys read only from environment variables, or (since v1.1.0) the `.env` file next to the config, and never forwarded from client headers, so that secrets stay server-side.
 40. As an operator, I want one TOML config file located by `--config`, `ROUTER_CONFIG`, `./slm-router.toml`, or (since v1.1.0) the one `slm-router setup` writes in the user config folder, so that setup is one file and every command finds it from any directory.
 41. As an operator, I want a missing or invalid config to exit non-zero with a clear message, so that misconfiguration is caught at startup, not at the first request.
 42. As an operator, I want routing thresholds and the reasoning-cue list in config, so that I can tune routing without a rebuild.
@@ -134,16 +134,22 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 
 **Security**
 - Binds to loopback by default. Binding elsewhere (`--bind` or `server.bind`) requires `ROUTER_API_KEY`, otherwise startup fails.
-- Optional bearer token protects the router. The `Bearer` scheme is matched case-insensitively and the token in constant time. Cloud keys are read from the environment variable named in config; `serve` refuses to start when a named variable is unset or empty. The client's Authorization header is never forwarded upstream.
+- Optional bearer token protects the router. The `Bearer` scheme is matched case-insensitively and the token in constant time. Cloud keys are read from the environment variable named in config. Since v1.1.0, a variable that is unset or empty there is read from the `.env` file next to the config instead. A real environment variable always wins. That file holds `KEY=VALUE` lines, which may carry an `export ` prefix and one pair of quotes; lines that do not parse are skipped, because the folder may hold another app's `.env`. `serve` refuses to start when a named variable is found in neither place. The client's Authorization header is never forwarded upstream.
 - Header-derived session ids are logged as sent; fingerprint ids are a hash keyed per process, so they cannot be recomputed from a guessed prompt and change on restart.
 
 **Config and CLI**
-- Single TOML file with an optional top-level `version` (absent or 1; any other value is rejected at load, since v0.9.0-rc.1) and sections for server, local + cloud or `[[tier]]`, routing, pricing, session and log. Secrets are never in the file; the config names the env var. Loaded once at startup into typed, validated structs; no hot reload. Invalid config exits non-zero with a clear message.
+- Single TOML file with an optional top-level `version` (absent or 1; any other value is rejected at load, since v0.9.0-rc.1) and sections for server, local + cloud or `[[tier]]`, routing, pricing, session and log. Secrets are never in the file; the config names the env var (set in the environment or in the `.env` beside the config). Loaded once at startup into typed, validated structs; no hot reload. Invalid config exits non-zero with a clear message.
 - CLI subcommands: `serve` (with `--warmup` and `--bind`; it stops on Ctrl+C or SIGTERM once open requests finish), `stats`, `report [--since] [--json]`, `calibrate --labels FILE` and `init [--path] [--force]` (all since v0.9.0-rc.1), plus a hidden `route --prompts FILE` for benchmarks. `init` writes the example config compiled into the binary. It refuses an existing file without `--force`, never creates directories, and writes a temp file in the target's directory that is renamed into place.
 - `setup [--path] [--force]` (since v1.1.0) is interactive.
   - It lists the models in Ollama (`OLLAMA_HOST`, else `127.0.0.1:11434`), or pulls one.
   - It measures the chosen model: a timed load, its share in GPU memory, and tokens/s.
-  - It writes a one-tier local config. `first_byte_timeout_ms` covers twice the load plus an answer that fills the model's context. `supports_tools` is set only when the model has both tools and vision, because image requests follow that flag. The bind is the first free port from 8080 to 8099 on loopback.
+  - It optionally adds a cloud tier named `cloud`, with `hard = true`.
+    - The choices are the example config's Groq or OpenAI preset, with their dated prices, or any OpenAI-compatible base URL and model, whose key goes in `SLM_ROUTER_CLOUD_KEY`.
+    - The key is checked with `GET {base}/models`. A 401 or 403 asks for the key again. Any other failure asks whether to save the key anyway. A model missing from the list only gets a warning.
+    - The key is saved in the `.env` beside the config: written atomically, keeping its other lines, and owner-only (0600) on Unix. The key is never printed.
+    - With a cloud tier, the local tier gets `max_context_tokens` set to the model's context, so longer prompts move up.
+    - Skipping, which is the default and also what ended input does, keeps the config local-only. Stateful `/v1/responses` requests then get 400 `stateful_requires_cloud`.
+  - It writes the local tier: `first_byte_timeout_ms` covers twice the load plus an answer that fills the model's context. `supports_tools` is set only when the model has both tools and vision, because image requests follow that flag. The bind is the first free port from 8080 to 8099 on loopback.
   - The file goes to the user config folder (`%APPDATA%\slm-router\slm-router.toml` on Windows, `$XDG_CONFIG_HOME` or `~/.config` elsewhere) unless `--path` says otherwise. The folder is created if needed.
   - An existing config is kept unless the user answers no, or `--force` is given.
   - Its last question offers to start the router. Enter or yes serves the new config with `--warmup`, then asks it one test question. Ended input never starts it.

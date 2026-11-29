@@ -142,13 +142,18 @@ What it does:
 1. Finds Ollama and says how to install or start it if it is not running.
 2. Lists your installed models, or helps you download one, and you choose the one that answers locally.
 3. Measures that model on your machine: how long it takes to load, how much of it fits in GPU memory, and how fast it answers. If the model will feel slow, it says so and offers to pick another.
-4. Sets the timeouts from those measurements, and picks a free port: 8080, or the next free one if another program has 8080.
-5. Writes the config to your user config folder, where every command finds it from any directory: `%APPDATA%\slm-router\slm-router.toml` on Windows, `~/.config/slm-router/slm-router.toml` elsewhere.
-6. Offers to start the router now. Press Enter and it starts, warms up the model and asks it one test question, so you see it work. It keeps running until you press Ctrl+C.
+4. Optionally adds a cloud model for hard questions: Groq, OpenAI, or any OpenAI-compatible provider. You paste the key once, and setup checks it with the provider. Press Enter to skip this and keep everything on your machine.
+5. Sets the timeouts from those measurements, and picks a free port: 8080, or the next free one if another program has 8080.
+6. Writes the config to your user config folder, where every command finds it from any directory: `%APPDATA%\slm-router\slm-router.toml` on Windows, `~/.config/slm-router/slm-router.toml` elsewhere. A cloud key goes in a `.env` file next to it, so there is no environment variable to set.
+7. Offers to start the router now. Press Enter and it starts, warms up the model and asks it one test question, so you see it work. It keeps running until you press Ctrl+C.
 
-Setup writes a local-only config. On an upgrade, when a config already exists, it keeps it unless you say otherwise.
+On an upgrade, when a config already exists, setup keeps it unless you say otherwise.
 
-To configure by hand instead, `slm-router init` writes the documented example config to `./slm-router.toml`. Edit its `[local]` and `[cloud]` models, or use the `[[tier]]` presets in it. Then set the cloud key in the variable its `api_key_env` names (e.g. `GROQ_API_KEY`); secrets come from environment variables, never from the file.
+- **About the key:** it shows on screen as you paste it.
+- **On Linux and macOS:** the `.env` file is readable by you only.
+- **If the variable is also set in your environment:** that value wins over the file, and setup warns you when the two differ.
+
+To configure by hand instead, `slm-router init` writes the documented example config to `./slm-router.toml`. Edit its `[local]` and `[cloud]` models, or use the `[[tier]]` presets in it. Then set the cloud key in the variable its `api_key_env` names (e.g. `GROQ_API_KEY`), or put a `GROQ_API_KEY=...` line in a `.env` file next to the config. Secrets never go in the config itself.
 
 **3. Run the proxy.** Skip this if setup already started it. It binds the address in the config, `127.0.0.1:8080` unless setup picked another port. Binding to any non-loopback address requires `ROUTER_API_KEY`.
 

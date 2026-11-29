@@ -164,7 +164,8 @@ async fn enter_at_the_last_question_starts_the_router_and_no_answer_does_not() {
         ..Default::default()
     })
     .await;
-    for (answers, start) in [("1\n\n", true), ("1\ny\n", true), ("1\nn\n", false)] {
+    // Each script skips the cloud menu with a blank line first.
+    for (answers, start) in [("1\n\n\n", true), ("1\n\ny\n", true), ("1\n\nn\n", false)] {
         let dir = TempDir::new();
         let (r, out, _) = run(&base, &dir, answers).await;
         assert_eq!(r.unwrap(), start, "{answers:?}");

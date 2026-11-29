@@ -4,6 +4,7 @@ pub mod calibrate;
 pub mod circuit;
 pub mod cli;
 pub mod config;
+pub mod dotenv;
 pub mod errors;
 pub mod init;
 pub mod logging;
