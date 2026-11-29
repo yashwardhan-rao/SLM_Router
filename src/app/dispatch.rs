@@ -6,7 +6,7 @@ use super::{
     policy::{effective_policy, route_error, unsupported},
     stream,
     target::{call_up, failed},
-    telemetry::{new_record, saved_usd, usage},
+    telemetry::{new_record, route_headers, saved_usd, usage},
 };
 use crate::{
     errors::ApiError,
@@ -159,7 +159,13 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
 }
 
 /// Logs a full (non-stream) reply of tier `tier`, then relays it.
-fn full(s: &AppState, mut rec: Guard, tier: usize, reply: Reply, est_prompt: usize) -> Response {
+fn full(
+    s: &AppState,
+    mut rec: Guard,
+    tier: usize,
+    mut reply: Reply,
+    est_prompt: usize,
+) -> Response {
     let ok = reply.status < 400;
     let (p, c, est) = match ok {
         true => usage(&reply.body, est_prompt),
@@ -177,6 +183,7 @@ fn full(s: &AppState, mut rec: Guard, tier: usize, reply: Reply, est_prompt: usi
         rec.tokens_estimated,
     ) = (p, c, est);
     rec.saved_usd = saved_usd(&s.ladder, tier, p, c);
+    route_headers(&mut reply.headers, &rec);
     rec.log();
     relay(reply)
 }

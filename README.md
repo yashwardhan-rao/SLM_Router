@@ -144,18 +144,38 @@ What it does:
 3. Measures that model on your machine: how long it takes to load, how much of it fits in GPU memory, and how fast it answers. If the model will feel slow, it says so and offers to pick another.
 4. Sets the timeouts from those measurements, and picks a free port: 8080, or the next free one if another program has 8080.
 5. Writes the config to your user config folder, where every command finds it from any directory: `%APPDATA%\slm-router\slm-router.toml` on Windows, `~/.config/slm-router/slm-router.toml` elsewhere.
+6. Offers to start the router now. Press Enter and it starts, warms up the model and asks it one test question, so you see it work. It keeps running until you press Ctrl+C.
 
 Setup writes a local-only config. On an upgrade, when a config already exists, it keeps it unless you say otherwise.
 
 To configure by hand instead, `slm-router init` writes the documented example config to `./slm-router.toml`. Edit its `[local]` and `[cloud]` models, or use the `[[tier]]` presets in it. Then set the cloud key in the variable its `api_key_env` names (e.g. `GROQ_API_KEY`); secrets come from environment variables, never from the file.
 
-**3. Run the proxy.** It binds the address in the config, `127.0.0.1:8080` unless setup picked another port. Binding to any non-loopback address requires `ROUTER_API_KEY`.
+**3. Run the proxy.** Skip this if setup already started it. It binds the address in the config, `127.0.0.1:8080` unless setup picked another port. Binding to any non-loopback address requires `ROUTER_API_KEY`.
 
 ```sh
 slm-router serve --warmup
 ```
 
-**4. Send a request.** Use the port `serve` prints. The `model` field of the reply shows which model answered.
+**4. Ask it something.** From another terminal (any shell, PowerShell 5.1 included), run:
+
+```sh
+slm-router ask "What is the capital of France?"
+```
+
+It prints the answer, then which tier answered and why:
+
+```
+Paris.
+tier=local reason=default failed_over=false 0.8 s
+```
+
+- `--model local`, `--model cloud` or `--model <tier name>` forces a tier.
+- `--session ID` keeps follow-up questions on one tier.
+- `--url` points it at a router other than the one in your config.
+
+Every reply the router relays also carries an `x-slm-router-tier` header and an `x-slm-router-reason` header, so your own apps can see the same thing.
+
+The same request with curl. In Windows PowerShell 5.1, `curl` means `Invoke-WebRequest`, so this example needs Git Bash or WSL there.
 
 ```sh
 curl http://127.0.0.1:8080/v1/chat/completions \

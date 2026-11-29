@@ -1,6 +1,10 @@
 //! Relay an upstream event stream to the client, then write its log record.
 
-use super::{AppState, sse::SseScan, telemetry::saved_usd};
+use super::{
+    AppState,
+    sse::SseScan,
+    telemetry::{route_headers, saved_usd},
+};
 use crate::{
     logging::{Outcome, Record},
     upstream::{Api, StreamHead},
@@ -46,6 +50,8 @@ pub fn relay(
     hide_usage: bool,
 ) -> Response {
     let (status, ctype) = (head.status, head.content_type.clone());
+    let mut route = axum::http::HeaderMap::new();
+    route_headers(&mut route, &rec);
     (rec.status, rec.ttfb_ms) = (head.status, head.ttfb_ms);
     let (tx, rx) = mpsc::channel::<Result<Bytes, Infallible>>(16);
     let interrupted = match api {
@@ -78,6 +84,7 @@ pub fn relay(
         h.insert(header::CONTENT_TYPE, v);
     }
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    h.extend(route);
     resp
 }
 

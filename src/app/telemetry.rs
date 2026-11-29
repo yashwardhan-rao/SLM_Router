@@ -3,6 +3,7 @@
 use crate::logging::{Outcome, Record, now_ms};
 use crate::routing::{Policy, Reason, Target};
 use crate::{config::TierCfg, schema::text_of, session::SessionSource};
+use axum::http::{HeaderMap, HeaderValue};
 use serde_json::Value;
 
 /// (prompt, completion, estimated). Uses the upstream `usage` when present, else a chars/4 estimate.
@@ -46,6 +47,18 @@ pub fn saved_usd(ladder: &[TierCfg], tier: usize, prompt: u64, completion: u64) 
     match tier + 1 == ladder.len() {
         true => Some(0.0),
         false => Some(cost(top)? - cost(&ladder[tier])?),
+    }
+}
+
+/// `x-slm-router-tier` and `x-slm-router-reason`: the tier that answered and why, as logged.
+pub fn route_headers(h: &mut HeaderMap, rec: &Record) {
+    // A tier name that is not a valid header value just goes without its header.
+    if let Ok(v) = HeaderValue::from_str(&rec.tier) {
+        h.insert("x-slm-router-tier", v);
+    }
+    let reason = serde_json::to_value(rec.reason).expect("a unit enum");
+    if let Some(v) = reason.as_str().and_then(|r| HeaderValue::from_str(r).ok()) {
+        h.insert("x-slm-router-reason", v);
     }
 }
 
