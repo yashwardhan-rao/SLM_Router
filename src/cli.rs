@@ -1,4 +1,4 @@
-//! Command line: `serve`, `stats`, `report`, `calibrate`, `route`, `setup` and `init`, nothing else.
+//! Command line: `serve`, `ask`, `stats`, `report`, `calibrate`, `route`, `setup` and `init`, nothing else.
 
 use clap::{Parser, Subcommand};
 
@@ -26,6 +26,23 @@ pub enum Command {
         /// Send one tiny request to the local model at startup so the first real one is not a cold load.
         #[arg(long)]
         warmup: bool,
+    },
+    /// Ask the running router one question; prints the answer, then which tier answered and why.
+    Ask {
+        /// The question.
+        text: String,
+        /// `auto`, `local`, `cloud` or a tier name.
+        #[arg(long, default_value = "auto")]
+        model: String,
+        /// Sent as `X-Session-Id`, so follow-up questions stay on one tier.
+        #[arg(long)]
+        session: Option<String>,
+        /// The router, e.g. `http://127.0.0.1:8080`. Default: the config's `server.bind`.
+        #[arg(long)]
+        url: Option<String>,
+        /// Default: ./slm-router.toml, else the one `slm-router setup` wrote.
+        #[arg(long, env = "ROUTER_CONFIG")]
+        config: Option<String>,
     },
     /// Summarise the request log.
     Stats {

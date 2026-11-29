@@ -1,10 +1,9 @@
 use clap::Parser;
 use slm_router::{
-    app, calibrate,
+    ask, calibrate,
     cli::{Cli, Command},
     config::{Config, locate},
-    logging, setup, stats,
-    warmup::warm_up,
+    logging, serve, setup, stats,
 };
 use std::process::ExitCode;
 
@@ -32,26 +31,25 @@ async fn run(cli: Cli) -> Result<(), String> {
             warmup,
         } => {
             let cfg = Config::load(&locate::find(config.as_deref())?, bind)?;
-            for w in cfg.warnings() {
-                eprintln!("slm-router: warning: {w}");
-            }
-            if warmup {
-                warm_up(&cfg).await;
-            }
-            let listener = tokio::net::TcpListener::bind(&cfg.server.bind)
-                .await
-                .map_err(|e| {
-                    let b = &cfg.server.bind;
-                    format!(
-                        "cannot bind {b}: {e}. If another program has that port, pass --bind \
-                             with a free one, or run `slm-router setup` again to pick one"
-                    )
-                })?;
-            eprintln!("slm-router: listening on http://{}", cfg.server.bind);
-            axum::serve(listener, app::router(cfg))
-                .with_graceful_shutdown(shutdown())
-                .await
-                .map_err(|e| e.to_string())
+            serve::run(cfg, warmup, false).await
+        }
+        Command::Ask {
+            text,
+            model,
+            session,
+            url,
+            config,
+        } => {
+            let url = match url {
+                Some(u) => u,
+                None => ask::url_from_bind(&offline_config(config.as_deref())?.server.bind),
+            };
+            let key = std::env::var("ROUTER_API_KEY")
+                .ok()
+                .filter(|k| !k.is_empty());
+            let out = ask::ask(&url, key.as_deref(), &text, &model, session.as_deref()).await?;
+            println!("{out}");
+            Ok(())
         }
         Command::Stats { config, since } => {
             match read_log(config.as_deref(), since.as_deref())? {
@@ -102,7 +100,10 @@ async fn run(cli: Cli) -> Result<(), String> {
         }
         Command::Setup { path, force } => {
             let o = setup::Opts::new(path, force)?;
-            setup::run(&mut std::io::stdin().lock(), &mut std::io::stdout(), &o).await
+            match setup::run(&mut std::io::stdin().lock(), &mut std::io::stdout(), &o).await? {
+                true => setup::start(&o.path).await,
+                false => Ok(()),
+            }
         }
         Command::Init { path, force } => {
             slm_router::init::write(std::path::Path::new(&path), force)?;
@@ -134,30 +135,4 @@ fn offline_config(given: Option<&str>) -> Result<Config, String> {
     let text = std::fs::read_to_string(&path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     Config::from_toml(&text)
-}
-
-/// Ctrl+C, or SIGTERM from systemd / `docker stop`: stop accepting, let open requests finish and log.
-async fn shutdown() {
-    let ctrl_c = async {
-        // A handler that cannot be installed must not read as a signal.
-        if tokio::signal::ctrl_c().await.is_err() {
-            std::future::pending::<()>().await;
-        }
-    };
-    #[cfg(unix)]
-    let term = async {
-        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
-            Ok(mut s) => {
-                s.recv().await;
-            }
-            Err(_) => std::future::pending::<()>().await,
-        }
-    };
-    #[cfg(not(unix))]
-    let term = std::future::pending::<()>();
-    tokio::select! {
-        () = ctrl_c => {}
-        () = term => {}
-    }
-    eprintln!("slm-router: shutting down; waiting for open requests");
 }

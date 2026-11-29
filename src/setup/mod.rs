@@ -64,7 +64,8 @@ fn yes(a: Option<String>) -> bool {
     a.is_some_and(|a| a.eq_ignore_ascii_case("y") || a.eq_ignore_ascii_case("yes"))
 }
 
-pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Result<(), String> {
+/// Ok(true) when the user wants the router started now; the caller does that with [`start`].
+pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Result<bool, String> {
     let shown = o.path.display();
     // The installers run setup on every upgrade, so an existing config is kept unless asked.
     if o.path.exists() && !o.force {
@@ -75,7 +76,7 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
                 out,
                 "Kept it. Start the router with:  slm-router serve --warmup"
             );
-            return Ok(());
+            return Ok(false);
         }
     }
     let c = ollama::client();
@@ -145,9 +146,20 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
     say!(out, "Start the router:  slm-router serve --warmup");
     say!(
         out,
-        "Then point any OpenAI client at http://{bind}/v1 with model \"slm-router/auto\"."
+        "Then ask it:       slm-router ask \"What is the capital of France?\""
     );
-    Ok(())
+    say!(
+        out,
+        "Or point any OpenAI client at http://{bind}/v1 with model \"slm-router/auto\"."
+    );
+    // Enter starts it; ended input (a script, a pipe) never does, so nothing is left running.
+    let a = ask(inp, out, "\nStart the router now? [Y/n] ")?;
+    Ok(a.is_some_and(|a| a.is_empty() || yes(Some(a))))
+}
+
+/// Serve the config setup just wrote, warmed up, and ask it one test question.
+pub async fn start(path: &Path) -> Result<(), String> {
+    crate::serve::run(Config::load(path, None)?, true, true).await
 }
 
 /// The first free port from 8080, probed with the same loopback bind `serve` makes.
@@ -162,7 +174,10 @@ fn free_bind() -> Option<String> {
 /// then wait for Enter, even after an error, so the window stays open to be read.
 pub async fn bare() -> ExitCode {
     let result = match Opts::new(None, false) {
-        Ok(o) => run(&mut std::io::stdin().lock(), &mut std::io::stdout(), &o).await,
+        Ok(o) => match run(&mut std::io::stdin().lock(), &mut std::io::stdout(), &o).await {
+            Ok(true) => start(&o.path).await,
+            r => r.map(|_| ()),
+        },
         Err(e) => Err(e),
     };
     if let Err(e) = &result {

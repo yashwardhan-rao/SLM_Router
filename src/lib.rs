@@ -1,4 +1,5 @@
 pub mod app;
+pub mod ask;
 pub mod calibrate;
 pub mod circuit;
 pub mod cli;
@@ -9,6 +10,7 @@ pub mod logging;
 pub mod route;
 pub mod routing;
 pub mod schema;
+pub mod serve;
 pub mod session;
 pub mod setup;
 pub mod stats;

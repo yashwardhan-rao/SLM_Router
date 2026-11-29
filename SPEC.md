@@ -122,6 +122,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 **Failure handling**
 - Local connection refused, 5xx, or no response headers (or, when streaming, no first chunk) within the local `first_byte_timeout_ms` (default 15000) fails over to cloud, only before any bytes are sent to the client. The reason is `local_unavailable`, and the session is not pinned.
 - A circuit breaker opens after `breaker_failures` (default 2) consecutive local failures (unreachable or 5xx). For `breaker_cooldown_ms` (default 30000) local is skipped, then one probe is let through. A skipped auto request fails over with reason `circuit_open` and `failed_over` set. A skipped forced-local or `local-only` request returns 503.
+- Every reply relayed from a tier carries `x-slm-router-tier` (the tier that finally answered) and `x-slm-router-reason` (the logged reason) (since v1.1.0). This covers full and streamed replies, and that tier's own error replies too. Errors the router makes itself do not carry them. `failed_over` is true exactly when the reason is `local_unavailable`, `tier_unavailable` or `circuit_open`.
 - Errors from the tier that finally answers are the client's errors: status, body and the headers `content-type`, `retry-after`, `x-ratelimit-*` and `x-request-id` pass through unchanged (other upstream headers are dropped), with no retry. The only cross-tier fallback is the pre-first-byte failover up the ladder (see **Tiers**); forced requests and the top tier never fall back. A router-originated 502 never includes the upstream URL.
 - Mid-stream upstream failure ends the SSE stream with an OpenAI-style error event and logs a partial record. Client disconnect cancels the upstream request and logs tokens counted so far. There is no mid-stream failover.
 - All router-originated errors use the OpenAI error body shape with correct HTTP status codes.
@@ -145,7 +146,13 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
   - It writes a one-tier local config. `first_byte_timeout_ms` covers twice the load plus an answer that fills the model's context. `supports_tools` is set only when the model has both tools and vision, because image requests follow that flag. The bind is the first free port from 8080 to 8099 on loopback.
   - The file goes to the user config folder (`%APPDATA%\slm-router\slm-router.toml` on Windows, `$XDG_CONFIG_HOME` or `~/.config` elsewhere) unless `--path` says otherwise. The folder is created if needed.
   - An existing config is kept unless the user answers no, or `--force` is given.
+  - Its last question offers to start the router. Enter or yes serves the new config with `--warmup`, then asks it one test question. Ended input never starts it.
   - Run with no arguments while no config can be found, the binary starts `setup` and waits for Enter before exiting, so a double-clicked executable stays open.
+- `ask TEXT [--model] [--session] [--url]` (since v1.1.0) sends one non-streamed chat request to a running router.
+  - It reaches the router at the config's `server.bind` (an any-address bind is reached on loopback), or at `--url`. It sends `ROUTER_API_KEY` when that is set, and never uses an HTTP proxy.
+  - `--model` is `auto` (default), `local`, `cloud` or a tier name, sent as `slm-router/<model>`. `--session` is sent as `X-Session-Id`.
+  - It prints the answer, then `tier=… reason=… failed_over=… <secs> s` from the route headers.
+  - A non-200 reply prints `HTTP <code>: <message>` and exits non-zero.
 - Config lookup when `--config` and `ROUTER_CONFIG` are unset: `./slm-router.toml`, then the user config file. If neither exists, the command fails with a message to run `setup`.
 - `--warmup` sends one tiny request to each local tier at startup, bounded by its read timeout rather than its first-byte timeout, since paying the cold load is the point. When that takes longer than the tier's first-byte timeout it prints a warning to raise `first_byte_timeout_ms`, because each later cold load would time out and fail over.
 
@@ -175,7 +182,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 
 From 1.0.0 the project follows semver. Within 1.x the following are stable. They may gain optional additions, but they never lose a field or change meaning without a major version. The 0.9.0 release candidates already shipped this surface:
 
-- **HTTP:** `POST /v1/chat/completions`, `POST /v1/responses`, `GET /v1/models`, the reserved model ids, the `X-Session-Id` and `X-Router-Policy` headers, and the OpenAI error body shape.
+- **HTTP:** `POST /v1/chat/completions`, `POST /v1/responses`, `GET /v1/models`, the reserved model ids, the `X-Session-Id` and `X-Router-Policy` headers, the `x-slm-router-tier` and `x-slm-router-reason` reply headers (since v1.1.0), and the OpenAI error body shape.
 - **Config schema version 1:** every key documented in `slm-router.example.toml`, in both the legacy and the `[[tier]]` form. A config that declares another `version` is rejected.
 - **Log schema version 1:** exactly these fields, pinned by `tests/log_schema.rs`: `v`, `ts`, `request_id`, `session_id`, `session_source`, `policy`, `target`, `tier`, `reason`, `failed_over`, `pinned`, `stream`, `status`, `outcome`, `ttfb_ms`, `total_ms`, `prompt_tokens`, `completion_tokens`, `tokens_estimated`, `saved_usd`, `classifier_score`. Reasons: `forced`, `policy`, `stateful`, `pinned`, `capability`, `context`, `complexity`, `classifier`, `default`, `local_unavailable`, `tier_unavailable`, `circuit_open`. Outcomes: `ok`, `upstream_error`, `client_disconnect`, `stream_error`. Adding a field or value bumps `v`.
 - **`report --json` schema version 1:** the summary object (`v`, `requests`, `local`, `cloud`, `failovers`, `pct_local`, `tokens_kept_local`, `saved_usd`, `latency_ms.{local,cloud}.{p50,p95}`, `reasons`, `tiers`, `errors` as `[{name, count}]`, `client_disconnects`, `tokens_estimated`, `skipped_lines`).

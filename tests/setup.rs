@@ -9,7 +9,7 @@ async fn run(
     ollama: &str,
     dir: &TempDir,
     answers: &str,
-) -> (Result<(), String>, String, std::path::PathBuf) {
+) -> (Result<bool, String>, String, std::path::PathBuf) {
     let path = dir.0.join("cfg").join("slm-router.toml");
     let o = setup::Opts {
         ollama: ollama.into(),
@@ -45,7 +45,8 @@ async fn picks_an_installed_model_measures_it_and_writes_a_config_that_loads() {
     .await;
     let dir = TempDir::new();
     let (r, out, path) = run(&base, &dir, "2\n").await;
-    r.unwrap();
+    // Input ended at "Start the router now?", which must not start it.
+    assert!(!r.unwrap());
     // Smallest first, and the embedding model is not offered.
     let (one, two) = (
         out.find("1) llama3.2:1b").unwrap(),
@@ -153,4 +154,20 @@ async fn without_ollama_it_says_how_to_get_it_and_stops_when_input_ends() {
     assert!(r.unwrap_err().contains("Ollama is not answering"));
     assert_eq!(out.matches("Install it").count(), 2, "{out}");
     assert!(!path.exists());
+}
+
+#[tokio::test]
+async fn enter_at_the_last_question_starts_the_router_and_no_answer_does_not() {
+    let models = vec![tag("llama3.2:1b", 1_321_098_329, &["completion", "tools"])];
+    let (base, _) = fake_ollama(Ollama {
+        models,
+        ..Default::default()
+    })
+    .await;
+    for (answers, start) in [("1\n\n", true), ("1\ny\n", true), ("1\nn\n", false)] {
+        let dir = TempDir::new();
+        let (r, out, _) = run(&base, &dir, answers).await;
+        assert_eq!(r.unwrap(), start, "{answers:?}");
+        assert!(out.contains("slm-router ask"), "{out}");
+    }
 }

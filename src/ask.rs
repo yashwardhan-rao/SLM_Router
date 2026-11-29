@@ -1,0 +1,100 @@
+//! `slm-router ask`: send one question to a running router, then print the answer and its route.
+//! It replaces a pasted shell helper and works in any terminal, PowerShell 5.1 included.
+
+use serde_json::{Value, json};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::time::{Duration, Instant};
+
+/// The URL that reaches a router bound to `bind`. An any-address bind (`0.0.0.0`, `[::]`) is
+/// reached on loopback, because Windows cannot connect to the any-address.
+pub fn url_from_bind(bind: &str) -> String {
+    match bind.parse::<SocketAddr>() {
+        Ok(mut a) => {
+            if a.ip().is_unspecified() {
+                a.set_ip(match a {
+                    SocketAddr::V4(_) => Ipv4Addr::LOCALHOST.into(),
+                    SocketAddr::V6(_) => Ipv6Addr::LOCALHOST.into(),
+                });
+            }
+            format!("http://{a}")
+        }
+        Err(_) => format!("http://{bind}"),
+    }
+}
+
+/// Ask the router at `url` one question. `model` is `auto`, `local`, `cloud` or a tier name.
+/// Returns what to print: the answer, then `tier=… reason=… failed_over=… <secs> s`.
+pub async fn ask(
+    url: &str,
+    key: Option<&str>,
+    text: &str,
+    model: &str,
+    session: Option<&str>,
+) -> Result<String, String> {
+    let base = url.trim_end_matches('/').trim_end_matches("/v1");
+    // The router is usually on this machine; a proxy setting must not send it elsewhere.
+    // No overall timeout: a big local model can take minutes, and the router enforces its own.
+    let c = reqwest::Client::builder()
+        .no_proxy()
+        .connect_timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| format!("cannot start an HTTP client: {e}"))?;
+    let body = json!({"model": format!("slm-router/{model}"),
+        "messages": [{"role": "user", "content": text}]});
+    let mut req = c.post(format!("{base}/v1/chat/completions")).json(&body);
+    if let Some(k) = key {
+        req = req.bearer_auth(k);
+    }
+    if let Some(s) = session {
+        req = req.header("x-session-id", s);
+    }
+    let started = Instant::now();
+    // shortcut: waits for the whole answer with no progress shown; stream it if slow models make
+    // `ask` feel stuck.
+    let resp = req.send().await.map_err(|e| match e.is_connect() {
+        true => format!("no router answers at {base}; start it with: slm-router serve --warmup"),
+        false => format!("cannot reach the router at {base}: {e}"),
+    })?;
+    let status = resp.status().as_u16();
+    let header = |n: &str| {
+        let v = resp.headers().get(n).and_then(|v| v.to_str().ok());
+        v.unwrap_or("?").to_string()
+    };
+    let (tier, reason) = (header("x-slm-router-tier"), header("x-slm-router-reason"));
+    let text = resp
+        .text()
+        .await
+        .map_err(|e| format!("the router's reply broke off: {e}"))?;
+    let secs = started.elapsed().as_secs_f64();
+    let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    if status != 200 {
+        let msg = v["error"]["message"].as_str().unwrap_or(text.trim());
+        return Err(format!("HTTP {status}: {msg}"));
+    }
+    // Failover always replaces the reason with one of these, so the reason alone tells.
+    let failed_over = matches!(
+        reason.as_str(),
+        "local_unavailable" | "tier_unavailable" | "circuit_open"
+    );
+    let answer = v["choices"][0]["message"]["content"].as_str().unwrap_or("");
+    let answer = match answer.trim() {
+        "" => "(no answer text: a thinking model may have spent its whole context thinking)",
+        a => a,
+    };
+    Ok(format!(
+        "{answer}\ntier={tier} reason={reason} failed_over={failed_over} {secs:.1} s"
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::url_from_bind;
+
+    #[test]
+    fn an_any_address_bind_is_reached_on_loopback() {
+        assert_eq!(url_from_bind("0.0.0.0:8090"), "http://127.0.0.1:8090");
+        assert_eq!(url_from_bind("[::]:8090"), "http://[::1]:8090");
+        assert_eq!(url_from_bind("127.0.0.1:8081"), "http://127.0.0.1:8081");
+        assert_eq!(url_from_bind("localhost:8080"), "http://localhost:8080");
+    }
+}

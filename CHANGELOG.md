@@ -19,6 +19,9 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
   - An existing config is kept unless you say otherwise, so upgrading through the installers does not repeat the wizard.
 - Every command now also finds its config in the user config folder, after `./slm-router.toml`.
 - Running the binary with no arguments when no config exists starts `setup`. This covers a double-clicked exe.
+- Setup ends by offering to start the router. Press Enter and it serves the new config, warmed up, and asks it one test question.
+- `slm-router ask "..."` sends one question to the running router. It prints the answer, then the tier that answered, the reason, whether the request failed over, and the time taken. It works in any terminal, PowerShell 5.1 included, so no pasted shell helpers are needed.
+- Every reply the router relays now carries `x-slm-router-tier` and `x-slm-router-reason` headers. This covers full and streamed replies, so any client can see which tier answered and why.
 
 ### Changed
 - `serve`'s "cannot bind" error now suggests `--bind` or re-running `setup`.
