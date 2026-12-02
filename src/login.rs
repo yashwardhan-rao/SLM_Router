@@ -38,10 +38,15 @@ pub fn text(os: &str, exe: &Path, config: &Path) -> String {
     let (e, c) = (exe.display().to_string(), config.display().to_string());
     match os {
         // `start /min` gives `slm-router start` a minimised window, so login shows no console.
+        // The file is UTF-8, but cmd.exe reads it in the OEM code page until `chcp 65001`, so a
+        // path like C:\Users\José would not be found; a `%` in a path must be doubled.
         "windows" => format!(
-            "@echo off\r\nrem Written by slm-router: starts the router in the background at login.\r\n\
+            "@echo off\r\nchcp 65001 >nul\r\n\
+             rem Written by slm-router: starts the router in the background at login.\r\n\
              rem To stop that, run  slm-router stop --at-login  or delete this file.\r\n\
-             start \"\" /min \"{e}\" start --config \"{c}\"\r\n"
+             start \"\" /min \"{}\" start --config \"{}\"\r\n",
+            e.replace('%', "%%"),
+            c.replace('%', "%%")
         ),
         "macos" => format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \
@@ -170,6 +175,10 @@ mod tests {
             ),
             "{w}"
         );
+        // Read as UTF-8 only after chcp; a `%` would otherwise expand as a variable.
+        let w = text("windows", Path::new("C:/José 50%/slm-router.exe"), cfg);
+        assert!(w.starts_with("@echo off\r\nchcp 65001 >nul\r\n"), "{w}");
+        assert!(w.contains("\"C:/José 50%%/slm-router.exe\""), "{w}");
         let m = text("macos", Path::new("/a&b/slm-router"), cfg);
         assert!(
             m.contains("<string>/a&amp;b/slm-router</string><string>start</string>"),
