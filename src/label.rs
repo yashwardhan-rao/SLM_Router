@@ -30,15 +30,16 @@ pub fn label(
         Some(id) => format!("no prompt with request id {id} in {}", prompts.display()),
         None => format!("no prompt saved in {} yet", prompts.display()),
     })?;
-    let (rid, prompt) = (
-        &row["request_id"],
-        row["prompt"].as_str().unwrap_or_default(),
-    );
+    let rid = &row["request_id"];
+    let prompt = row["prompt"].as_str().filter(|p| !p.is_empty());
+    let prompt = prompt.ok_or("that saved row has no prompt text")?;
+    // Replaces an earlier label for this request id; a row without one (written by hand) stays.
+    let same = |v: Value| rid.is_string() && v["request_id"] == *rid;
     let mut lines: Vec<String> = read(labels)?
         .unwrap_or_default()
         .lines()
         .filter(|l| !l.trim().is_empty())
-        .filter(|l| serde_json::from_str::<Value>(l).map_or(true, |v| v["request_id"] != *rid))
+        .filter(|l| !serde_json::from_str::<Value>(l).is_ok_and(same))
         .map(String::from)
         .collect();
     lines.push(json!({"prompt": prompt, "label": label, "request_id": rid}).to_string());

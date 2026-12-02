@@ -71,7 +71,8 @@ fn has_key(text: &str) -> bool {
 }
 
 /// `[export ]NAME=value` with an upper-case NAME that holds a secret word, and a value of at
-/// least 8 characters with no spaces (so `API_KEY=<your key>` in prose is not one).
+/// least 8 characters that is neither code nor a number: `API_KEY = os.getenv("API_KEY")`,
+/// `TOKEN=${TOKEN}`, `API_KEY=<your key>` and `MAX_TOKENS=100000000` are not secrets.
 fn env_secret(line: &str) -> bool {
     let line = line.trim_start();
     let line = line.strip_prefix("export ").unwrap_or(line);
@@ -79,13 +80,16 @@ fn env_secret(line: &str) -> bool {
         return false;
     };
     let name = name.trim_end();
-    let value = value.trim().trim_matches(|c| c == '"' || c == '\'');
+    let value = value.trim().trim_end_matches([';', ',']);
+    let value = value.trim_matches(|c| c == '"' || c == '\'');
     let upper = |b: u8| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_';
+    let code = |c: char| c.is_whitespace() || "()[]{}<>$`=".contains(c);
     !name.is_empty()
         && name.bytes().all(upper)
         && SECRET_NAMES.iter().any(|w| name.contains(w))
         && value.len() >= 8
-        && !value.contains(char::is_whitespace)
+        && !value.contains(code)
+        && !value.bytes().all(|b| b.is_ascii_digit())
 }
 
 #[cfg(test)]
@@ -102,6 +106,7 @@ mod tests {
             "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk=\n",
             "export DB_PASSWORD='hunter2hunter2'",
             "  GROQ_API_KEY = abcdefgh12",
+            "API_KEY = \"9f8e7d6c5b4a\";",
         ] {
             assert!(has_secret(s), "{s}");
         }
@@ -114,6 +119,11 @@ mod tests {
             "call hf_model_name_for_testing_purposes()",
             "set API_KEY=<your key> in the shell",
             "MAX_TOKENS=4096",
+            "MAX_TOKENS=100000000",
+            "API_KEY = os.getenv(\"API_KEY\")",
+            "API_KEY = os.environ[\"API_KEY\"]",
+            "export GITHUB_TOKEN=${GITHUB_TOKEN}",
+            "if API_KEY == \"placeholder\":",
             "risk-free sk-",
             "the public key is -----BEGIN PUBLIC KEY-----",
         ] {

@@ -45,6 +45,29 @@ async fn saved_prompts_can_be_labelled_for_calibrate() {
 }
 
 #[test]
+fn hand_written_labels_survive_labelling() {
+    let files = TempDir::new();
+    let (prompts, labels) = (files.0.join("prompts.jsonl"), files.0.join("labels.jsonl"));
+    let hand = r#"{"prompt":"written by hand","label":"cloud"}"#;
+    std::fs::write(&labels, format!("{hand}\nnot json\n")).unwrap();
+    std::fs::write(
+        &prompts,
+        "{\"prompt\":\"no id here\"}\n{\"request_id\":\"x\"}\n",
+    )
+    .unwrap();
+    assert!(
+        label(&prompts, &labels, None, "local").is_err(),
+        "no prompt text"
+    );
+    label(&prompts, &labels, Some("x"), "local").unwrap_err();
+    std::fs::write(&prompts, "{\"prompt\":\"no id here\"}\n").unwrap();
+    label(&prompts, &labels, None, "local").unwrap();
+    let text = std::fs::read_to_string(&labels).unwrap();
+    assert!(text.starts_with(&format!("{hand}\nnot json\n")), "{text}");
+    assert_eq!(text.lines().count(), 3, "{text}");
+}
+
+#[test]
 fn label_says_how_to_turn_saving_on() {
     let dir = TempDir::new();
     let cfg = dir.0.join("slm-router.toml");
