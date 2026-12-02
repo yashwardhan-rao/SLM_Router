@@ -152,7 +152,8 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
   - It writes the local tier: `first_byte_timeout_ms` covers twice the load plus an answer that fills the model's context. `supports_tools` is set only when the model has both tools and vision, because image requests follow that flag. The bind is the first free port from 8080 to 8099 on loopback.
   - The file goes to the user config folder (`%APPDATA%\slm-router\slm-router.toml` on Windows, `$XDG_CONFIG_HOME` or `~/.config` elsewhere) unless `--path` says otherwise. The folder is created if needed.
   - An existing config is kept unless the user answers no, or `--force` is given.
-  - Its last question offers to start the router. Any answer except no serves the new config with `--warmup`, then asks it one test question. Ended input never starts it. The command to start it later is shown only when the user declines.
+  - Its last question offers to start the router. Any answer except no starts the new config in the background, as `start` does (since v1.2.0; before, it served in the foreground), then asks it one test question and returns. Ended input never starts it. The command to start it later is shown only when the user declines.
+  - Re-run while the router `start` launched is running, it stops that router and keeps its port if the old bind is on loopback (since v1.2.0), so apps keep their address.
   - Run with no arguments while no config can be found, the binary starts `setup` and waits for Enter before exiting, so a double-clicked executable stays open.
 - `ask TEXT [--model] [--session] [--url]` (since v1.1.0) sends one streamed chat request to a running router.
   - It reaches the router at the config's `server.bind` (an any-address bind is reached on loopback), or at `--url`. It sends `ROUTER_API_KEY` when that is set, and never uses an HTTP proxy.
@@ -161,6 +162,18 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
   - A thinking model's hidden reasoning (`delta.reasoning` or `delta.reasoning_content`) is not printed. Instead it shows one `(thinking...)` line.
   - A stream that ends in an error event exits non-zero, after the text that arrived. An upstream that answers with one JSON body is shown as it is.
   - A non-200 reply prints `HTTP <code>: <message>` and exits non-zero.
+  - When the config's address does not answer and no `--url` is given (since v1.2.0), it serves the request with a router of its own on a free loopback port, loaded as `serve` loads the config, then exits. A note on stderr says so. Each such run pays the model load, and session pins do not carry over.
+- `start`, `stop` and `status` (since v1.2.0) run the router in the background, holding no window.
+  - `start` loads the config in the foreground first, so key errors and warnings show there. It then runs `serve --warmup --config <absolute path>` detached: no console and its own process group on Windows, its own process group on Unix, working folder set to the config's folder.
+  - The router's stdout and stderr go to `slm-router.out.log`, and its process id to `slm-router.pid`, both beside the config. On Windows, this process's own stdio is made non-inheritable first, so a caller capturing `start`'s output is not held open by the router.
+  - `start` returns once the router answers, or fails with the tail of its output if it exits first. If something already answers, it changes nothing.
+  - `stop` ends the recorded process only after checking that it is still an slm-router, because process ids get reused. On Unix that is SIGTERM, with the usual graceful shutdown; on Windows it is a hard kill. It refuses when something it did not start is answering.
+  - `status` reports one of: running in the background, something else answering, starting, or not running. It also says when the router starts at login.
+  - `start --at-login` also writes a login file that runs `<this exe> start --config <absolute path>`, and `stop --at-login` removes it. Setup offers the same, defaulting to no.
+    - Windows: `slm-router.cmd` in the Startup folder, which uses `start /min`.
+    - macOS: `~/Library/LaunchAgents/io.github.yashwardhan-rao.slm-router.plist`, with `RunAtLoad` and `AbandonProcessGroup`.
+    - Linux and other Unix: an XDG autostart entry, `$XDG_CONFIG_HOME` or `~/.config/autostart/slm-router.desktop`, which desktop sessions run.
+  - The installers stop a router `start` launched before replacing the binary, and start it again afterwards.
 - Config lookup when `--config` and `ROUTER_CONFIG` are unset: `./slm-router.toml`, then the user config file. If neither exists, the command fails with a message to run `setup`.
 - `--warmup` sends one tiny request to each local tier at startup, bounded by its read timeout rather than its first-byte timeout, since paying the cold load is the point. When that takes longer than the tier's first-byte timeout it prints a warning to raise `first_byte_timeout_ms`, because each later cold load would time out and fail over.
 

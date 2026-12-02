@@ -1,5 +1,6 @@
 pub mod app;
 pub mod ask;
+pub mod background;
 pub mod calibrate;
 pub mod circuit;
 pub mod cli;
@@ -8,6 +9,7 @@ pub mod dotenv;
 pub mod errors;
 pub mod init;
 pub mod logging;
+pub mod login;
 pub mod route;
 pub mod routing;
 pub mod schema;

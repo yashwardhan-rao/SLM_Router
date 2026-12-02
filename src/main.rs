@@ -1,9 +1,9 @@
 use clap::Parser;
 use slm_router::{
-    ask, calibrate,
+    ask, background, calibrate,
     cli::{Cli, Command},
     config::{Config, locate},
-    logging, serve, setup, stats,
+    logging, login, serve, setup, stats,
 };
 use std::process::ExitCode;
 
@@ -31,7 +31,7 @@ async fn run(cli: Cli) -> Result<(), String> {
             warmup,
         } => {
             let cfg = Config::load(&locate::find(config.as_deref())?, bind)?;
-            serve::run(cfg, warmup, false).await
+            serve::run(cfg, warmup).await
         }
         Command::Ask {
             text,
@@ -47,7 +47,14 @@ async fn run(cli: Cli) -> Result<(), String> {
                     let path = locate::find(config.as_deref())?;
                     let cfg = offline_config(Some(&path.to_string_lossy()))?;
                     let key = slm_router::dotenv::lookup(&path)?("ROUTER_API_KEY");
-                    (ask::url_from_bind(&cfg.server.bind), key)
+                    let url = match ask::reachable(&cfg.server.bind) {
+                        true => ask::url_from_bind(&cfg.server.bind),
+                        false => {
+                            eprintln!("slm-router: {}", ask::NO_ROUTER);
+                            serve::in_process(&path).await?
+                        }
+                    };
+                    (url, key)
                 }
             };
             let key = key.filter(|k| !k.is_empty());
@@ -107,6 +114,35 @@ async fn run(cli: Cli) -> Result<(), String> {
                 "{}",
                 slm_router::route::run(offline_config(config.as_deref())?, &text)?
             );
+            Ok(())
+        }
+        Command::Start { config, at_login } => {
+            let path = locate::find(config.as_deref())?;
+            background::start(&path).await?;
+            if at_login {
+                let f = login::enable(&path)?;
+                println!("It starts at login too ({}).", f.display());
+            }
+            Ok(())
+        }
+        Command::Stop { config, at_login } => {
+            if at_login {
+                match login::disable()? {
+                    Some(f) => println!("It no longer starts at login (removed {}).", f.display()),
+                    None => println!("It was not set to start at login."),
+                }
+            }
+            match background::stop(&locate::find(config.as_deref())?).await? {
+                Some(pid) => println!("Stopped the router (process {pid})."),
+                None => println!("The router is not running."),
+            }
+            Ok(())
+        }
+        Command::Status { config } => {
+            println!("{}", background::status(&locate::find(config.as_deref())?)?);
+            if let Some(f) = login::this_file().filter(|f| f.exists()) {
+                println!("It starts at login ({}).", f.display());
+            }
             Ok(())
         }
         Command::Setup { path, force } => {

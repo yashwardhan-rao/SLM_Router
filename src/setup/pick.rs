@@ -151,8 +151,47 @@ async fn download(
     }
 }
 
+/// The address to write. The current config's, when it is on loopback and free again (after
+/// stopping the router `start` launched from it), so re-running setup keeps the address apps were
+/// given. Otherwise the first free port from 8080.
+pub async fn bind_for(out: &mut impl Write, config: &std::path::Path) -> Result<String, String> {
+    let text = std::fs::read_to_string(config).ok();
+    let old = text.and_then(|t| crate::config::Config::from_toml(&t).ok());
+    let old = old.map(|c| c.server.bind);
+    if let Some(b) = old.as_deref().filter(|b| crate::ask::reachable(b)) {
+        match crate::background::stop(config).await {
+            Ok(Some(_)) => say!(
+                out,
+                "Stopped the running router to apply the new config. Say yes at the end to start \
+                 it again, or run  slm-router start  later."
+            ),
+            _ => say!(
+                out,
+                "Something is still using {b}, so the new config gets another port."
+            ),
+        }
+    }
+    let loopback = |b: &String| {
+        b.parse::<std::net::SocketAddr>()
+            .is_ok_and(|a| a.ip().is_loopback())
+    };
+    let free = |b: &String| std::net::TcpListener::bind(b).is_ok();
+    if let Some(b) = old.filter(|b| loopback(b) && free(b)) {
+        return Ok(b);
+    }
+    let bind = free_bind()
+        .ok_or("ports 8080 to 8099 on 127.0.0.1 are all in use; free one, then run setup again")?;
+    if bind != "127.0.0.1:8080" {
+        say!(
+            out,
+            "Port 8080 is taken by another program, so the router will use {bind}."
+        );
+    }
+    Ok(bind)
+}
+
 /// The first free port from 8080, probed with the same loopback bind `serve` makes.
-pub fn free_bind() -> Option<String> {
+fn free_bind() -> Option<String> {
     let addrs = (8080..=8099).map(|p| format!("127.0.0.1:{p}"));
     addrs
         .into_iter()

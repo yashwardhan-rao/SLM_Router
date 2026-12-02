@@ -8,6 +8,7 @@ macro_rules! say {
 }
 
 mod cloud;
+mod finish;
 mod key;
 mod measure;
 mod ollama;
@@ -19,6 +20,7 @@ use crate::{
     config::{Config, locate},
     init,
 };
+pub use finish::start;
 use prompt::{EOF, ask, no, yes};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -33,6 +35,8 @@ pub struct Opts {
     pub force: bool,
     /// Read the cloud key without echo. Only for a real terminal: scripted input has none.
     pub hide_key: bool,
+    /// The file that starts the router at login, to offer writing; None asks nothing.
+    pub login: Option<PathBuf>,
 }
 
 impl Opts {
@@ -50,6 +54,7 @@ impl Opts {
             path,
             force,
             hide_key: std::io::IsTerminal::is_terminal(&std::io::stdin()),
+            login: crate::login::this_file(),
         })
     }
 }
@@ -62,10 +67,7 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
         say!(out, "You already have a config at {shown}.");
         let a = ask(inp, out, "Keep it? [Y/n] ")?.unwrap_or_default();
         if !no(&a) {
-            say!(
-                out,
-                "Kept it. Start the router with:  slm-router serve --warmup"
-            );
+            say!(out, "Kept it. Start the router with:  slm-router start");
             return Ok(false);
         }
     }
@@ -105,14 +107,7 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
         break (model, m);
     };
     let cloud = cloud::choose(inp, out, o.hide_key).await?;
-    let bind = pick::free_bind()
-        .ok_or("ports 8080 to 8099 on 127.0.0.1 are all in use; free one, then run setup again")?;
-    if bind != "127.0.0.1:8080" {
-        say!(
-            out,
-            "Port 8080 is taken by another program, so the router will use {bind}."
-        );
-    }
+    let bind = pick::bind_for(out, &o.path).await?;
     let dir = o
         .path
         .parent()
@@ -144,18 +139,28 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
     let a = ask(inp, out, "\nStart the router now? [Y/n] ")?;
     let start = a.is_some_and(|a| !no(&a));
     if !start {
-        say!(out, "Start it later with:  slm-router serve --warmup");
+        say!(out, "Start it later with:  slm-router start");
         say!(
             out,
-            "Then, in another window:  slm-router ask \"What is the capital of France?\""
+            "Then ask it:  slm-router ask \"What is the capital of France?\""
+        );
+    }
+    // Default no: this changes what the computer runs at every login.
+    if let Some(f) = &o.login
+        && yes(ask(
+            inp,
+            out,
+            "Start it automatically when you log in? [y/N] ",
+        )?)
+    {
+        crate::login::write(f, &o.path)?;
+        say!(
+            out,
+            "It starts at login now ({}). To undo that:  slm-router stop --at-login",
+            f.display()
         );
     }
     Ok(start)
-}
-
-/// Serve the config setup just wrote, warmed up, and ask it one test question.
-pub async fn start(path: &Path) -> Result<(), String> {
-    crate::serve::run(Config::load(path, None)?, true, true).await
 }
 
 /// `slm-router` run with no arguments and no config yet, e.g. a double-clicked exe: run setup,
