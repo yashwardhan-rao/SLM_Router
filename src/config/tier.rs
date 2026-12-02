@@ -21,6 +21,8 @@ pub struct TierCfg {
     pub local: bool,
     #[serde(default)]
     pub supports_tools: bool,
+    /// Takes images and files. Unset means the same as `supports_tools`, as before 1.2.0.
+    pub supports_vision: Option<bool>,
     pub max_context_tokens: Option<usize>,
     #[serde(default)]
     pub stateful: bool,
@@ -51,6 +53,7 @@ impl TierCfg {
         TierSpec {
             local: self.local,
             supports_tools: self.supports_tools,
+            supports_vision: self.supports_vision.unwrap_or(self.supports_tools),
             max_context_tokens: self.max_context_tokens,
             stateful: self.stateful,
             hard: self.hard,
@@ -94,6 +97,7 @@ impl Config {
             api_key: None,
             local: ls.local,
             supports_tools: ls.supports_tools,
+            supports_vision: Some(ls.supports_vision),
             max_context_tokens: ls.max_context_tokens,
             stateful: ls.stateful,
             hard: ls.hard,
@@ -113,6 +117,7 @@ impl Config {
             api_key: c.api_key.clone(),
             local: cs.local,
             supports_tools: cs.supports_tools,
+            supports_vision: Some(cs.supports_vision),
             max_context_tokens: cs.max_context_tokens,
             stateful: cs.stateful,
             hard: cs.hard,

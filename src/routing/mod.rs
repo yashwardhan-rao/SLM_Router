@@ -98,8 +98,13 @@ impl RouteError {
 #[derive(Debug, Clone, Default)]
 pub struct Features {
     pub forced: Forced,
-    /// Images, tools, tool_choice or JSON-schema response_format present.
+    /// `needs_tools || needs_vision`. A caller that sets only this (as before 1.2.0) needs a tier
+    /// with both.
     pub needs_capabilities: bool,
+    /// Tools, tool_choice or a JSON-schema response_format present: needs `supports_tools`.
+    pub needs_tools: bool,
+    /// Images or files in a message: needs `supports_vision`.
+    pub needs_vision: bool,
     pub est_prompt_tokens: usize,
     pub last_user_text: String,
     /// Stateful `/v1/responses` fields; a tier without `stateful` would silently drop them.

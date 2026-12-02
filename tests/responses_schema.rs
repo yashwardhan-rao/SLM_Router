@@ -52,6 +52,15 @@ fn each_capability_trigger_needs_capabilities() {
 }
 
 #[test]
+fn tools_and_images_set_their_own_flags() {
+    let f = |v: Value| features(&responses_view(&req(v)).unwrap());
+    let img = f(json!({"input": [{"type": "input_image", "image_url": "x"}]}));
+    assert!(img.needs_vision && !img.needs_tools);
+    let tools = f(json!({"tools": [{"type": "function", "name": "f"}]}));
+    assert!(tools.needs_tools && !tools.needs_vision);
+}
+
+#[test]
 fn each_stateful_trigger_is_stateful() {
     let cases = [
         json!({"previous_response_id": "resp_1"}),

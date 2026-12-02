@@ -9,6 +9,8 @@ pub struct TierSpec {
     /// Runs on this machine; `local-only` keeps requests on these tiers.
     pub local: bool,
     pub supports_tools: bool,
+    /// Takes images and files.
+    pub supports_vision: bool,
     /// None means no limit the router knows of.
     pub max_context_tokens: Option<usize>,
     /// Keeps server-side `/v1/responses` state (`previous_response_id`, `store`, ...).
@@ -32,6 +34,7 @@ impl RoutingConfig {
         let local = TierSpec {
             local: true,
             supports_tools: self.local_supports_tools,
+            supports_vision: self.local_supports_tools,
             max_context_tokens: Some(self.local_max_context_tokens),
             stateful: false,
             hard: false,
@@ -39,6 +42,7 @@ impl RoutingConfig {
         let cloud = TierSpec {
             local: false,
             supports_tools: true,
+            supports_vision: true,
             max_context_tokens: None,
             stateful: true,
             hard: true,
@@ -72,7 +76,10 @@ fn servable(t: &TierSpec, f: &Features) -> bool {
 }
 
 fn capable(t: &TierSpec, f: &Features) -> bool {
-    t.supports_tools || !f.needs_capabilities
+    // Only `needs_capabilities` set, by a caller from before 1.2.0: it needs both.
+    let both = f.needs_capabilities && !f.needs_tools && !f.needs_vision;
+    (t.supports_tools || !(f.needs_tools || both))
+        && (t.supports_vision || !(f.needs_vision || both))
 }
 
 /// The first rule, in rule order, that `t` fails. `hard` is Rule 5's verdict for the request.

@@ -71,6 +71,7 @@ base_url = "https://api.groq.com/openai/v1"
 model = "openai/gpt-oss-120b"
 api_key_env = "GROQ_API_KEY"
 supports_tools = true
+supports_vision = false   # text only
 input_per_mtok = 0.15
 output_per_mtok = 0.60
 
@@ -90,6 +91,7 @@ output_per_mtok = 10.00
 ```
 
 - Each request goes to the cheapest tier the policy allows that passes the stateful, capability, context and Rule 5 checks. Hard prompts go to the cheapest `hard` tier.
+- Capabilities are two flags. `supports_tools` covers tools, `tool_choice` and JSON-schema output; `supports_vision` covers images and files. A tier without `supports_vision` copies `supports_tools`, as before 1.2.0. So a local model with tools but no vision keeps tool calls local and sends image requests up.
 - `local-only` keeps requests on `local = true` tiers. `cloud-only` keeps them off those tiers.
 - Pins and failover only move up the ladder. Each tier has its own circuit breaker; set `breaker_failures = 0` to turn it off.
 - A tier's 429 (rate limited) is relayed to the client by default. Set `failover_on_429 = true` on that tier to move the request up the ladder instead, e.g. a free-tier Groq key with a paid tier above it. It is logged as `tier_unavailable`, and a 429 never opens the breaker.
