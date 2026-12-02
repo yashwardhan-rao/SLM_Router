@@ -38,16 +38,24 @@ pub async fn start(config: &Path) -> Result<Config, String> {
     // they can see it, not only in the background router's output file.
     let cfg = Config::load(config, None)?;
     let bind = cfg.server.bind.clone();
-    if ask::reachable(&bind) {
-        match our_pid(config) {
-            Some(pid) => {
-                println!("The router is already running at http://{bind} (process {pid}).")
-            }
-            None => {
-                println!("Something is already answering at http://{bind}, so nothing was started.")
-            }
+    match (ask::reachable(&bind), our_pid(config)) {
+        (true, Some(pid)) => {
+            println!("The router is already running at http://{bind} (process {pid}).");
+            return Ok(cfg);
         }
-        return Ok(cfg);
+        (true, None) => {
+            return Err(format!(
+                "something else is already answering at http://{bind}, so nothing was started"
+            ));
+        }
+        // `serve` warms up before it binds: a second router now would orphan the first.
+        (false, Some(pid)) => {
+            return Err(format!(
+                "the router (process {pid}) is still starting; it loads the model first. Check \
+                 with  slm-router status"
+            ));
+        }
+        (false, None) => {}
     }
     let config = std::path::absolute(config).map_err(|e| e.to_string())?;
     let dir = config.parent().unwrap_or(Path::new("."));

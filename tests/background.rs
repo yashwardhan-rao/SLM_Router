@@ -107,3 +107,44 @@ async fn start_status_ask_and_stop_run_the_router_in_the_background() {
     assert!(said(&run(cmd("status")).await).contains("Not running"));
     assert!(said(&run(cmd("stop")).await).contains("not running"));
 }
+
+#[tokio::test]
+async fn start_fails_when_another_program_has_the_port_or_a_router_is_still_starting() {
+    let up = fake(Mode::Hang, "local").await;
+    let dir = TempDir::new();
+    let cfg = config_file(&dir, &up.url);
+    let cmd = || {
+        vec![
+            "start".into(),
+            "--config".into(),
+            cfg.clone().into_os_string(),
+        ]
+    };
+
+    // A router `start` launched, still warming up (the upstream hangs), so its port is closed.
+    let exe = env!("CARGO_BIN_EXE_slm-router");
+    let mut warming = Command::new(exe)
+        .args(["serve", "--warmup", "--config"])
+        .arg(&cfg)
+        .spawn()
+        .unwrap();
+    std::fs::write(dir.0.join("slm-router.pid"), warming.id().to_string()).unwrap();
+    let second = run(cmd()).await;
+    warming.kill().unwrap();
+    warming.wait().unwrap();
+    assert!(!second.status.success(), "{}", said(&second));
+    assert!(
+        said(&second).contains("still starting"),
+        "{}",
+        said(&second)
+    );
+
+    // Another program holds the port: nothing starts, and `start` says it failed.
+    let text = std::fs::read_to_string(&cfg).unwrap();
+    let bind = text.split('"').nth(1).unwrap().to_string();
+    let _other = std::net::TcpListener::bind(&bind).unwrap();
+    std::fs::remove_file(dir.0.join("slm-router.pid")).unwrap();
+    let out = run(cmd()).await;
+    assert!(!out.status.success(), "{}", said(&out));
+    assert!(said(&out).contains("something else"), "{}", said(&out));
+}
