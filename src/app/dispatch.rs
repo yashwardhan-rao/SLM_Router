@@ -95,7 +95,7 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
     let (result, skipped, tier) =
         call_up(&s, &mut body, api, &mut rec, decision, &feats, policy).await;
     let local = s.ladder[tier].local;
-    if failed(&result) && (skipped || local) {
+    if failed(&result, false) && (skipped || local) {
         // A remote tier's own 5xx or 502 is relayed below; a dead local or open circuit is a 503.
         rec.status = 503;
         rec.outcome = Outcome::UpstreamError;

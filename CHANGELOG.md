@@ -8,6 +8,7 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 - `slm-router start`, `stop` and `status` run the router in the background, so no window has to stay open. `start` checks the config and keys in your window first, then returns once the router answers. Its output goes to `slm-router.out.log` next to the config.
 - `slm-router start --at-login` also starts the router every time you log in, and `stop --at-login` undoes it. Setup offers this too, defaulting to no. It writes one small file: a `.cmd` in the Startup folder on Windows, a LaunchAgent on macOS, or an XDG autostart entry on Linux desktops.
 - `slm-router ask` works with no router running: it starts one just for that question (it loads the model first), answers, and exits.
+- `failover_on_429 = true` on a `[[tier]]` moves a request up the ladder when that tier is rate limited (429), instead of relaying the 429. It is off by default, so nothing changes unless you set it. An unpaced eval on Groq's free tier got 429 on 24 of 71 cloud requests; with a paid tier above it, those now get an answer.
 
 ### Changed
 - Setup's "Start the router now?" now starts it in the background and gives the prompt back, instead of holding the window.

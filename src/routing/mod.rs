@@ -47,7 +47,8 @@ pub enum Forced {
 #[serde(rename_all = "snake_case")]
 pub enum Reason {
     LocalUnavailable,
-    /// A non-local tier was unreachable or answered 5xx, and the request moved up the ladder.
+    /// A non-local tier was unreachable, answered 5xx (or 429 with `failover_on_429`), and the
+    /// request moved up the ladder.
     TierUnavailable,
     CircuitOpen,
     Forced,

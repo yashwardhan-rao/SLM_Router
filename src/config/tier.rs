@@ -36,6 +36,9 @@ pub struct TierCfg {
     pub breaker_failures: u32,
     #[serde(default = "default_breaker_cooldown_ms")]
     pub breaker_cooldown_ms: u64,
+    /// Treat this tier's 429 like a 5xx: move up the ladder instead of relaying it.
+    #[serde(default)]
+    pub failover_on_429: bool,
 }
 
 /// First-byte wait for a local tier with none set: long enough for a cold model load.
@@ -100,6 +103,7 @@ impl Config {
             read_timeout_ms: l.read_timeout_ms,
             breaker_failures: l.breaker_failures,
             breaker_cooldown_ms: l.breaker_cooldown_ms,
+            failover_on_429: false,
         };
         let cloud = TierCfg {
             name: "cloud".into(),
@@ -118,6 +122,7 @@ impl Config {
             read_timeout_ms: c.read_timeout_ms,
             breaker_failures: 0,
             breaker_cooldown_ms: default_breaker_cooldown_ms(),
+            failover_on_429: false,
         };
         vec![local, cloud]
     }
