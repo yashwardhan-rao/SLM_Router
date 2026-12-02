@@ -129,12 +129,15 @@ impl Default for SessionCfg {
 #[serde(default, deny_unknown_fields)]
 pub struct LogCfg {
     pub path: String,
+    /// Opt-in: where to save each request's last user message, for `slm-router label`.
+    pub prompts_path: Option<String>,
 }
 
 impl Default for LogCfg {
     fn default() -> Self {
         Self {
             path: "slm-router.jsonl".into(),
+            prompts_path: None,
         }
     }
 }

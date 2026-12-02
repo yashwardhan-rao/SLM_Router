@@ -12,6 +12,7 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 - `supports_vision` on a `[[tier]]` says whether it takes images and files, apart from `supports_tools` (tools, `tool_choice`, JSON-schema output). Left out, it copies `supports_tools`, so existing configs route as before. The routing library's `Features` gains `needs_tools` and `needs_vision`.
 
+- Teach the router from your own traffic. Set `prompts_path` under `[log]` and the router saves each request's last user message there; it never saves requests that hold a secret or a private cue. After a bad local answer, `slm-router label cloud` marks that prompt, and `slm-router label local` marks one the cloud answered that local could have. The labels go to `slm-router.labels.jsonl` beside the config, and `slm-router calibrate` now reads that file when you give no `--labels`. Before, the only way to calibrate was a labelled file written by hand, because the request log holds no prompt text. Setup leaves a commented `prompts_path` line in the config it writes.
 - `routing.private_cues` lists words, such as a project codename or a client's name, that keep an auto-routed request on local tiers.
 
 ### Changed

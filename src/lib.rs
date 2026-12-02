@@ -8,6 +8,7 @@ pub mod config;
 pub mod dotenv;
 pub mod errors;
 pub mod init;
+pub mod label;
 pub mod logging;
 pub mod login;
 pub mod privacy;

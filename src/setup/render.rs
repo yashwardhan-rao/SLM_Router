@@ -78,6 +78,8 @@ bind = {bind}
 
 [log]
 path = {log}
+# Uncomment to save your prompts here, so `slm-router label` can mark bad local answers:
+# prompts_path = {prompts}
 
 # Measured by setup: {summary}.
 # The timeouts cover a cold load plus an answer that fills the model's {ctx}-token context.
@@ -93,6 +95,11 @@ read_timeout_ms = {rt}
 {ctx_limit}"##,
         bind = quote(bind),
         log = quote(&log.display().to_string()),
+        prompts = quote(
+            &log.with_file_name("slm-router.prompts.jsonl")
+                .display()
+                .to_string()
+        ),
         summary = summary(m),
         ctx = m.context,
         base = quote(&format!("{ollama}/v1")),

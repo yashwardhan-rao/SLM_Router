@@ -6,7 +6,7 @@ use super::{
     policy::{effective_policy, route_error, unsupported},
     stream,
     target::{call_up, failed},
-    telemetry::{new_record, route_headers, saved_usd, usage},
+    telemetry::{new_record, route_headers, save_prompt, saved_usd, usage},
 };
 use crate::{
     errors::ApiError,
@@ -93,6 +93,7 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
     // carry the score in `Decision` if routing latency ever matters.
     rec.classifier_score =
         classifier_score(&feats, &s.cfg.routing).map(|p| (f64::from(p) * 1000.0).round() / 1000.0);
+    save_prompt(&s, &rec, &feats);
 
     let (result, skipped, tier) =
         call_up(&s, &mut body, api, &mut rec, decision, &feats, policy).await;

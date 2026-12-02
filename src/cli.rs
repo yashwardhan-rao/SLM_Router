@@ -95,9 +95,10 @@ pub enum Command {
         /// Default: ./slm-router.toml, else the one `slm-router setup` wrote.
         #[arg(long, env = "ROUTER_CONFIG")]
         config: Option<String>,
-        /// JSONL, one `{"prompt": "...", "label": "local" | "cloud"}` per line.
+        /// JSONL, one `{"prompt": "...", "label": "local" | "cloud"}` per line. Default: the
+        /// `slm-router.labels.jsonl` beside the config, which `slm-router label` writes.
         #[arg(long)]
-        labels: String,
+        labels: Option<String>,
         /// Instead of best F1: catch the most cloud prompts while keeping at least this share
         /// of local prompts local, e.g. 0.95.
         #[arg(long, value_parser = crate::calibrate::fraction, conflicts_with = "max_false_local")]
@@ -106,6 +107,18 @@ pub enum Command {
         /// this share of cloud prompts local, e.g. 0.05.
         #[arg(long, value_parser = crate::calibrate::fraction)]
         max_false_local: Option<f64>,
+    },
+    /// Mark a saved prompt (`log.prompts_path`) as one for the local model or the cloud, for
+    /// `calibrate`. `cloud` means the local answer was not good enough.
+    Label {
+        #[arg(value_parser = ["local", "cloud"])]
+        label: String,
+        /// The request id to label. Default: the newest saved prompt.
+        #[arg(long)]
+        id: Option<String>,
+        /// Default: ./slm-router.toml, else the one `slm-router setup` wrote.
+        #[arg(long, env = "ROUTER_CONFIG")]
+        config: Option<String>,
     },
     /// Print the routing decision and its time for each prompt, offline; no upstream is called.
     /// Hidden: a benchmarking aid for `scripts/eval.py --bench`, outside the stable CLI.
