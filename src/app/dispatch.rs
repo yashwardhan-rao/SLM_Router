@@ -93,10 +93,11 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
     // carry the score in `Decision` if routing latency ever matters.
     rec.classifier_score =
         classifier_score(&feats, &s.cfg.routing).map(|p| (f64::from(p) * 1000.0).round() / 1000.0);
-    save_prompt(&s, &rec, &feats);
 
     let (result, skipped, tier) =
         call_up(&s, &mut body, api, &mut rec, decision, &feats, policy).await;
+    // After failover, so `label` names the tier that answered.
+    save_prompt(&s, &rec, &feats);
     let local = s.ladder[tier].local;
     if failed(&result, false) && (skipped || local) {
         // A remote tier's own 5xx or 502 is relayed below; a dead local or open circuit is a 503.

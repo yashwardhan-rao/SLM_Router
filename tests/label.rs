@@ -44,6 +44,19 @@ async fn saved_prompts_can_be_labelled_for_calibrate() {
     assert!(label(&prompts, &labels, Some("nope"), "local").is_err());
 }
 
+#[tokio::test]
+async fn a_saved_prompt_names_the_tier_that_answered() {
+    let files = TempDir::new();
+    let prompts = files.0.join("prompts.jsonl");
+    let p = prompts.to_str().unwrap().to_string();
+    let down = Mode::Status(503, "{}");
+    let r = rig(down, Mode::Ok, move |c| c.log.prompts_path = Some(p)).await;
+    post_chat(&r.base, &user("hi"), &[]).await;
+    let saved = std::fs::read_to_string(&prompts).unwrap();
+    let row: serde_json::Value = serde_json::from_str(saved.trim()).unwrap();
+    assert_eq!(row["tier"], "cloud", "local failed over: {saved}");
+}
+
 #[test]
 fn hand_written_labels_survive_labelling() {
     let files = TempDir::new();
