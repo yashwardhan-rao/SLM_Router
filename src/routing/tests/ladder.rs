@@ -14,6 +14,7 @@ pub(super) fn t(
     TierSpec {
         local,
         supports_tools: tools,
+        supports_vision: tools,
         max_context_tokens: ctx,
         stateful,
         hard,

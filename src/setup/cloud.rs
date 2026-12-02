@@ -33,8 +33,9 @@ const PRESETS: [Preset; 2] = [
         model: "openai/gpt-oss-120b",
         key_env: "GROQ_API_KEY",
         about: "openai/gpt-oss-120b, fast, text only; $0.15 in, $0.60 out per million tokens",
-        extra: "# Images follow this flag too, and this text-only model rejects them with a 400.\n\
-                supports_tools = true\nhard = true\ninput_per_mtok = 0.15\noutput_per_mtok = 0.60\n",
+        extra: "# Text only: it rejects images with a 400.\n\
+                supports_tools = true\nsupports_vision = false\nhard = true\n\
+                input_per_mtok = 0.15\noutput_per_mtok = 0.60\n",
     },
     Preset {
         label: "OpenAI",
@@ -104,8 +105,8 @@ pub async fn choose(
                     model,
                     key_env: CUSTOM_KEY_ENV.into(),
                     key: String::new(),
-                    extra: "# Set false if this model takes neither tools nor images.\n\
-                            supports_tools = true\nhard = true\n"
+                    extra: "# Set either to false if this model takes no tools, or no images.\n\
+                            supports_tools = true\nsupports_vision = true\nhard = true\n"
                         .into(),
                 }
             }

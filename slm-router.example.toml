@@ -38,8 +38,9 @@ request_stream_usage = true
 
 # Two-tier form: one [local] and one [cloud] section, shown below. For more than two upstreams,
 # replace [local], [cloud] and [pricing] with a [[tier]] list, cheapest first (README has a full
-# example). Per tier: name, base_url, model, api_key_env, local, supports_tools,
-# max_context_tokens, stateful, hard, input_per_mtok + output_per_mtok, first_byte_timeout_ms,
+# example). Per tier: name, base_url, model, api_key_env, local, supports_tools (tools,
+# tool_choice and JSON-schema output), supports_vision (images and files; unset copies
+# supports_tools), max_context_tokens, stateful, hard, input_per_mtok + output_per_mtok, first_byte_timeout_ms,
 # read_timeout_ms, breaker_failures (0 disables), breaker_cooldown_ms, failover_on_429. A tier
 # named "local" must set local = true, and one named "cloud" must not. With [[tier]], the [routing]
 # keys local_supports_tools and local_max_context_tokens are ignored; set them on each tier.
@@ -64,6 +65,7 @@ request_stream_usage = true
 # model = "openai/gpt-oss-120b"
 # api_key_env = "GROQ_API_KEY"
 # supports_tools = true
+# supports_vision = false
 # input_per_mtok = 0.15
 # output_per_mtok = 0.60
 #
@@ -119,7 +121,8 @@ breaker_cooldown_ms = 30000
 # use one that accepts them; Groq's passed the live tests (tests/live_cloud.rs) for tools, streaming usage and failover on 2026-11-28.
 # Two things this Groq model cannot do (checked 2026-11-29), and that this form still sends it:
 # - images: gpt-oss-120b takes text only, so image requests get Groq's 400. Use a vision model
-#   here, or set local_supports_tools = true for a local model with vision (it then takes tools too).
+#   here, or set local_supports_tools = true for a local model with vision (it then takes tools too;
+#   the [[tier]] form sets supports_tools and supports_vision apart).
 # - /v1/responses state: this form counts the cloud as stateful, but Groq rejects `store`, so
 #   `store` requests get Groq's 400 and chains cannot work. For chains, use the [[tier]] form
 #   with a stateful tier (the OpenAI preset above).

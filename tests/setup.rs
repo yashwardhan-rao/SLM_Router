@@ -112,8 +112,8 @@ async fn a_slow_model_can_be_swapped_for_another() {
     let cfg = written(&path);
     let t = &cfg.ladder()[0];
     assert_eq!(t.model, "llama3.2:3b");
-    // Tools but no vision: images follow the flag, so it stays off.
-    assert!(!t.supports_tools);
+    // Tools but no vision: tool requests stay local, image requests do not.
+    assert!(t.supports_tools && !t.spec().supports_vision);
 }
 
 #[tokio::test]

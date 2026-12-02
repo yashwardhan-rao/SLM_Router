@@ -10,7 +10,10 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 - `slm-router ask` works with no router running: it starts one just for that question (it loads the model first), answers, and exits.
 - `failover_on_429 = true` on a `[[tier]]` moves a request up the ladder when that tier is rate limited (429), instead of relaying the 429. It is off by default, so nothing changes unless you set it. An unpaced eval on Groq's free tier got 429 on 24 of 71 cloud requests; with a paid tier above it, those now get an answer.
 
+- `supports_vision` on a `[[tier]]` says whether it takes images and files, apart from `supports_tools` (tools, `tool_choice`, JSON-schema output). Left out, it copies `supports_tools`, so existing configs route as before. The routing library's `Features` gains `needs_tools` and `needs_vision`.
+
 ### Changed
+- Setup writes `supports_tools` and `supports_vision` from the model's own capabilities. Before, a local model with tools but no vision got `supports_tools = false`, so every tool request, which coding agents send on every turn, went to the cloud. Run setup again to get the new flags. Its Groq preset now says `supports_vision = false`, so a hard image request stays on a local vision model instead of getting Groq's 400.
 - Setup's "Start the router now?" now starts it in the background and gives the prompt back, instead of holding the window.
 - Re-running setup while the background router runs stops it and keeps its port, so apps keep their address.
 - The installers stop a background router before replacing the binary, and start it again afterwards. Before, the update failed while the router was running.
