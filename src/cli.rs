@@ -1,4 +1,5 @@
-//! Command line: `serve`, `ask`, `stats`, `report`, `calibrate`, `route`, `setup` and `init`, nothing else.
+//! Command line: `serve`, `ask`, `start`, `stop`, `status`, `stats`, `report`, `calibrate`,
+//! `route`, `setup` and `init`, nothing else.
 
 use clap::{Parser, Subcommand};
 
@@ -40,6 +41,30 @@ pub enum Command {
         /// The router, e.g. `http://127.0.0.1:8080`. Default: the config's `server.bind`.
         #[arg(long)]
         url: Option<String>,
+        /// Default: ./slm-router.toml, else the one `slm-router setup` wrote.
+        #[arg(long, env = "ROUTER_CONFIG")]
+        config: Option<String>,
+    },
+    /// Run the router in the background, so no window has to stay open.
+    Start {
+        /// Default: ./slm-router.toml, else the one `slm-router setup` wrote.
+        #[arg(long, env = "ROUTER_CONFIG")]
+        config: Option<String>,
+        /// Also start it every time you log in.
+        #[arg(long)]
+        at_login: bool,
+    },
+    /// Stop the router `start` launched.
+    Stop {
+        /// Default: ./slm-router.toml, else the one `slm-router setup` wrote.
+        #[arg(long, env = "ROUTER_CONFIG")]
+        config: Option<String>,
+        /// Also stop starting it at login.
+        #[arg(long)]
+        at_login: bool,
+    },
+    /// Say whether the router is running.
+    Status {
         /// Default: ./slm-router.toml, else the one `slm-router setup` wrote.
         #[arg(long, env = "ROUTER_CONFIG")]
         config: Option<String>,

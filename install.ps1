@@ -34,6 +34,12 @@
         Remove-Item $tmp
         throw "The download is damaged (SHA-256 $got, expected $want). Nothing was installed."
     }
+    # A router started with `slm-router start` keeps the exe open, so stop it first and start it
+    # again at the end. 1.1.0 has no `stop`: its error is caught, and nothing restarts.
+    $restart = $false
+    if (Test-Path $exe) {
+        try { $restart = [string](& $exe stop 2>&1) -match 'Stopped the router' } catch {}
+    }
     try { Move-Item $tmp $exe -Force }
     catch {
         Remove-Item $tmp
@@ -55,4 +61,6 @@
 
     Write-Host "Installed $(& $exe --version) at $exe"
     & $exe setup
+    # Setup may have started it already; `start` then says so and does nothing.
+    if ($restart) { & $exe start }
 } catch { Write-Host "slm-router install failed: $_" -ForegroundColor Red } }

@@ -4,6 +4,16 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Added
+- `slm-router start`, `stop` and `status` run the router in the background, so no window has to stay open. `start` checks the config and keys in your window first, then returns once the router answers. Its output goes to `slm-router.out.log` next to the config.
+- `slm-router start --at-login` also starts the router every time you log in, and `stop --at-login` undoes it. Setup offers this too, defaulting to no. It writes one small file: a `.cmd` in the Startup folder on Windows, a LaunchAgent on macOS, or an XDG autostart entry on Linux desktops.
+- `slm-router ask` works with no router running: it starts one just for that question (it loads the model first), answers, and exits.
+
+### Changed
+- Setup's "Start the router now?" now starts it in the background and gives the prompt back, instead of holding the window.
+- Re-running setup while the background router runs stops it and keeps its port, so apps keep their address.
+- The installers stop a background router before replacing the binary, and start it again afterwards. Before, the update failed while the router was running.
+
 ## [1.1.0] - 2026-11-29
 
 Easy install and setup: a one-line installer, a setup wizard that measures your local model, an optional cloud step, and `slm-router ask`. This release has everything in 1.1.0-rc.1 and rc.2 below, plus fixes from their live tests.
