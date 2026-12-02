@@ -30,8 +30,10 @@ const KEY_PREFIXES: [&str; 18] = [
     "ghr_",
 ];
 
-/// Words in an env-style name (`DB_PASSWORD=...`) that mark its value as a secret.
-const SECRET_NAMES: [&str; 5] = ["KEY", "SECRET", "TOKEN", "PASSWORD", "PASSWD"];
+/// `_`-separated words in an env-style name (`DB_PASSWORD=...`) that mark its value as a secret.
+const SECRET_NAMES: [&str; 5] = ["SECRET", "TOKEN", "PASSWORD", "PASSWD", "PASS"];
+/// Words that name a secret only when the value also looks random: `PRIMARY_KEY=customer_id`.
+const KEY_NAMES: [&str; 2] = ["KEY", "APIKEY"];
 
 /// Whether any message, or any tool call's arguments, holds a secret or a private cue.
 pub fn is_private(r: &ChatRequest, cfg: &RoutingConfig) -> bool {
@@ -70,9 +72,10 @@ fn has_key(text: &str) -> bool {
     })
 }
 
-/// `[export ]NAME=value` with an upper-case NAME that holds a secret word, and a value of at
-/// least 8 characters that is neither code nor a number: `API_KEY = os.getenv("API_KEY")`,
-/// `TOKEN=${TOKEN}`, `API_KEY=<your key>` and `MAX_TOKENS=100000000` are not secrets.
+/// `[export ]NAME=value` with an upper-case NAME holding a secret word, and a value of at least
+/// 8 characters that is neither code nor a number: `API_KEY = os.getenv("API_KEY")`,
+/// `TOKEN=${TOKEN}`, `API_KEY=<your key>` and `MAX_TOKENS=100000000` are not secrets. A quoted
+/// value may hold spaces (a passphrase); `KEY` alone needs a value with letters and digits.
 fn env_secret(line: &str) -> bool {
     let line = line.trim_start();
     let line = line.strip_prefix("export ").unwrap_or(line);
@@ -80,13 +83,17 @@ fn env_secret(line: &str) -> bool {
         return false;
     };
     let name = name.trim_end();
-    let value = value.trim().trim_end_matches([';', ',']);
-    let value = value.trim_matches(|c| c == '"' || c == '\'');
+    let raw = value.trim().trim_end_matches([';', ',']);
+    let value = raw.trim_matches(|c| c == '"' || c == '\'');
+    let quoted = value.len() < raw.len();
     let upper = |b: u8| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_';
-    let code = |c: char| c.is_whitespace() || "()[]{}<>$`=".contains(c);
+    let code = |c: char| (c.is_whitespace() && !quoted) || "()[]{}<>$`=".contains(c);
+    let named = |words: &[&str]| name.split('_').any(|w| words.contains(&w));
+    let random =
+        value.bytes().any(|b| b.is_ascii_digit()) && value.bytes().any(|b| b.is_ascii_alphabetic());
     !name.is_empty()
         && name.bytes().all(upper)
-        && SECRET_NAMES.iter().any(|w| name.contains(w))
+        && (named(&SECRET_NAMES) || (named(&KEY_NAMES) && random))
         && value.len() >= 8
         && !value.contains(code)
         && !value.bytes().all(|b| b.is_ascii_digit())
@@ -107,6 +114,8 @@ mod tests {
             "export DB_PASSWORD='hunter2hunter2'",
             "  GROQ_API_KEY = abcdefgh12",
             "API_KEY = \"9f8e7d6c5b4a\";",
+            "DB_PASSWORD=\"correct horse battery staple\"",
+            "SLACK_BOT_TOKEN=abcdefghijklmnop",
         ] {
             assert!(has_secret(s), "{s}");
         }
@@ -124,6 +133,10 @@ mod tests {
             "API_KEY = os.environ[\"API_KEY\"]",
             "export GITHUB_TOKEN=${GITHUB_TOKEN}",
             "if API_KEY == \"placeholder\":",
+            "PRIMARY_KEY = \"customer_id\"",
+            "CACHE_KEY=user_profile",
+            "TOKENIZER_PATH=/models/tokenizer.json",
+            "DB_PASSWORD=is required here",
             "risk-free sk-",
             "the public key is -----BEGIN PUBLIC KEY-----",
         ] {
