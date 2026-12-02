@@ -35,7 +35,8 @@ pub fn run(mut cfg: Config, text: &str) -> Result<String, String> {
         .expect("a one-message chat request always parses");
         // What a served request does before it calls an upstream: features, decision, logged score.
         let route = || {
-            let f = features(&req);
+            let mut f = features(&req);
+            f.private = crate::privacy::is_private(&req, routing);
             (
                 decide(&f, routing, cfg.server.policy, None),
                 classifier_score(&f, routing),

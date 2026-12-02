@@ -13,6 +13,30 @@ fn rule1_forced_cloud_model_routes_to_cloud() {
 }
 
 #[test]
+fn private_content_keeps_an_auto_request_local_unless_forced_or_policy_set() {
+    let private = Features {
+        needs_capabilities: true,
+        private: true,
+        ..Default::default()
+    };
+    let local = ok(Target::Local, Reason::Policy);
+    assert_eq!(route(&private, Policy::Auto, None), local);
+    assert_eq!(route(&private, Policy::Auto, Some(Target::Cloud)), local);
+    let forced = Features {
+        forced: Forced::Cloud,
+        ..private.clone()
+    };
+    assert_eq!(
+        route(&forced, Policy::Auto, None),
+        ok(Target::Cloud, Reason::Forced)
+    );
+    assert_eq!(
+        route(&private, Policy::CloudOnly, None),
+        ok(Target::Cloud, Reason::Policy)
+    );
+}
+
+#[test]
 fn rule2_cloud_pin_keeps_simple_request_on_cloud() {
     let f = Features::default();
     assert_eq!(

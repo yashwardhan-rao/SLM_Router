@@ -49,6 +49,7 @@ flowchart TD
 Notes on the diagram:
 
 - **Policy** is `auto`, `local-only` or `cloud-only`. Clients can narrow `auto` per request with `X-Router-Policy`; under `local-only` or `cloud-only`, a header naming the other policy is a 400 `policy_conflict`. A client can never loosen the config. A forced model that conflicts with the policy returns 400.
+- **Private content** (since 1.2.0): an auto-routed request with a secret in any message or tool call (an API key, a PEM private key, a `DB_PASSWORD=...` line), or a word from `routing.private_cues`, is routed as `local-only`. It never reaches the cloud, even when local fails. Turn the secret check off with `routing.detect_secrets = false`.
 - **Failover** happens only before the first byte reaches the client, so a reply is never spliced from two models. Failovers do not pin. There is no fallback from cloud to local.
 - **Circuit breaker:** after `breaker_failures` (2) consecutive unreachable or 5xx replies, local is skipped for `breaker_cooldown_ms` (30 s), then one probe is let through. It is per process and in memory.
 - **Stateful `/v1/responses` requests** (`previous_response_id`, `conversation`, `store: true`, `background: true` or an `item_reference` input) always go to cloud, because Ollama ignores those fields. See [`/v1/responses` details](#v1responses-details).
@@ -374,6 +375,8 @@ One run of `python scripts/bench.py --skip-complex` against a release build (`se
 | `routing.cue_min_chars` | 0 | Minimum message length for keyword cues to count. |
 | `routing.classifier_threshold` | calibrated (0.78) | Classifier trigger; any value above 1.0 disables it. |
 | `routing.reasoning_cues`, `routing.hint_cues` | built-in lists | Override the keyword cues. |
+| `routing.detect_secrets` | `true` | Keep an auto-routed request that holds an API key, a private key or a `NAME=secret` line on local tiers. |
+| `routing.private_cues` | `[]` | Words that keep an auto-routed request on local tiers, matched like the cues. |
 | `pricing.input_per_mtok`, `pricing.output_per_mtok` | unset (example: 0.15, 0.60 for Groq) | Cloud prices for `saved_usd`; without them it is `null`. |
 | `session.ttl_secs`, `session.max_pins` | 300, 10000 | Pin idle TTL (match `OLLAMA_KEEP_ALIVE`) and LRU bound. |
 | `log.path` | `slm-router.jsonl` | Append-only, metadata-only request log. No built-in rotation: the file is reopened on every write, so moving it aside (logrotate without `copytruncate`) is safe, and the next line starts a new file. `stats` and `report` read the whole file, so rotate a busy log. Each line also carries `classifier_score`, the Rule 5 probability (null when the classifier is disabled or the prompt is over `complex_prompt_tokens`), for tuning `classifier_threshold` on real traffic. |
@@ -520,7 +523,7 @@ Completed work is ticked below. The full release history is in [CHANGELOG.md](CH
 - [x] v1.0.0: the stable release: Ollama and Groq verified live, a measured bill, a shared request-body memory budget; semver from here on
 - [x] v1.1.0: easy install: one-line installers, a setup wizard that measures your local model, an optional cloud step with the key in `.env`, `slm-router ask`, and route headers on every reply
 
-**What 1.0 is.** One binary. Point your OpenAI SDK at it. It answers easy prompts with your local model, sends hard ones to the cheapest cloud model that can handle them, keeps every prompt on your machine when a `local-only` policy is set (by config or per request), and shows what it saved against an always-cloud baseline. In `auto` mode routing is by difficulty, not content: there is no PII or secret detection, so use `local-only` for anything sensitive.
+**What 1.0 is.** One binary. Point your OpenAI SDK at it. It answers easy prompts with your local model, sends hard ones to the cheapest cloud model that can handle them, keeps every prompt on your machine when a `local-only` policy is set (by config or per request), and shows what it saved against an always-cloud baseline. In `auto` mode routing is by difficulty. Since 1.2.0 it also keeps requests that hold a secret, or a word you list in `private_cues`, on your machine. Names, emails and other personal data are not detected, so use `local-only` for anything sensitive beyond that.
 
 | Version | Theme | Main items |
 | :--- | :--- | :--- |

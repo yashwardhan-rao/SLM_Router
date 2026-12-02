@@ -109,6 +109,17 @@ pub struct Features {
     pub last_user_text: String,
     /// Stateful `/v1/responses` fields; a tier without `stateful` would silently drop them.
     pub requires_cloud: bool,
+    /// A secret or a private cue somewhere in the request (`privacy::is_private`).
+    pub private: bool,
+}
+
+/// The policy a request routes under: private content narrows `auto` to `local-only` on an
+/// auto-routed request. A forced model, or a policy from config or header, is left as it is.
+pub fn narrowed(policy: Policy, f: &Features) -> Policy {
+    match (policy, f.forced) {
+        (Policy::Auto, Forced::Auto) if f.private => Policy::LocalOnly,
+        _ => policy,
+    }
 }
 
 pub fn decide(
@@ -117,6 +128,7 @@ pub fn decide(
     policy: Policy,
     pin: Option<usize>,
 ) -> Result<Decision, RouteError> {
+    let policy = narrowed(policy, f);
     let specs = cfg.specs();
     let specs = &specs[..];
     let alias = |local: bool| specs.iter().position(|t| t.local == local);
@@ -162,6 +174,11 @@ pub fn classifier_score(f: &Features, cfg: &RoutingConfig) -> Option<f32> {
         return None;
     }
     complexity::score_of(&f.last_user_text, cfg)
+}
+
+/// Whether `text` holds any of `cues`, matched as rule 5 matches its cues.
+pub fn has_any_cue(text: &str, cues: &[String]) -> bool {
+    complexity::has_any(text, cues)
 }
 
 /// Whether rule 5's keyword cues alone would send this message to the cloud.
