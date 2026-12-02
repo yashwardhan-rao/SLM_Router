@@ -92,6 +92,16 @@ async fn a_tier_can_be_forced_by_name() {
 }
 
 #[tokio::test]
+async fn an_unknown_tier_name_is_rejected_not_routed_as_auto() {
+    let r = rig3([Mode::Ok, Mode::Ok, Mode::Ok], |_| {}).await;
+    let mut req = user(HARD);
+    req["model"] = json!("slm-router/mdi");
+    let (status, body) = post_chat(&r.base, &req, &[]).await;
+    let code = body["error"]["code"].as_str();
+    assert_eq!((status, code), (400, Some("model_not_found")), "{body}");
+}
+
+#[tokio::test]
 async fn models_lists_tiers_and_only_aliases_that_resolve() {
     let up = fake(Mode::Ok, "top").await;
     let dir = TempDir::new();
