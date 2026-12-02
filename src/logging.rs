@@ -1,4 +1,6 @@
-//! Append-only JSONL request log. Metadata only: never prompt text, completions or keys.
+//! Append-only JSONL request log. Metadata only: never prompt text, completions or keys. The
+//! opt-in prompts file (`log.prompts_path`) uses the same writer and is the one place prompt text
+//! is written.
 
 use crate::{
     routing::{Policy, Reason, Target},
@@ -53,24 +55,44 @@ pub fn now_ms() -> u64 {
 
 pub struct Logger {
     path: PathBuf,
+    /// Owner-only on Unix when it creates the file, which then holds prompt text.
+    private: bool,
 }
 
 impl Logger {
     pub fn new(path: &str) -> Self {
-        Self { path: path.into() }
+        let private = false;
+        Self {
+            path: path.into(),
+            private,
+        }
+    }
+
+    /// A logger for a file of prompt text: owner-only on Unix from the moment it is created.
+    pub fn private(path: &str) -> Self {
+        let private = true;
+        Self {
+            path: path.into(),
+            private,
+        }
     }
 
     /// A failed write warns on stderr and never fails the request. The file is reopened on every
     /// write so moving it aside (log rotation) is safe.
     // shortcut: a blocking open + write on a tokio worker thread; move it to spawn_blocking if load grows.
-    pub fn write(&self, rec: &Record) {
+    pub fn write<T: Serialize>(&self, rec: &T) {
         let result = serde_json::to_string(rec)
             .map_err(std::io::Error::other)
             .and_then(|line| {
-                let mut f = std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(&self.path)?;
+                let mut o = std::fs::OpenOptions::new();
+                o.create(true).append(true);
+                #[cfg(unix)]
+                if self.private {
+                    std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+                }
+                #[cfg(not(unix))]
+                let _ = self.private; // Windows: the user's AppData folder is already private.
+                let mut f = o.open(&self.path)?;
                 // One write call: two writes (`writeln!`) can interleave with another request's line.
                 f.write_all(format!("{line}\n").as_bytes())
             });

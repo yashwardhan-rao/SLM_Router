@@ -193,3 +193,8 @@ max_pins = 10000
 # One JSON line per request: metadata only, never prompts, completions or keys.
 # The file only grows; there is no rotation. Read it with `slm-router stats`.
 path = "slm-router.jsonl"
+# Optional, off unless set: save each request's last user message here (JSONL, owner-only on
+# Unix), so `slm-router label cloud` can mark a bad local answer and `slm-router calibrate`
+# can tune the classifier on your own prompts. Requests that hold a secret or a private cue are
+# never saved, nor prompts longer than complex_prompt_tokens. Use an absolute path.
+# prompts_path = "/home/me/.config/slm-router/slm-router.prompts.jsonl"
