@@ -12,7 +12,10 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 - `supports_vision` on a `[[tier]]` says whether it takes images and files, apart from `supports_tools` (tools, `tool_choice`, JSON-schema output). Left out, it copies `supports_tools`, so existing configs route as before. The routing library's `Features` gains `needs_tools` and `needs_vision`.
 
+- `routing.private_cues` lists words, such as a project codename or a client's name, that keep an auto-routed request on local tiers.
+
 ### Changed
+- An auto-routed request that holds a secret is now routed as `local-only`, so it never reaches the cloud. That covers any message or tool call with an API key that has a known prefix (`sk-`, `gsk_`, `ghp_`, `AKIA`, `AIza` and others), a PEM private key, or a line such as `DB_PASSWORD=...`. Like `local-only`, it gets a 503 rather than a cloud answer when the local model is down. The log shows `policy: local-only` for it. A forced model or a policy header is left alone. Set `routing.detect_secrets = false` to route such requests as before.
 - Setup writes `supports_tools` and `supports_vision` from the model's own capabilities. Before, a local model with tools but no vision got `supports_tools = false`, so every tool request, which coding agents send on every turn, went to the cloud. Run setup again to get the new flags. Its Groq preset now says `supports_vision = false`, so a hard image request stays on a local vision model instead of getting Groq's 400.
 - Setup's "Start the router now?" now starts it in the background and gives the prompt back, instead of holding the window.
 - Re-running setup while the background router runs stops it and keeps its port, so apps keep their address.

@@ -10,6 +10,7 @@ pub mod errors;
 pub mod init;
 pub mod logging;
 pub mod login;
+pub mod privacy;
 pub mod route;
 pub mod routing;
 pub mod schema;

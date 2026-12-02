@@ -113,6 +113,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 **Policy**
 - Values: `auto` (default), `local-only`, `cloud-only`. Set in config and narrowed per request via `X-Router-Policy`. Under `auto` the header picks any policy; under `local-only` or `cloud-only` a header naming the other one is a 400 `policy_conflict`, never overridden. A header can never loosen the config.
 - Under `local-only`, capability and context rules do not push to cloud; context overflow returns 400 `context_length_exceeded`, and local failure returns 503.
+- Private content (since v1.2.0): when the effective policy is `auto` and the model is not forced, a request whose messages or tool-call arguments hold a secret (`routing.detect_secrets`, default true) or a `routing.private_cues` word routes as `local-only`, and the log records `local-only`. Secrets are a key with a known provider prefix followed by at least 16 key characters including a digit, a PEM private key, or a `NAME=value` line with an upper-case name holding KEY, SECRET, TOKEN, PASSWORD or PASSWD and a value of 8 or more non-space characters. Cues match like the rule 5 cues. Names, emails and other personal data are not detected. With no local tier, such a request is a 400 `policy_conflict`. `routing::narrowed` applies this, and `decide()` calls it, from `Features.private`.
 
 **Sessions and pinning**
 - Session id comes from `X-Session-Id` when present, otherwise a one-way hash of the system prompt plus first user message. The log records which source was used.

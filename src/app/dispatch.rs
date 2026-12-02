@@ -11,7 +11,7 @@ use super::{
 use crate::{
     errors::ApiError,
     logging::Outcome,
-    routing::{Features, Forced, Policy, Reason, classifier_score, decide},
+    routing::{Features, Forced, Policy, Reason, classifier_score, decide, narrowed},
     session::SessionSource,
     upstream::{Api, Opened, Reply},
 };
@@ -73,6 +73,8 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
     if let Some(i) = named.and_then(|n| s.ladder.iter().position(|t| t.name == n)) {
         feats.forced = Forced::Tier(i);
     }
+    // `decide` narrows too; done here as well so the log and pinning see the policy used.
+    let policy = narrowed(policy, &feats);
     let started = Instant::now();
     let decision = decide(&feats, &s.cfg.routing, policy, s.pins.get(&sid)).map_err(route_error)?;
 

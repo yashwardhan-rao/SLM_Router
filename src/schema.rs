@@ -183,5 +183,7 @@ pub fn features(r: &ChatRequest) -> Features {
         last_user_text: last_user_text.unwrap_or_default(),
         // Chat has no server-side state; `/v1/responses` sets this from `stateful`.
         requires_cloud: false,
+        // Needs the config's cues: the handler sets it with `privacy::is_private`.
+        private: false,
     }
 }
