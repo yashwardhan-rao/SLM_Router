@@ -41,6 +41,8 @@ pub struct AppState {
     pub body_budget_kib: u32,
     pub pins: PinStore,
     pub logger: Logger,
+    /// The opt-in prompts file (`log.prompts_path`).
+    pub prompts: Option<Logger>,
     pub seq: AtomicU64,
     /// The tiers, cheapest first; `cfg.routing.tiers` holds the matching specs.
     pub ladder: Vec<TierCfg>,
@@ -59,6 +61,7 @@ pub fn router(mut cfg: Config) -> Router {
             cfg.session.max_pins,
         ),
         logger: Logger::new(&cfg.log.path),
+        prompts: cfg.log.prompts_path.as_deref().map(Logger::private),
         seq: AtomicU64::new(0),
         breakers: ladder
             .iter()

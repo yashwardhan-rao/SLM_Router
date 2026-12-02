@@ -49,6 +49,7 @@ flowchart TD
 Notes on the diagram:
 
 - **Policy** is `auto`, `local-only` or `cloud-only`. Clients can narrow `auto` per request with `X-Router-Policy`; under `local-only` or `cloud-only`, a header naming the other policy is a 400 `policy_conflict`. A client can never loosen the config. A forced model that conflicts with the policy returns 400.
+- **Private content** (since 1.2.0): an auto-routed request with a secret in any message or tool call (an API key, a PEM private key, a `DB_PASSWORD=...` line), or a word from `routing.private_cues`, is routed as `local-only`. It never reaches the cloud, even when local fails. Turn the secret check off with `routing.detect_secrets = false`.
 - **Failover** happens only before the first byte reaches the client, so a reply is never spliced from two models. Failovers do not pin. There is no fallback from cloud to local.
 - **Circuit breaker:** after `breaker_failures` (2) consecutive unreachable or 5xx replies, local is skipped for `breaker_cooldown_ms` (30 s), then one probe is let through. It is per process and in memory.
 - **Stateful `/v1/responses` requests** (`previous_response_id`, `conversation`, `store: true`, `background: true` or an `item_reference` input) always go to cloud, because Ollama ignores those fields. See [`/v1/responses` details](#v1responses-details).
@@ -71,6 +72,7 @@ base_url = "https://api.groq.com/openai/v1"
 model = "openai/gpt-oss-120b"
 api_key_env = "GROQ_API_KEY"
 supports_tools = true
+supports_vision = false   # text only
 input_per_mtok = 0.15
 output_per_mtok = 0.60
 
@@ -90,8 +92,10 @@ output_per_mtok = 10.00
 ```
 
 - Each request goes to the cheapest tier the policy allows that passes the stateful, capability, context and Rule 5 checks. Hard prompts go to the cheapest `hard` tier.
+- Capabilities are two flags. `supports_tools` covers tools, `tool_choice` and JSON-schema output; `supports_vision` covers images and files. A tier without `supports_vision` copies `supports_tools`, as before 1.2.0. So a local model with tools but no vision keeps tool calls local and sends image requests up.
 - `local-only` keeps requests on `local = true` tiers. `cloud-only` keeps them off those tiers.
 - Pins and failover only move up the ladder. Each tier has its own circuit breaker; set `breaker_failures = 0` to turn it off.
+- A tier's 429 (rate limited) is relayed to the client by default. Set `failover_on_429 = true` on that tier to move the request up the ladder instead, e.g. a free-tier Groq key with a paid tier above it. It is logged as `tier_unavailable`, and a 429 never opens the breaker.
 - `slm-router/<name>` forces a tier. The `slm-router/local` and `slm-router/cloud` aliases force the cheapest local or remote tier. A tier named `local` must set `local = true`, and one named `cloud` must not.
 - Per-tier timeouts: `first_byte_timeout_ms` (default 15000 on local tiers, none on remote ones) and `read_timeout_ms` (default 120000, also how long a streaming client may stop reading). Local tiers never use an HTTP proxy.
 - **What is verified live:** Ollama and the Groq tier, by the live tests and a 160-request eval (see [Benchmarks](#benchmarks-and-evaluation)). The OpenAI `top` tier has never been called by these tests: its model id, prices and `/v1/responses` behaviour come from OpenAI's documentation, so check it with a small request before relying on it.
@@ -371,8 +375,11 @@ One run of `python scripts/bench.py --skip-complex` against a release build (`se
 | `routing.cue_min_chars` | 0 | Minimum message length for keyword cues to count. |
 | `routing.classifier_threshold` | calibrated (0.78) | Classifier trigger; any value above 1.0 disables it. |
 | `routing.reasoning_cues`, `routing.hint_cues` | built-in lists | Override the keyword cues. |
+| `routing.detect_secrets` | `true` | Keep an auto-routed request that holds an API key, a private key or a `NAME=secret` line on local tiers. |
+| `routing.private_cues` | `[]` | Words that keep an auto-routed request on local tiers, matched like the cues. |
 | `pricing.input_per_mtok`, `pricing.output_per_mtok` | unset (example: 0.15, 0.60 for Groq) | Cloud prices for `saved_usd`; without them it is `null`. |
 | `session.ttl_secs`, `session.max_pins` | 300, 10000 | Pin idle TTL (match `OLLAMA_KEEP_ALIVE`) and LRU bound. |
+| `log.prompts_path` | unset (off) | Save each request's last user message here for `slm-router label`; see [Labelling as you go](#configuration-and-cli). Never requests holding a secret or private cue. |
 | `log.path` | `slm-router.jsonl` | Append-only, metadata-only request log. No built-in rotation: the file is reopened on every write, so moving it aside (logrotate without `copytruncate`) is safe, and the next line starts a new file. `stats` and `report` read the whole file, so rotate a busy log. Each line also carries `classifier_score`, the Rule 5 probability (null when the classifier is disabled or the prompt is over `complex_prompt_tokens`), for tuning `classifier_threshold` on real traffic. |
 
 **Commands**
@@ -387,7 +394,8 @@ slm-router ask TEXT [--model auto|local|cloud|TIER] [--session ID] [--url URL]
 slm-router stats [--config FILE] [--since 24h]              # counts, % local, tokens kept local, saved USD, p50/p95,
                                                             # routing reasons, errors, client disconnects, estimated tokens
 slm-router report [--config FILE] [--since 24h] [--json]    # the same numbers as a Markdown report, or JSON
-slm-router calibrate --labels FILE [--config FILE] \
+slm-router label local|cloud [--id REQUEST_ID] [--config FILE]  # mark the newest saved prompt (log.prompts_path)
+slm-router calibrate [--labels FILE] [--config FILE] \
   [--min-local-recall 0.95 | --max-false-local 0.05]         # suggest classifier_threshold from your own labelled prompts
 slm-router setup [--path FILE] [--force]                    # interactive: pick and measure the local model, write the config
 slm-router init [--path slm-router.toml] [--force]          # write the documented example config
@@ -409,7 +417,9 @@ current                     0.781       98.7%        13.7%     92.7%
 strict (keep all)           0.945      100.0%        41.1%     80.1%
 ```
 
-Paste the value into `[routing]`; the config is never rewritten. Build the file from prompts you actually send, labelling each by whether your local model's answer was good enough. The log cannot supply them: it holds metadata only, never prompt text. Retraining the model itself still uses the Python pipeline below.
+Paste the value into `[routing]`; the config is never rewritten. Build the file from prompts you actually send, labelling each by whether your local model's answer was good enough. Retraining the model itself still uses the Python pipeline below.
+
+**Labelling as you go (since 1.2.0).** The request log holds metadata only, so it cannot supply prompts. To collect them, set `prompts_path` under `[log]` (setup leaves a commented line for it) and restart the router. It then saves each request's last user message there. It never saves requests that hold a secret or a private cue, or prompts longer than `complex_prompt_tokens`. When an answer is not good enough, run `slm-router label cloud`; when an answer the cloud gave would have been fine locally, run `slm-router label local`. Both label the newest saved prompt, or the one given with `--id`, and print it so you can check it is yours. The labels go to `slm-router.labels.jsonl` beside the config, which `slm-router calibrate` reads when you give no `--labels`.
 
 **Request headers:** `X-Session-Id` (explicit session for pinning), `X-Router-Policy` (narrow an `auto` config for one request; naming the other policy under `local-only` or `cloud-only` is a 400 `policy_conflict`), `Authorization: Bearer $ROUTER_API_KEY` (when set). The client's `Authorization` header is never forwarded upstream.
 
@@ -447,7 +457,7 @@ cargo test --release
 cargo test --test live_cloud -- --ignored --test-threads=1 --nocapture
 ```
 
-Last run: all five passed on 2026-11-28 against Groq `openai/gpt-oss-120b` and Ollama `llama3.2:1b` (v0.9.0-rc.2, 15.9 s). OpenAI `gpt-6-luna` has not had a recorded run.
+Last run: all five passed on 2026-12-02 against Groq `openai/gpt-oss-120b` and Ollama `llama3.2:1b` (the 1.2.0 branch, 14.3 s). OpenAI `gpt-6-luna` has not had a recorded run.
 
 **Reproduce the Rule 5 model.** Prompts and judge labels are tracked in `data/`; the scripts are standard-library Python.
 
@@ -474,13 +484,15 @@ The shipped corpus has 1,808 synthetic prompts generated by `gemini-3.5-flash-li
 
 ```
 src/
-  main.rs, cli.rs        serve, ask, start, stop, status, stats, report, calibrate, route, setup and init
+  main.rs, cli.rs        serve, ask, start, stop, status, stats, report, label, calibrate, route, setup and init
   serve.rs, ask.rs       the foreground server, and `ask` (streaming, or with a router of its own)
   background/, login.rs  start/stop/status in the background; the file that starts it at login
   dotenv.rs              keys from the .env next to the config; the environment wins
   setup/                 the setup wizard: Ollama model list and pull, measuring the model, the config it writes
   route.rs               offline routing decisions for benchmarks
   calibrate/, init.rs    classifier_threshold from labelled prompts; example config writer
+  label.rs               `label`: saved prompts (log.prompts_path) into the labels file calibrate reads
+  privacy.rs             secrets and private cues that keep an auto request on local tiers
   config/                typed, validated TOML config; [[tier]] ladder and legacy desugar
   schema.rs, errors.rs   request types and OpenAI-style errors
   routing/               pure decide(): tier ladder, policy, rules, complexity cues, classifier
@@ -517,7 +529,7 @@ Completed work is ticked below. The full release history is in [CHANGELOG.md](CH
 - [x] v1.0.0: the stable release: Ollama and Groq verified live, a measured bill, a shared request-body memory budget; semver from here on
 - [x] v1.1.0: easy install: one-line installers, a setup wizard that measures your local model, an optional cloud step with the key in `.env`, `slm-router ask`, and route headers on every reply
 
-**What 1.0 is.** One binary. Point your OpenAI SDK at it. It answers easy prompts with your local model, sends hard ones to the cheapest cloud model that can handle them, keeps every prompt on your machine when a `local-only` policy is set (by config or per request), and shows what it saved against an always-cloud baseline. In `auto` mode routing is by difficulty, not content: there is no PII or secret detection, so use `local-only` for anything sensitive.
+**What 1.0 is.** One binary. Point your OpenAI SDK at it. It answers easy prompts with your local model, sends hard ones to the cheapest cloud model that can handle them, keeps every prompt on your machine when a `local-only` policy is set (by config or per request), and shows what it saved against an always-cloud baseline. In `auto` mode routing is by difficulty. Since 1.2.0 it also keeps requests that hold a secret, or a word you list in `private_cues`, on your machine. Names, emails and other personal data are not detected, so use `local-only` for anything sensitive beyond that.
 
 | Version | Theme | Main items |
 | :--- | :--- | :--- |

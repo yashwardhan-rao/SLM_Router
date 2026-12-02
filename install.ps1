@@ -40,27 +40,31 @@
     if (Test-Path $exe) {
         try { $restart = [string](& $exe stop 2>&1) -match 'Stopped the router' } catch {}
     }
-    try { Move-Item $tmp $exe -Force }
-    catch {
-        Remove-Item $tmp
-        throw "Cannot replace $exe. If slm-router is running, stop it and run this again."
-    }
-    Unblock-File $exe
+    # From here on, any failure still brings back the router stopped above (old exe or new).
+    try {
+        try { Move-Item $tmp $exe -Force }
+        catch {
+            Remove-Item $tmp
+            throw "Cannot replace $exe. If slm-router is running, stop it and run this again."
+        }
+        Unblock-File $exe
 
-    # The raw registry value, so entries such as %USERPROFILE%\bin stay unexpanded.
-    $key = 'HKCU:\Environment'
-    $path = [string](Get-Item $key).GetValue('Path', '', 'DoNotExpandEnvironmentNames')
-    if (($path -split ';') -notcontains $dir) {
-        $new = (@($path.TrimEnd(';'), $dir) | Where-Object { $_ }) -join ';'
-        Set-ItemProperty $key -Name Path -Value $new -Type ExpandString
-        # Removing an unset variable makes Windows tell running programs the environment changed.
-        [Environment]::SetEnvironmentVariable('SLM_ROUTER_INSTALL', $null, 'User')
-        Write-Host "Added $dir to your PATH."
-    }
-    if (($env:Path -split ';') -notcontains $dir) { $env:Path += ";$dir" }
+        # The raw registry value, so entries such as %USERPROFILE%\bin stay unexpanded.
+        $key = 'HKCU:\Environment'
+        $path = [string](Get-Item $key).GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+        if (($path -split ';') -notcontains $dir) {
+            $new = (@($path.TrimEnd(';'), $dir) | Where-Object { $_ }) -join ';'
+            Set-ItemProperty $key -Name Path -Value $new -Type ExpandString
+            # Removing an unset variable makes Windows tell running programs the environment changed.
+            [Environment]::SetEnvironmentVariable('SLM_ROUTER_INSTALL', $null, 'User')
+            Write-Host "Added $dir to your PATH."
+        }
+        if (($env:Path -split ';') -notcontains $dir) { $env:Path += ";$dir" }
 
-    Write-Host "Installed $(& $exe --version) at $exe"
-    & $exe setup
-    # Setup may have started it already; `start` then says so and does nothing.
-    if ($restart) { & $exe start }
+        Write-Host "Installed $(& $exe --version) at $exe"
+        & $exe setup
+    } finally {
+        # Setup may have started it already; `start` then says so and does nothing.
+        if ($restart) { & $exe start }
+    }
 } catch { Write-Host "slm-router install failed: $_" -ForegroundColor Red } }

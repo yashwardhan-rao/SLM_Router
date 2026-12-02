@@ -21,6 +21,8 @@ pub struct TierCfg {
     pub local: bool,
     #[serde(default)]
     pub supports_tools: bool,
+    /// Takes images and files. Unset means the same as `supports_tools`, as before 1.2.0.
+    pub supports_vision: Option<bool>,
     pub max_context_tokens: Option<usize>,
     #[serde(default)]
     pub stateful: bool,
@@ -36,6 +38,9 @@ pub struct TierCfg {
     pub breaker_failures: u32,
     #[serde(default = "default_breaker_cooldown_ms")]
     pub breaker_cooldown_ms: u64,
+    /// Treat this tier's 429 like a 5xx: move up the ladder instead of relaying it.
+    #[serde(default)]
+    pub failover_on_429: bool,
 }
 
 /// First-byte wait for a local tier with none set: long enough for a cold model load.
@@ -48,6 +53,7 @@ impl TierCfg {
         TierSpec {
             local: self.local,
             supports_tools: self.supports_tools,
+            supports_vision: self.supports_vision.unwrap_or(self.supports_tools),
             max_context_tokens: self.max_context_tokens,
             stateful: self.stateful,
             hard: self.hard,
@@ -91,6 +97,7 @@ impl Config {
             api_key: None,
             local: ls.local,
             supports_tools: ls.supports_tools,
+            supports_vision: Some(ls.supports_vision),
             max_context_tokens: ls.max_context_tokens,
             stateful: ls.stateful,
             hard: ls.hard,
@@ -100,6 +107,7 @@ impl Config {
             read_timeout_ms: l.read_timeout_ms,
             breaker_failures: l.breaker_failures,
             breaker_cooldown_ms: l.breaker_cooldown_ms,
+            failover_on_429: false,
         };
         let cloud = TierCfg {
             name: "cloud".into(),
@@ -109,6 +117,7 @@ impl Config {
             api_key: c.api_key.clone(),
             local: cs.local,
             supports_tools: cs.supports_tools,
+            supports_vision: Some(cs.supports_vision),
             max_context_tokens: cs.max_context_tokens,
             stateful: cs.stateful,
             hard: cs.hard,
@@ -118,6 +127,7 @@ impl Config {
             read_timeout_ms: c.read_timeout_ms,
             breaker_failures: 0,
             breaker_cooldown_ms: default_breaker_cooldown_ms(),
+            failover_on_429: false,
         };
         vec![local, cloud]
     }

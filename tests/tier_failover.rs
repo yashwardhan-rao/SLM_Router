@@ -95,6 +95,26 @@ async fn an_open_circuit_on_the_last_tier_is_a_503_not_a_bypass() {
 }
 
 #[tokio::test]
+async fn a_429_moves_up_only_from_a_tier_set_to_fail_over_on_it() {
+    let r = rig3([Mode::Ok, Mode::RateLimited, Mode::Ok], |_| {}).await;
+    let (status, _) = post_chat(&r.base, &with_tools(), &[]).await;
+    assert_eq!(status, 429, "relayed unchanged by default");
+    assert_eq!(r.t[2].count(), 0);
+
+    let r = rig3([Mode::Ok, Mode::RateLimited, Mode::Ok], |c| {
+        c.tier[1].failover_on_429 = true
+    })
+    .await;
+    for _ in 0..3 {
+        let (status, body) = post_chat(&r.base, &with_tools(), &[]).await;
+        assert_eq!((status, body["model"].as_str()), (200, Some("top")));
+    }
+    assert_eq!(r.t[1].count(), 3, "a 429 never opens the breaker");
+    let l = &log_lines(&r.dir.log())[0];
+    assert_eq!(summary(l), ("top", "tier_unavailable", true));
+}
+
+#[tokio::test]
 async fn a_disabled_breaker_never_skips_its_tier() {
     let r = rig3([Mode::Ok, Mode::Status(503, "{}"), Mode::Ok], |c| {
         c.tier[1].breaker_failures = 0

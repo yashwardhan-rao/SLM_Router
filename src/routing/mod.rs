@@ -47,7 +47,8 @@ pub enum Forced {
 #[serde(rename_all = "snake_case")]
 pub enum Reason {
     LocalUnavailable,
-    /// A non-local tier was unreachable or answered 5xx, and the request moved up the ladder.
+    /// A non-local tier was unreachable, answered 5xx (or 429 with `failover_on_429`), and the
+    /// request moved up the ladder.
     TierUnavailable,
     CircuitOpen,
     Forced,
@@ -97,12 +98,28 @@ impl RouteError {
 #[derive(Debug, Clone, Default)]
 pub struct Features {
     pub forced: Forced,
-    /// Images, tools, tool_choice or JSON-schema response_format present.
+    /// `needs_tools || needs_vision`. A caller that sets only this (as before 1.2.0) needs a tier
+    /// with both.
     pub needs_capabilities: bool,
+    /// Tools, tool_choice or a JSON-schema response_format present: needs `supports_tools`.
+    pub needs_tools: bool,
+    /// Images or files in a message: needs `supports_vision`.
+    pub needs_vision: bool,
     pub est_prompt_tokens: usize,
     pub last_user_text: String,
     /// Stateful `/v1/responses` fields; a tier without `stateful` would silently drop them.
     pub requires_cloud: bool,
+    /// A secret or a private cue somewhere in the request (`privacy::is_private`).
+    pub private: bool,
+}
+
+/// The policy a request routes under: private content narrows `auto` to `local-only` on an
+/// auto-routed request. A forced model, or a policy from config or header, is left as it is.
+pub fn narrowed(policy: Policy, f: &Features) -> Policy {
+    match (policy, f.forced) {
+        (Policy::Auto, Forced::Auto) if f.private => Policy::LocalOnly,
+        _ => policy,
+    }
 }
 
 pub fn decide(
@@ -111,6 +128,7 @@ pub fn decide(
     policy: Policy,
     pin: Option<usize>,
 ) -> Result<Decision, RouteError> {
+    let policy = narrowed(policy, f);
     let specs = cfg.specs();
     let specs = &specs[..];
     let alias = |local: bool| specs.iter().position(|t| t.local == local);
@@ -156,6 +174,11 @@ pub fn classifier_score(f: &Features, cfg: &RoutingConfig) -> Option<f32> {
         return None;
     }
     complexity::score_of(&f.last_user_text, cfg)
+}
+
+/// Whether `text` holds any of `cues`, matched as rule 5 matches its cues.
+pub fn has_any_cue(text: &str, cues: &[String]) -> bool {
+    complexity::has_any(text, cues)
 }
 
 /// Whether rule 5's keyword cues alone would send this message to the cloud.

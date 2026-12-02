@@ -6,12 +6,12 @@ use super::{
     policy::{effective_policy, route_error, unsupported},
     stream,
     target::{call_up, failed},
-    telemetry::{new_record, route_headers, saved_usd, usage},
+    telemetry::{new_record, route_headers, save_prompt, saved_usd, usage},
 };
 use crate::{
     errors::ApiError,
     logging::Outcome,
-    routing::{Features, Forced, Policy, Reason, classifier_score, decide},
+    routing::{Features, Forced, Policy, Reason, classifier_score, decide, narrowed},
     session::SessionSource,
     upstream::{Api, Opened, Reply},
 };
@@ -73,6 +73,8 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
     if let Some(i) = named.and_then(|n| s.ladder.iter().position(|t| t.name == n)) {
         feats.forced = Forced::Tier(i);
     }
+    // `decide` narrows too; done here as well so the log and pinning see the policy used.
+    let policy = narrowed(policy, &feats);
     let started = Instant::now();
     let decision = decide(&feats, &s.cfg.routing, policy, s.pins.get(&sid)).map_err(route_error)?;
 
@@ -94,8 +96,10 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
 
     let (result, skipped, tier) =
         call_up(&s, &mut body, api, &mut rec, decision, &feats, policy).await;
+    // After failover, so `label` names the tier that answered.
+    save_prompt(&s, &rec, &feats);
     let local = s.ladder[tier].local;
-    if failed(&result) && (skipped || local) {
+    if failed(&result, false) && (skipped || local) {
         // A remote tier's own 5xx or 502 is relayed below; a dead local or open circuit is a 503.
         rec.status = 503;
         rec.outcome = Outcome::UpstreamError;

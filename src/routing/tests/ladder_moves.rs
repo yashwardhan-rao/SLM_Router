@@ -1,7 +1,27 @@
-//! Pins and failover moving up a `[[tier]]` ladder.
+//! Pins and failover moving up a `[[tier]]` ladder, and the tool and vision flags.
 
 use super::ladder::*;
 use super::*;
+
+#[test]
+fn tools_and_images_each_need_their_own_flag() {
+    let mut small = t(true, true, None, false, false);
+    small.supports_vision = false;
+    let tiers = vec![small, t(false, true, None, true, true)];
+    let a = Policy::Auto;
+    let need = |needs_tools, needs_vision| Features {
+        needs_capabilities: true,
+        needs_tools,
+        needs_vision,
+        ..text("hi")
+    };
+    let go_ = |f: &Features| go(tiers.clone(), f, a, None);
+    assert_eq!(go_(&need(true, false)), (0, Reason::Default));
+    assert_eq!(go_(&need(false, true)), (1, Reason::Capability));
+    assert_eq!(go_(&need(true, true)), (1, Reason::Capability));
+    // Only needs_capabilities, as a caller from before 1.2.0 sets it: both flags are needed.
+    assert_eq!(go_(&tools()), (1, Reason::Capability));
+}
 
 #[test]
 fn a_pin_holds_and_escalates_to_a_tier_that_can_serve() {

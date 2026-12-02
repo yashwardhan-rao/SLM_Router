@@ -3,7 +3,7 @@ use slm_router::{
     ask, background, calibrate,
     cli::{Cli, Command},
     config::{Config, locate},
-    logging, login, serve, setup, stats,
+    label, logging, login, serve, setup, stats,
 };
 use std::process::ExitCode;
 
@@ -96,8 +96,12 @@ async fn run(cli: Cli) -> Result<(), String> {
             max_false_local,
         } => {
             let cfg = offline_config(config.as_deref())?;
+            let labels = match labels {
+                Some(l) => l.into(),
+                None => label::labels_file(&locate::find(config.as_deref())?),
+            };
             let text = std::fs::read_to_string(&labels)
-                .map_err(|e| format!("cannot read {labels}: {e}"))?;
+                .map_err(|e| format!("cannot read {}: {e}", labels.display()))?;
             let target = match (min_local_recall, max_false_local) {
                 (Some(r), _) => calibrate::Target::MinLocalRecall(r),
                 (_, Some(f)) => calibrate::Target::MaxFalseLocal(f),
@@ -105,6 +109,16 @@ async fn run(cli: Cli) -> Result<(), String> {
             };
             let out = calibrate::threshold(&calibrate::parse(&text)?, &cfg.routing, target)?;
             println!("{}", calibrate::render(&out));
+            Ok(())
+        }
+        Command::Label { label, id, config } => {
+            let prompts = offline_config(config.as_deref())?.log.prompts_path.ok_or(
+                "prompts are not saved: set prompts_path under [log] in the config, restart the \
+                 router, then label the answers you get",
+            )?;
+            let labels = label::labels_file(&locate::find(config.as_deref())?);
+            let at = std::path::Path::new(&prompts);
+            println!("{}", label::label(at, &labels, id.as_deref(), &label)?);
             Ok(())
         }
         Command::Route { config, prompts } => {
