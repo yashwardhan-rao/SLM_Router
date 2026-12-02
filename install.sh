@@ -45,7 +45,11 @@ restart=
 if [ -x "$dir/slm-router" ] && "$dir/slm-router" stop 2>/dev/null | grep -q '^Stopped the router'; then
   restart=1
 fi
-mv -f "$tmp" "$dir/slm-router"
+if ! mv -f "$tmp" "$dir/slm-router"; then
+  # The old binary is still there: bring back the router stopped above.
+  if [ -n "$restart" ]; then "$dir/slm-router" start || true; fi
+  die "cannot replace $dir/slm-router"
+fi
 
 echo "Installed $("$dir/slm-router" --version) at $dir/slm-router"
 case ":$PATH:" in
@@ -54,7 +58,9 @@ case ":$PATH:" in
      echo "    export PATH=\"$dir:\$PATH\"" ;;
 esac
 # `curl | sh` gives the script no keyboard, so the wizard reads the terminal directly.
-if [ -t 1 ] && (exec </dev/tty) 2>/dev/null; then "$dir/slm-router" setup </dev/tty
+# A failed or interrupted setup must not skip the restart below (set -e would stop here).
+if [ -t 1 ] && (exec </dev/tty) 2>/dev/null; then
+  "$dir/slm-router" setup </dev/tty || echo "Setup did not finish; run  slm-router setup  again."
 else echo "Next, run:  slm-router setup"; fi
 # Setup may have started it already; `start` then says so and does nothing.
 if [ -n "$restart" ]; then "$dir/slm-router" start; fi
