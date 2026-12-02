@@ -165,8 +165,9 @@ cue_min_chars = 0
 # Private content. An auto-routed request is kept on local tiers, as if it had been sent with
 # X-Router-Policy: local-only, when any message or tool call in it holds:
 #   - a secret (detect_secrets): a key with a known prefix such as sk-, gsk_, ghp_, AKIA or AIza,
-#     a PEM private key, or a NAME=value line whose upper-case name holds KEY, SECRET, TOKEN or
-#     PASSWORD (e.g. DB_PASSWORD=...);
+#     a PEM private key, or a NAME=value line whose upper-case name has a SECRET, TOKEN or
+#     PASSWORD part (DB_PASSWORD=...), or a KEY part with a value of letters and digits; code
+#     such as API_KEY = os.getenv("API_KEY") does not count;
 #   - any of private_cues, matched like the cues above (e.g. a project codename or a client's name).
 # Like local-only, it then fails (503) rather than fall back to the cloud. A forced model
 # (slm-router/cloud) or a policy header is left alone. The log shows policy "local-only" for it.
