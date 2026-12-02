@@ -60,7 +60,11 @@ esac
 # `curl | sh` gives the script no keyboard, so the wizard reads the terminal directly.
 # A failed or interrupted setup must not skip the restart below (set -e would stop here).
 if [ -t 1 ] && (exec </dev/tty) 2>/dev/null; then
+  # Ctrl+C reaches this script too: the trap lets setup die but not the script. Not `trap ''`,
+  # which setup would inherit, so Ctrl+C could not end it.
+  trap ':' INT
   "$dir/slm-router" setup </dev/tty || echo "Setup did not finish; run  slm-router setup  again."
+  trap - INT
 else echo "Next, run:  slm-router setup"; fi
 # Setup may have started it already; `start` then says so and does nothing.
 if [ -n "$restart" ]; then "$dir/slm-router" start; fi
