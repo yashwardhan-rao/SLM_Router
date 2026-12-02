@@ -49,15 +49,8 @@ pub fn render(
     bind: &str,
     log: &Path,
 ) -> String {
-    // Requests with images need this flag too, so a model without vision must not claim it.
-    let (tools, why) = match (model.can("tools"), model.can("vision")) {
-        (true, true) => (true, ""),
-        (true, false) => (
-            false,
-            "  # images follow this flag too, and this model has no vision",
-        ),
-        _ => (false, "  # this model has no tool support"),
-    };
+    // Both written out: an unset supports_vision would copy supports_tools.
+    let (tools, vision) = (model.can("tools"), model.can("vision"));
     let fb = timeout_ms(m);
     // Alone, the local tier takes everything; with a cloud above it, longer prompts move up.
     let (ctx_limit, above) = match cloud {
@@ -85,6 +78,8 @@ bind = {bind}
 
 [log]
 path = {log}
+# Uncomment to save your prompts here, so `slm-router label` can mark bad local answers:
+# prompts_path = {prompts}
 
 # Measured by setup: {summary}.
 # The timeouts cover a cold load plus an answer that fills the model's {ctx}-token context.
@@ -93,12 +88,18 @@ name = "local"
 base_url = {base}
 model = {model}
 local = true
-supports_tools = {tools}{why}
+supports_tools = {tools}
+supports_vision = {vision}
 first_byte_timeout_ms = {fb}
 read_timeout_ms = {rt}
 {ctx_limit}"##,
         bind = quote(bind),
         log = quote(&log.display().to_string()),
+        prompts = quote(
+            &log.with_file_name("slm-router.prompts.jsonl")
+                .display()
+                .to_string()
+        ),
         summary = summary(m),
         ctx = m.context,
         base = quote(&format!("{ollama}/v1")),
@@ -137,10 +138,11 @@ mod tests {
         let caps = |c: &[&str]| c.iter().map(|s| s.to_string()).collect();
         let m = measured(19, 12.0, 0.8);
         let log = Path::new(r"C:\Users\a b\AppData\Roaming\slm-router\slm-router.jsonl");
-        for (have, tools) in [
-            (vec!["tools", "vision"], true),
-            (vec!["tools"], false),
-            (vec![], false),
+        for (have, tools, vision) in [
+            (vec!["tools", "vision"], true, true),
+            (vec!["tools"], true, false),
+            (vec!["vision"], false, true),
+            (vec![], false, false),
         ] {
             let model = Model {
                 name: "qwen3.8:27b".into(),
@@ -166,7 +168,11 @@ mod tests {
                 (t.model.as_str(), t.base_url.as_str()),
                 ("qwen3.8:27b", "http://127.0.0.1:11434/v1")
             );
-            assert_eq!((t.local, t.supports_tools), (true, tools), "{have:?}");
+            let s = t.spec();
+            assert_eq!(
+                (t.local, s.supports_tools, s.supports_vision),
+                (true, tools, vision)
+            );
             assert_eq!(
                 (t.first_byte_timeout_ms, t.read_timeout_ms),
                 (Some(380_000), Some(380_000))

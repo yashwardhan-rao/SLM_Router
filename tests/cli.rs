@@ -67,7 +67,7 @@ fn stats_takes_config_and_since() {
 }
 
 #[test]
-fn calibrate_takes_config_and_requires_labels() {
+fn calibrate_takes_config_and_labels() {
     let cli = parse(&["calibrate", "--labels", "f.jsonl", "--config", "c.toml"]).unwrap();
     let Command::Calibrate {
         config,
@@ -79,11 +79,16 @@ fn calibrate_takes_config_and_requires_labels() {
         panic!("expected calibrate")
     };
     assert_eq!(
-        (config.as_deref(), labels.as_str()),
-        (Some("c.toml"), "f.jsonl")
+        (config.as_deref(), labels.as_deref()),
+        (Some("c.toml"), Some("f.jsonl"))
     );
     assert_eq!((min_local_recall, max_false_local), (None, None));
-    assert!(parse(&["calibrate"]).is_err());
+    // Without --labels it reads the file `slm-router label` writes.
+    let Command::Calibrate { labels, .. } = parse(&["calibrate"]).unwrap().command else {
+        panic!("expected calibrate")
+    };
+    assert_eq!(labels, None);
+    assert!(parse(&["label", "maybe"]).is_err());
     let cli = parse(&["calibrate", "--labels", "f", "--min-local-recall", "0.95"]).unwrap();
     let Command::Calibrate {
         min_local_recall, ..

@@ -197,3 +197,41 @@ Found in the live tests of 1.1.0-rc.1 and rc.2 on 2026-11-29, or deferred from t
 - [ ] **Thinking models can come back empty.** Through the router, qwen3.5:4b can spend the whole 4096-token context thinking. The fix is a per-tier `extra_body` (e.g. `reasoning_effort = "none"`).
 - [ ] **Measuring right after use can report a 0 s load.** The `keep_alive: 0` unload may not have finished before the timed load starts, which understates the timeout setup writes. Wait in `/api/ps` until the model is gone.
 - [ ] **Not covered by any live test:** the OpenAI preset (`gpt-6.2-sol` matches OpenAI's pricing page, but has never been called), and `install.sh` on real Linux and macOS (Git Bash reports MINGW, so it needs WSL or a Mac).
+
+## Routing and product gaps (found 2026-12-02)
+
+From a review of what the router lacks. Each done item is on `feat/routing-gaps` (from `feat/background`), for 1.2.0.
+
+### Done
+- [x] **Separate tool and image flags.** `supports_vision` per tier; setup writes both. A local model with tools but no vision now keeps tool calls (every coding-agent turn) local.
+- [x] **Fail over on 429.** `failover_on_429 = true` per tier, off by default.
+- [x] **Keep private content local.** `routing.detect_secrets` (on by default) and `routing.private_cues` narrow `auto` to `local-only`.
+- [x] **Learn from real traffic.** Opt-in `log.prompts_path`, `slm-router label local|cloud`, and `calibrate` reading the labels file by default.
+
+### Follow-ups to those
+- [ ] **Ask about saving prompts in setup**, instead of a commented `prompts_path` line nobody reads.
+- [ ] **Hint after a local answer in `ask`** when prompts are saved: "Not good enough? slm-router label cloud".
+- [ ] **An `x-slm-router-request-id` reply header**, so an app can label the answer it got rather than "the newest".
+- [ ] **Tell privacy narrowing apart from a `local-only` header in the log.** Both log `policy: local-only` today. A new reason value means log schema v2.
+- [ ] **Detect personal data (emails, phone numbers), not only secrets.** Now only words listed in `private_cues` cover it.
+
+### Small
+- [ ] **`slm-router restart`.** Changing the config means `stop` and then `start`, since there is no hot reload.
+- [ ] **Logs that stop growing.** A router started at every login never trims `slm-router.jsonl` or `slm-router.out.log`, and `stats` reads the whole file. SPEC rules out built-in rotation, so this needs a decision first.
+- [ ] **`GET /health`** with each tier's breaker state, for Docker, systemd and the dashboard.
+- [ ] **Client recipes in the README:** Open WebUI, Continue, Aider and Cline (base URL plus `slm-router/auto`). Docs only.
+- [ ] **`/v1/embeddings`**, passed straight to the local tier, for apps that use one base URL for chat and embeddings. SPEC lists it as out of scope, so update SPEC too. Check first which apps really do this.
+
+### Bigger bets (SPEC's post-1.0 list, opt-in)
+- [ ] **Automatic escalation.** When the local answer looks weak, ask the next tier up, before the client sees it (non-streamed at first).
+- [ ] **A classifier that reads the whole conversation.** It scores only the last user message today, so a follow-up such as "why?" in a hard thread looks easy.
+- [ ] **A daily cloud spend cap.** After $X in a day, route as `local-only`. It needs measured spend first (see "Make money saved a real figure" above).
+
+### Anything else we may want
+- [ ] **`ask` reads stdin**, so `cat notes.md | slm-router ask "summarise this"` works.
+- [ ] **`slm-router chat`**, a multi-turn prompt in the terminal on one session.
+- [ ] **Sign the Windows binary.** SmartScreen blocks a browser download today, which hurts "easy install".
+- [ ] **More release builds:** Linux arm64 and macOS x86_64.
+- [ ] **winget and Homebrew packages.** SPEC rules them out, so this needs a decision.
+- [ ] **Anthropic `/v1/messages`**, so Claude Code could use the router. It is provider translation, which SPEC rules out and LiteLLM already does, so this needs a decision.
+- [ ] **Dashboard backend** (`/api/stats`, `/api/requests`): a friend is building the dashboard. The handoff list is shared separately; decide who writes the Rust endpoints.

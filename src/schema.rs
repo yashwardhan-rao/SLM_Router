@@ -136,7 +136,8 @@ pub fn stateful(v: &Value) -> bool {
     prev || conv || v["store"] == true || v["background"] == true || item_ref
 }
 
-fn needs_capabilities(r: &ChatRequest) -> bool {
+/// (tools, vision): tools, tool_choice or a JSON-schema response_format; images or files.
+fn needs(r: &ChatRequest) -> (bool, bool) {
     let tools = r
         .tools
         .as_ref()
@@ -150,7 +151,8 @@ fn needs_capabilities(r: &ChatRequest) -> bool {
         .response_format
         .as_ref()
         .is_some_and(|f| f["type"] == "json_schema");
-    tools || choice || schema || r.messages.iter().any(|m| has_image(&m.content))
+    let vision = r.messages.iter().any(|m| has_image(&m.content));
+    (tools || choice || schema, vision)
 }
 
 pub fn features(r: &ChatRequest) -> Features {
@@ -171,12 +173,17 @@ pub fn features(r: &ChatRequest) -> Features {
         .rev()
         .find(|m| m.role == "user")
         .map(|m| text_of(&m.content));
+    let (needs_tools, needs_vision) = needs(r);
     Features {
         forced,
-        needs_capabilities: needs_capabilities(r),
+        needs_capabilities: needs_tools || needs_vision,
+        needs_tools,
+        needs_vision,
         est_prompt_tokens: est,
         last_user_text: last_user_text.unwrap_or_default(),
         // Chat has no server-side state; `/v1/responses` sets this from `stateful`.
         requires_cloud: false,
+        // Needs the config's cues: the handler sets it with `privacy::is_private`.
+        private: false,
     }
 }

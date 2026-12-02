@@ -20,6 +20,10 @@ pub struct RoutingConfig {
     pub complexity_threshold: u32,
     /// Classifier probability at which rule 5 sends the request to the cloud; above 1.0 disables it.
     pub classifier_threshold: f32,
+    /// Keep an auto-routed request that holds a secret (an API key, a private key) on local tiers.
+    pub detect_secrets: bool,
+    /// Words that keep an auto-routed request on local tiers, matched like the cues above.
+    pub private_cues: Vec<String>,
     /// The ladder from `[[tier]]`, filled in by the config loader; empty means the legacy form.
     #[serde(skip)]
     pub tiers: Vec<super::TierSpec>,
@@ -54,6 +58,8 @@ impl Default for RoutingConfig {
             hint_cues: list(HINTS),
             complexity_threshold: 2,
             classifier_threshold: classifier::model().threshold,
+            detect_secrets: true,
+            private_cues: Vec::new(),
             tiers: Vec::new(),
         }
     }
@@ -134,6 +140,12 @@ pub(super) fn rule5(text: &str, est_prompt_tokens: usize, cfg: &RoutingConfig) -
     classifier_prob(text, cue, cfg)
         .is_some_and(|p| p >= cfg.classifier_threshold)
         .then_some(Reason::Classifier)
+}
+
+/// Whether `text` holds any of `cues`, matched as cues are.
+pub(super) fn has_any(text: &str, cues: &[String]) -> bool {
+    let ws = words(text);
+    cues.iter().any(|c| has_cue(&ws, c))
 }
 
 /// Whether rule 5's keyword cues alone send this message to the cloud.

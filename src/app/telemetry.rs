@@ -1,10 +1,11 @@
 //! Token accounting and the counterfactual cloud saving for the request log.
 
+use super::AppState;
 use crate::logging::{Outcome, Record, now_ms};
-use crate::routing::{Policy, Reason, Target};
+use crate::routing::{Features, Policy, Reason, Target};
 use crate::{config::TierCfg, schema::text_of, session::SessionSource};
 use axum::http::{HeaderMap, HeaderValue};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// (prompt, completion, estimated). Uses the upstream `usage` when present, else a chars/4 estimate.
 pub fn usage(body: &[u8], est_prompt: usize) -> (u64, u64, bool) {
@@ -60,6 +61,19 @@ pub fn route_headers(h: &mut HeaderMap, rec: &Record) {
     if let Some(v) = reason.as_str().and_then(|r| HeaderValue::from_str(r).ok()) {
         h.insert("x-slm-router-reason", v);
     }
+}
+
+/// Saves the last user message to `log.prompts_path`, for `slm-router label`. Never for a private
+/// request, and never for one too long for `calibrate` to score.
+pub fn save_prompt(s: &AppState, rec: &Record, f: &Features) {
+    let Some(prompts) = &s.prompts else { return };
+    let text = &f.last_user_text;
+    let too_long = crate::tokens::estimate(text) + 4 > s.cfg.routing.complex_prompt_tokens;
+    if f.private || text.is_empty() || too_long {
+        return;
+    }
+    let (ts, id, tier) = (rec.ts, &rec.request_id, &rec.tier);
+    prompts.write(&json!({"ts": ts, "request_id": id, "tier": tier, "prompt": text}));
 }
 
 pub fn new_record(seq: u64, session_id: String, source: SessionSource, policy: Policy) -> Record {
