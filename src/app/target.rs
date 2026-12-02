@@ -22,7 +22,8 @@ async fn attempt(
         return (Err(Unreachable("circuit open".into())), true);
     }
     let result = call(s, body, api, tier).await;
-    breaker.record(!failed(&result), Instant::now());
+    // A 429 means the tier is alive, so it never counts toward the breaker.
+    breaker.record(!failed(&result, false), Instant::now());
     (result, false)
 }
 
@@ -42,7 +43,7 @@ pub async fn call_up(
     let (mut result, mut skipped) = attempt(s, body, api, tier).await;
     // Failover only for routed requests: a forced tier must not leak elsewhere. No byte has
     // reached the client yet, so switching tiers is still invisible to it. Up the ladder only.
-    while failed(&result) && decision.reason != Reason::Forced {
+    while failed(&result, s.ladder[tier].failover_on_429) && decision.reason != Reason::Forced {
         let Some(next) = next_up(&specs, tier, feats, policy) else {
             break;
         };
@@ -62,10 +63,11 @@ pub async fn call_up(
     (result, skipped, tier)
 }
 
-/// Unreachable or 5xx. A 4xx or a stream that dies later means the tier is alive.
-pub fn failed(r: &Result<Opened, Unreachable>) -> bool {
+/// Unreachable or 5xx, or a 429 when `on_429` (the tier's `failover_on_429`). Any other 4xx, or a
+/// stream that dies later, means the tier is alive.
+pub fn failed(r: &Result<Opened, Unreachable>, on_429: bool) -> bool {
     match r {
-        Ok(Opened::Full(reply)) => reply.status >= 500,
+        Ok(Opened::Full(reply)) => reply.status >= 500 || (on_429 && reply.status == 429),
         Ok(Opened::Stream(_)) => false,
         Err(_) => true,
     }

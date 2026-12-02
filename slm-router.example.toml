@@ -40,9 +40,11 @@ request_stream_usage = true
 # replace [local], [cloud] and [pricing] with a [[tier]] list, cheapest first (README has a full
 # example). Per tier: name, base_url, model, api_key_env, local, supports_tools,
 # max_context_tokens, stateful, hard, input_per_mtok + output_per_mtok, first_byte_timeout_ms,
-# read_timeout_ms, breaker_failures (0 disables), breaker_cooldown_ms. A tier named "local" must
-# set local = true, and one named "cloud" must not. With [[tier]], the [routing] keys
-# local_supports_tools and local_max_context_tokens are ignored; set them on each tier.
+# read_timeout_ms, breaker_failures (0 disables), breaker_cooldown_ms, failover_on_429. A tier
+# named "local" must set local = true, and one named "cloud" must not. With [[tier]], the [routing]
+# keys local_supports_tools and local_max_context_tokens are ignored; set them on each tier.
+# failover_on_429 = true moves a request up the ladder when that tier answers 429 (rate limited),
+# instead of relaying the 429; useful on a free-tier key with a paid tier above it. Default: false.
 #
 # Presets to copy from. Prices are USD per million tokens, standard tier, as listed on each
 # provider's pricing page on 2026-11-28. Providers change prices: check before trusting `saved_usd`.

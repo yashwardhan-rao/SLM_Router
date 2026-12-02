@@ -92,6 +92,7 @@ output_per_mtok = 10.00
 - Each request goes to the cheapest tier the policy allows that passes the stateful, capability, context and Rule 5 checks. Hard prompts go to the cheapest `hard` tier.
 - `local-only` keeps requests on `local = true` tiers. `cloud-only` keeps them off those tiers.
 - Pins and failover only move up the ladder. Each tier has its own circuit breaker; set `breaker_failures = 0` to turn it off.
+- A tier's 429 (rate limited) is relayed to the client by default. Set `failover_on_429 = true` on that tier to move the request up the ladder instead, e.g. a free-tier Groq key with a paid tier above it. It is logged as `tier_unavailable`, and a 429 never opens the breaker.
 - `slm-router/<name>` forces a tier. The `slm-router/local` and `slm-router/cloud` aliases force the cheapest local or remote tier. A tier named `local` must set `local = true`, and one named `cloud` must not.
 - Per-tier timeouts: `first_byte_timeout_ms` (default 15000 on local tiers, none on remote ones) and `read_timeout_ms` (default 120000, also how long a streaming client may stop reading). Local tiers never use an HTTP proxy.
 - **What is verified live:** Ollama and the Groq tier, by the live tests and a 160-request eval (see [Benchmarks](#benchmarks-and-evaluation)). The OpenAI `top` tier has never been called by these tests: its model id, prices and `/v1/responses` behaviour come from OpenAI's documentation, so check it with a small request before relying on it.
