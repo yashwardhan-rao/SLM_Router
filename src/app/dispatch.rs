@@ -11,7 +11,7 @@ use super::{
 use crate::{
     errors::ApiError,
     logging::Outcome,
-    routing::{Features, Forced, Policy, Reason, classifier_score, decide, narrowed},
+    routing::{Features, Forced, Policy, Reason, RouteError, classifier_score, decide, narrowed},
     session::SessionSource,
     upstream::{Api, Opened, Reply},
 };
@@ -70,8 +70,15 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
     let named = body["model"]
         .as_str()
         .and_then(|m| m.strip_prefix("slm-router/"));
-    if let Some(i) = named.and_then(|n| s.ladder.iter().position(|t| t.name == n)) {
-        feats.forced = Forced::Tier(i);
+    if let Some(n) = named {
+        match s.ladder.iter().position(|t| t.name == n) {
+            Some(i) => feats.forced = Forced::Tier(i),
+            // A typo such as `slm-router/locl` must fail, not quietly route as auto.
+            None if !matches!(n, "auto" | "local" | "cloud") => {
+                return Err(route_error(RouteError::NoSuchTier));
+            }
+            None => {}
+        }
     }
     // `decide` narrows too; done here as well so the log and pinning see the policy used.
     let policy = narrowed(policy, &feats);
