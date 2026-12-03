@@ -232,16 +232,19 @@ Run one command. It stops the router, stops it starting at login, and removes th
 On Windows, in PowerShell 5.1 or 7:
 
 ```powershell
-irm https://github.com/yashwardhan-rao/SLM_Router/releases/latest/download/uninstall.ps1 | iex
+irm https://raw.githubusercontent.com/yashwardhan-rao/SLM_Router/main/uninstall.ps1 | iex
 ```
 
 On macOS or Linux (if you installed with `SLM_ROUTER_INSTALL_DIR`, set it here too, as `| SLM_ROUTER_INSTALL_DIR=... sh`):
 
 ```sh
-curl -fsSL https://github.com/yashwardhan-rao/SLM_Router/releases/latest/download/uninstall.sh | sh
+curl -fsSL https://raw.githubusercontent.com/yashwardhan-rao/SLM_Router/main/uninstall.sh | sh
 ```
 
-The scripts ship from 1.2.0 on and also remove 1.1.0. Ollama and its models are separate, so they stay.
+These links take the scripts from the main branch, because no release has them yet. They remove 1.1.0 too. Ollama and its models are separate, so they stay.
+
+<!-- shortcut: these links serve whatever is on main; once 1.2.0 ships, switch them to releases/latest/download/ like the installers. -->
+
 
 ### Docker and systemd
 
