@@ -68,6 +68,8 @@ async fn picks_an_installed_model_measures_it_and_writes_a_config_that_loads() {
         ("qwen3.5:4b", format!("{base}/v1"))
     );
     assert!(t.local && t.supports_tools);
+    // A thinking model: setup turns its thinking off.
+    assert_eq!(t.reasoning_effort.as_deref(), Some("none"));
     // 4096 tokens at 220 tokens/s is 18.6 s, rounded up to 20 s.
     assert_eq!(t.first_byte_timeout_ms, Some(20_000));
     assert!(

@@ -41,6 +41,8 @@ pub struct TierCfg {
     /// Treat this tier's 429 like a 5xx: move up the ladder instead of relaying it.
     #[serde(default)]
     pub failover_on_429: bool,
+    /// Sent when the client sets no reasoning effort of its own; "none" turns thinking off.
+    pub reasoning_effort: Option<String>,
 }
 
 /// First-byte wait for a local tier with none set: long enough for a cold model load.
@@ -108,6 +110,7 @@ impl Config {
             breaker_failures: l.breaker_failures,
             breaker_cooldown_ms: l.breaker_cooldown_ms,
             failover_on_429: false,
+            reasoning_effort: None,
         };
         let cloud = TierCfg {
             name: "cloud".into(),
@@ -128,6 +131,7 @@ impl Config {
             breaker_failures: 0,
             breaker_cooldown_ms: default_breaker_cooldown_ms(),
             failover_on_429: false,
+            reasoning_effort: None,
         };
         vec![local, cloud]
     }
