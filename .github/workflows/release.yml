@@ -16,7 +16,7 @@ jobs:
             asset: slm-router-linux-x86_64
             bin: slm-router
             # Uploaded once, next to the binaries they download.
-            extra: install.sh install.ps1
+            extra: install.sh install.ps1 uninstall.sh uninstall.ps1
           - os: windows-latest
             asset: slm-router-windows-x86_64.exe
             bin: slm-router.exe
