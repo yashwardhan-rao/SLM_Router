@@ -51,6 +51,14 @@ pub fn render(
 ) -> String {
     // Both written out: an unset supports_vision would copy supports_tools.
     let (tools, vision) = (model.can("tools"), model.can("vision"));
+    // Measured on Ollama 0.40: "Say hi in 3 words" took 29 s with thinking and 0.2 s without.
+    let think = match model.can("thinking") {
+        true => {
+            "# It thinks before answering; \"none\" turns that off for quick replies. \
+                 Delete the line to keep it on.\nreasoning_effort = \"none\"\n"
+        }
+        false => "",
+    };
     let fb = timeout_ms(m);
     // Alone, the local tier takes everything; with a cloud above it, longer prompts move up.
     let (ctx_limit, above) = match cloud {
@@ -92,7 +100,7 @@ supports_tools = {tools}
 supports_vision = {vision}
 first_byte_timeout_ms = {fb}
 read_timeout_ms = {rt}
-{ctx_limit}"##,
+{think}{ctx_limit}"##,
         bind = quote(bind),
         log = quote(&log.display().to_string()),
         prompts = quote(
@@ -142,6 +150,7 @@ mod tests {
             (vec!["tools", "vision"], true, true),
             (vec!["tools"], true, false),
             (vec!["vision"], false, true),
+            (vec!["thinking"], false, false),
             (vec![], false, false),
         ] {
             let model = Model {
@@ -173,6 +182,8 @@ mod tests {
                 (t.local, s.supports_tools, s.supports_vision),
                 (true, tools, vision)
             );
+            let think = have.contains(&"thinking").then_some("none");
+            assert_eq!(t.reasoning_effort.as_deref(), think);
             assert_eq!(
                 (t.first_byte_timeout_ms, t.read_timeout_ms),
                 (Some(380_000), Some(380_000))

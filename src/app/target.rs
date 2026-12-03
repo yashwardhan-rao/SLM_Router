@@ -5,7 +5,7 @@ use crate::{
     routing::{Decision, Features, Policy, Reason, next_up},
     upstream::{Api, Opened, Unreachable, open_stream, post_json},
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::time::Instant;
 
 /// Calls ladder tier `tier`; one behind an open circuit is skipped (`true`) and reported
@@ -16,10 +16,14 @@ async fn attempt(
     body: &mut Value,
     api: Api,
     tier: usize,
+    own_effort: bool,
 ) -> (Result<Opened, Unreachable>, bool) {
     let breaker = &s.breakers[tier];
     if !breaker.allow(Instant::now()) {
         return (Err(Unreachable("circuit open".into())), true);
+    }
+    if !own_effort {
+        set_effort(body, api, s.ladder[tier].reasoning_effort.as_deref());
     }
     let result = call(s, body, api, tier).await;
     // A 429 means the tier is alive, so it never counts toward the breaker.
@@ -40,7 +44,9 @@ pub async fn call_up(
 ) -> (Result<Opened, Unreachable>, bool, usize) {
     let specs = s.cfg.routing.specs();
     let mut tier = decision.tier;
-    let (mut result, mut skipped) = attempt(s, body, api, tier).await;
+    // A client that sets reasoning itself, in either API's form, keeps it on every tier.
+    let own = body.get("reasoning_effort").is_some() || body.get("reasoning").is_some();
+    let (mut result, mut skipped) = attempt(s, body, api, tier, own).await;
     // Failover only for routed requests: a forced tier must not leak elsewhere. No byte has
     // reached the client yet, so switching tiers is still invisible to it. Up the ladder only.
     while failed(&result, s.ladder[tier].failover_on_429) && decision.reason != Reason::Forced {
@@ -58,9 +64,24 @@ pub async fn call_up(
         }
         tier = next;
         (rec.target, rec.tier) = (specs[tier].target(), s.ladder[tier].name.clone());
-        (result, skipped) = attempt(s, body, api, tier).await;
+        (result, skipped) = attempt(s, body, api, tier, own).await;
     }
     (result, skipped, tier)
+}
+
+/// Sets the tier's `reasoning_effort` in `api`'s form, or removes it for a tier with none, so a
+/// failover never carries the previous tier's (say "none") to a model that rejects it.
+fn set_effort(body: &mut Value, api: Api, effort: Option<&str>) {
+    let (key, value) = match api {
+        Api::Chat => ("reasoning_effort", effort.map(Value::from)),
+        Api::Responses => ("reasoning", effort.map(|e| json!({ "effort": e }))),
+    };
+    if let Some(o) = body.as_object_mut() {
+        match value {
+            Some(v) => o.insert(key.into(), v),
+            None => o.remove(key),
+        };
+    }
 }
 
 /// Unreachable or 5xx, or a 429 when `on_429` (the tier's `failover_on_429`). Any other 4xx, or a
