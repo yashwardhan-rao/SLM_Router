@@ -4,6 +4,10 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+## [1.2.0-rc.1] - 2026-12-03
+
+Release candidate for 1.2.0: the background router, thinking turned off on local thinking models, private-content routing, and uninstall scripts. Install it with the one-liner, pinned to this release, to try it before 1.2.0 is final. `latest` still points to 1.1.0.
+
 ### Added
 - `reasoning_effort` on a `[[tier]]` is sent to that tier when the client sets no reasoning effort of its own, and setup writes `reasoning_effort = "none"` for a local model that thinks. Before, a thinking model like `qwen3.5:4b` reasoned at length before every answer: "what is the OSI model" took 17.2 s through `slm-router ask`, and now takes 6.8 s. On failover the key is replaced or removed, so local's `"none"` never reaches a cloud model that rejects it, as Groq's `gpt-oss-120b` does. An unknown value is a config error, because Ollama ignores it silently. Run setup again, or add the line, to turn it on for an existing config.
 - `slm-router start`, `stop` and `status` run the router in the background, so no window has to stay open. `start` checks the config and keys in your window first, then returns once the router answers. Its output goes to `slm-router.out.log` next to the config.
@@ -238,7 +242,8 @@ Release candidate for 1.0.0. It replaces the 0.7.0, 0.8.0 and 1.0.0 version numb
 - One metadata-only JSONL log line per request, and `slm-router stats [--since]`.
 - `slm-router.example.toml`, CI (fmt, clippy, tests) and `scripts/bench.py`.
 
-[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.2.0-rc.1...HEAD
+[1.2.0-rc.1]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.1.0...v1.2.0-rc.1
 [1.1.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.0.0...v1.1.0
 [1.1.0-rc.2]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.1.0-rc.1...v1.1.0-rc.2
 [1.1.0-rc.1]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.0.0...v1.1.0-rc.1
