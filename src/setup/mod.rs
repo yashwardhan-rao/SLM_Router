@@ -87,10 +87,8 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
         if model.can("thinking") {
             say!(
                 out,
-                "It thinks before it answers. Through the router that stays on, so real answers take \
-                       longer than this, and one can spend the whole {}-token context thinking and come back \
-                       empty. For quick answers, pick a model without \"thinking\".",
-                m.context
+                "It thinks before it answers, which can take far longer than the answer itself. The \
+                 config turns that off (reasoning_effort = \"none\"); delete that line to keep it on."
             );
         }
         let spills = m.gpu_share > 0.001 && m.gpu_share < 0.999;
