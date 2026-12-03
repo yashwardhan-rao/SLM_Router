@@ -98,6 +98,7 @@ pub async fn ask(
                     return Err(format!("the answer broke off: {m}"));
                 }
                 shown.delta(out, &v["choices"][0]["delta"]);
+                shown.cut |= v["choices"][0]["finish_reason"] == "length";
             }
         }
     } else {
@@ -107,6 +108,7 @@ pub async fn ask(
             out,
             v["choices"][0]["message"]["content"].as_str().unwrap_or(""),
         );
+        shown.cut = v["choices"][0]["finish_reason"] == "length";
     }
     shown.end(out);
     let secs = started.elapsed().as_secs_f64();
@@ -129,6 +131,8 @@ struct Shown {
     text: bool,
     thinking: bool,
     line_open: bool,
+    /// The upstream stopped at its output limit (`finish_reason: "length"`), mid-answer.
+    cut: bool,
 }
 
 impl Shown {
@@ -159,6 +163,12 @@ impl Shown {
             );
         } else if self.line_open {
             let _ = writeln!(out);
+        }
+        if self.cut {
+            let _ = writeln!(
+                out,
+                "(cut off: the model reached its output limit; raise max_completion_tokens on that tier)"
+            );
         }
     }
 }

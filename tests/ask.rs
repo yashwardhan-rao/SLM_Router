@@ -100,6 +100,22 @@ async fn ask_prints_a_streamed_answer_and_reports_a_stream_that_dies() {
 }
 
 #[tokio::test]
+async fn ask_says_when_an_answer_was_cut_off_at_the_output_limit() {
+    const CUT: &str =
+        r#"{"choices":[{"delta":{"content":"Is the problem"},"finish_reason":"length"}]}"#;
+    let r = rig(Mode::Sse(&[CUT]), Mode::Ok, |_| {}).await;
+    let out = asked(&r.base, None, "auto", None).await.unwrap();
+    assert!(
+        out.starts_with("Is the problem\n(cut off: the model reached its output limit"),
+        "{out}"
+    );
+    // A normal end says nothing of the kind.
+    let r = rig(Mode::Sse(&[HELLO]), Mode::Ok, |_| {}).await;
+    let out = asked(&r.base, None, "auto", None).await.unwrap();
+    assert!(!out.contains("cut off"), "{out}");
+}
+
+#[tokio::test]
 async fn ask_flags_a_failover() {
     let r = rig(Mode::Status(500, "boom"), Mode::Ok, |_| {}).await;
     let out = asked(&r.base, None, "auto", None).await.unwrap();
