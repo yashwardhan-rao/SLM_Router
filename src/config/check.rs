@@ -3,6 +3,9 @@
 use super::Config;
 use std::collections::HashSet;
 
+/// The reasoning efforts OpenAI and Ollama accept.
+const EFFORTS: [&str; 6] = ["none", "minimal", "low", "medium", "high", "xhigh"];
+
 fn check_price(what: &str, p: Option<f64>) -> Result<(), String> {
     match p {
         Some(v) if !(v.is_finite() && v >= 0.0) => Err(format!("{what} must be a number >= 0")),
@@ -55,6 +58,15 @@ pub(super) fn shape(cfg: &Config) -> Result<(), String> {
         }
         check_price(&format!("tier {n:?} input_per_mtok"), t.input_per_mtok)?;
         check_price(&format!("tier {n:?} output_per_mtok"), t.output_per_mtok)?;
+        // Ollama ignores a value it does not know, so a typo would silently leave thinking on.
+        if let Some(e) = &t.reasoning_effort
+            && !EFFORTS.contains(&e.as_str())
+        {
+            return Err(format!(
+                "tier {n:?}: reasoning_effort {e:?} must be one of {}",
+                EFFORTS.join(", ")
+            ));
+        }
     }
     for t in cfg.ladder() {
         if t.first_byte_timeout_ms == Some(0) || t.read_timeout_ms == Some(0) {

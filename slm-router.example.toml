@@ -46,6 +46,9 @@ request_stream_usage = true
 # keys local_supports_tools and local_max_context_tokens are ignored; set them on each tier.
 # failover_on_429 = true moves a request up the ladder when that tier answers 429 (rate limited),
 # instead of relaying the 429; useful on a free-tier key with a paid tier above it. Default: false.
+# reasoning_effort (none, minimal, low, medium, high, xhigh) is sent to that tier when the client
+# sets none of its own; "none" turns a local thinking model's thinking off, often several times
+# faster. Leave it off a tier whose model rejects the value (Groq's gpt-oss-120b rejects "none").
 #
 # Presets to copy from. Prices are USD per million tokens, standard tier, as listed on each
 # provider's pricing page on 2026-11-28. Providers change prices: check before trusting `saved_usd`.
