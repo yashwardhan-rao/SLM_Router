@@ -49,6 +49,9 @@ request_stream_usage = true
 # reasoning_effort (none, minimal, low, medium, high, xhigh) is sent to that tier when the client
 # sets none of its own; "none" turns a local thinking model's thinking off, often several times
 # faster. Leave it off a tier whose model rejects the value (Groq's gpt-oss-120b rejects "none").
+# max_completion_tokens is that tier's output limit, sent the same way (as max_output_tokens on
+# /v1/responses). Without one, Groq stops gpt-oss-120b at 3072 tokens, hidden thinking included,
+# so long answers end mid-sentence. It is a ceiling, not a target. Ollama ignores it on chat.
 #
 # Presets to copy from. Prices are USD per million tokens, standard tier, as listed on each
 # provider's pricing page on 2026-11-28. Providers change prices: check before trusting `saved_usd`.
@@ -71,6 +74,7 @@ request_stream_usage = true
 # supports_vision = false
 # input_per_mtok = 0.15
 # output_per_mtok = 0.60
+# max_completion_tokens = 16384
 #
 # # OpenAI (the top tier: stateful, so /v1/responses chains work; developers.openai.com/api/docs/pricing)
 # # gpt-6.2-sol is a reasoning model: clients should omit `temperature` and `top_p`, and send tool

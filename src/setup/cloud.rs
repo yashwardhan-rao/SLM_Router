@@ -35,7 +35,9 @@ const PRESETS: [Preset; 2] = [
         about: "openai/gpt-oss-120b, fast, text only; $0.15 in, $0.60 out per million tokens",
         extra: "# Text only: it rejects images with a 400.\n\
                 supports_tools = true\nsupports_vision = false\nhard = true\n\
-                input_per_mtok = 0.15\noutput_per_mtok = 0.60\n",
+                input_per_mtok = 0.15\noutput_per_mtok = 0.60\n\
+                # Groq cuts answers off at 3072 tokens (thinking included) unless asked for more.\n\
+                max_completion_tokens = 16384\n",
     },
     Preset {
         label: "OpenAI",
@@ -185,6 +187,9 @@ mod tests {
             assert_eq!((t.name.as_str(), t.local, t.hard), ("cloud", false, true));
             assert_eq!(t.api_key_env.as_deref(), Some(p.key_env));
             assert!(t.pricing().is_some(), "{text}");
+            // Without it, Groq cuts answers off at 3072 tokens.
+            let limit = (p.label == "Groq").then_some(16384);
+            assert_eq!(t.max_completion_tokens, limit, "{text}");
         }
     }
 }

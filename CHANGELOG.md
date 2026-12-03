@@ -4,6 +4,10 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Added
+- `max_completion_tokens` on a `[[tier]]` sets that tier's output limit when the client sets none, and setup's Groq preset writes 16384. Before, Groq applied its own default of 3072 tokens, hidden reasoning included, so long cloud answers ended mid-sentence: "what is the OSI model in detail step by step" stopped at exactly 3072 tokens, while the full answer needed 3162. The limit is a ceiling, not a target, and Groq does not count it against a free key's tokens-per-minute. Like `reasoning_effort`, it is replaced or removed on failover. Run setup again, or add the line to your Groq tier, to get it.
+- `slm-router ask` says `(cut off: ...)` when an answer stops at the model's output limit, instead of ending silently mid-sentence.
+
 ## [1.2.0-rc.1] - 2026-12-03
 
 Release candidate for 1.2.0: the background router, thinking turned off on local thinking models, private-content routing, and uninstall scripts. Install it with the one-liner, pinned to this release, to try it before 1.2.0 is final. `latest` still points to 1.1.0.
