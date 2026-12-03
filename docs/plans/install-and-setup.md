@@ -176,7 +176,7 @@ Before writing any code I'll ask you about the branch. New work goes on its own 
 
 Found in the live tests of 1.1.0-rc.1 and rc.2 on 2026-11-29, or deferred from this plan. Most important first.
 
-- [ ] **Uninstall scripts** (the user marked this as important). Ship `uninstall.ps1` and `uninstall.sh` next to the installers, used the same way (`irm .../uninstall.ps1 | iex`). They:
+- [x] **Uninstall scripts** (the user marked this as important). Done for 1.2.0. On Windows the script kills the router itself (only processes running the installed exe) instead of calling `stop`, which is a hard kill there anyway: that works with 1.1.0, which has no `stop`, and frees the exe from a router running in a window. Both scripts delete the login file directly, so it goes even when the binary is already gone. Ship `uninstall.ps1` and `uninstall.sh` next to the installers, used the same way (`irm .../uninstall.ps1 | iex`). They:
   - stop a background router first (`slm-router stop --at-login`), which also removes the login file
   - remove the binary folder (`%LOCALAPPDATA%\Programs\slm-router`, or `~/.local/bin/slm-router`)
   - remove the PATH entry the installer added

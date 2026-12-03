@@ -21,12 +21,14 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
       # Every release ships these, and every install runs them.
-      - run: shellcheck install.sh
+      - run: shellcheck install.sh uninstall.sh
       - shell: pwsh
         run: |
-          $errs = $null
-          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/install.ps1", [ref]$null, [ref]$errs)
-          if ($errs) { $errs; exit 1 }
+          foreach ($f in 'install.ps1', 'uninstall.ps1') {
+            $errs = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/$f", [ref]$null, [ref]$errs)
+            if ($errs) { $errs; exit 1 }
+          }
 
   audit:
     runs-on: ubuntu-latest

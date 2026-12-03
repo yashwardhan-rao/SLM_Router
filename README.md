@@ -122,6 +122,7 @@ curl -fsSL https://github.com/yashwardhan-rao/SLM_Router/releases/latest/downloa
 - **Pin a release:** set `SLM_ROUTER_VERSION`, e.g. `v1.1.0`. In PowerShell, set it first with `$env:SLM_ROUTER_VERSION = 'v1.1.0'`; in sh, put it on the `sh` side of the pipe (`| SLM_ROUTER_VERSION=v1.1.0 sh`).
 - **Install location:** on Windows the binary goes to `%LOCALAPPDATA%\Programs\slm-router`. Elsewhere it goes to `~/.local/bin`; set `SLM_ROUTER_INSTALL_DIR` to change that.
 - **Upgrade:** run the same command again.
+- **Uninstall:** see [Uninstall](#uninstall).
 
 To install by hand instead, download `slm-router-windows-x86_64.exe`, `slm-router-linux-x86_64` or `slm-router-macos-aarch64` from the [latest release](https://github.com/yashwardhan-rao/SLM_Router/releases/latest), with its `.sha256`, and rename it to `slm-router` (`slm-router.exe` on Windows).
 - **Linux and macOS:** run `chmod +x slm-router`.
@@ -223,6 +224,24 @@ print(reply.model, reply.choices[0].message.content)
 ```sh
 slm-router stats --since 24h
 ```
+
+### Uninstall
+
+Run one command. It stops the router, stops it starting at login, and removes the binary. On Windows it also removes the binary's PATH entry. Then it asks whether to delete your settings folder as well, which holds the config, your cloud API key and the logs. The default is to keep it.
+
+On Windows, in PowerShell 5.1 or 7:
+
+```powershell
+irm https://github.com/yashwardhan-rao/SLM_Router/releases/latest/download/uninstall.ps1 | iex
+```
+
+On macOS or Linux (if you installed with `SLM_ROUTER_INSTALL_DIR`, set it here too, as `| SLM_ROUTER_INSTALL_DIR=... sh`):
+
+```sh
+curl -fsSL https://github.com/yashwardhan-rao/SLM_Router/releases/latest/download/uninstall.sh | sh
+```
+
+The scripts ship from 1.2.0 on and also remove 1.1.0. Ollama and its models are separate, so they stay.
 
 ### Docker and systemd
 
@@ -508,6 +527,7 @@ data/                    rule5_prompts.jsonl, rule5_labels.jsonl
 tests/                   integration tests against fake upstreams, eval and parity fixtures
 Dockerfile, contrib/     container image and example systemd unit
 install.ps1, install.sh  one-line installers, attached to each release
+uninstall.ps1, .sh       their undo, attached the same way
 ```
 
 ## Roadmap

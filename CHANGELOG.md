@@ -7,6 +7,7 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 ### Added
 - `slm-router start`, `stop` and `status` run the router in the background, so no window has to stay open. `start` checks the config and keys in your window first, then returns once the router answers. Its output goes to `slm-router.out.log` next to the config.
 - `slm-router start --at-login` also starts the router every time you log in, and `stop --at-login` undoes it. Setup offers this too, defaulting to no. It writes one small file: a `.cmd` in the Startup folder on Windows, a LaunchAgent on macOS, or an XDG autostart entry on Linux desktops.
+- Uninstall scripts, `uninstall.ps1` and `uninstall.sh`, run the same way as the installers. They stop the router, remove the login file, the binary and (on Windows) its PATH entry, and ask before deleting the settings folder, which holds the API key. Before, removing it meant finding each of those by hand. They also remove 1.1.0.
 - `slm-router ask` works with no router running: it starts one just for that question (it loads the model first), answers, and exits.
 - `failover_on_429 = true` on a `[[tier]]` moves a request up the ladder when that tier is rate limited (429), instead of relaying the 429. It is off by default, so nothing changes unless you set it. An unpaced eval on Groq's free tier got 429 on 24 of 71 cloud requests; with a paid tier above it, those now get an answer.
 
