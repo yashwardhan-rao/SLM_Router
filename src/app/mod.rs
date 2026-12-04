@@ -1,6 +1,7 @@
 //! The axum application: bearer auth, `/v1/models`, `/v1/chat/completions`, `/v1/responses`.
 
 mod chat;
+mod defaults;
 mod dispatch;
 mod guard;
 mod limit;

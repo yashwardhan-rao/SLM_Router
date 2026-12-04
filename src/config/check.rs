@@ -67,6 +67,9 @@ pub(super) fn shape(cfg: &Config) -> Result<(), String> {
                 EFFORTS.join(", ")
             ));
         }
+        if t.max_completion_tokens == Some(0) {
+            return Err(format!("tier {n:?}: max_completion_tokens must be > 0"));
+        }
     }
     for t in cfg.ladder() {
         if t.first_byte_timeout_ms == Some(0) || t.read_timeout_ms == Some(0) {
