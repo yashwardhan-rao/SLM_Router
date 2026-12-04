@@ -43,6 +43,8 @@ pub struct TierCfg {
     pub failover_on_429: bool,
     /// Sent when the client sets no reasoning effort of its own; "none" turns thinking off.
     pub reasoning_effort: Option<String>,
+    /// Sent when the client sets no output limit of its own; Groq stops at 3072 tokens without.
+    pub max_completion_tokens: Option<u64>,
 }
 
 /// First-byte wait for a local tier with none set: long enough for a cold model load.
@@ -111,6 +113,7 @@ impl Config {
             breaker_cooldown_ms: l.breaker_cooldown_ms,
             failover_on_429: false,
             reasoning_effort: None,
+            max_completion_tokens: None,
         };
         let cloud = TierCfg {
             name: "cloud".into(),
@@ -132,6 +135,7 @@ impl Config {
             breaker_cooldown_ms: default_breaker_cooldown_ms(),
             failover_on_429: false,
             reasoning_effort: None,
+            max_completion_tokens: None,
         };
         vec![local, cloud]
     }
