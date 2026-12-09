@@ -1,6 +1,6 @@
 # SLM_Router
 
-Headless, OpenAI-compatible LLM router. Routes each `/v1/chat/completions` request to a local Ollama model or a cloud model based on complexity and policy. Both targets speak OpenAI-compatible `/v1/chat/completions`, so there is no provider translation layer. Backend only: no UI, no dashboard.
+Headless, OpenAI-compatible LLM router. Routes each `/v1/chat/completions` request to a local Ollama model or a cloud model based on complexity and policy. Both targets speak OpenAI-compatible `/v1/chat/completions`, so there is no provider translation layer. The router itself is headless; `dashboard/` is a separate React app that reads `GET /api/requests` (the newest request-log rows, behind the same bearer auth).
 
 `README.md` is the user-facing overview and `SPEC.md` the behaviour reference. Both can lag the code: check `src/` before assuming something is implemented.
 

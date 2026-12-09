@@ -207,7 +207,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 
 From 1.0.0 the project follows semver. Within 1.x the following are stable. They may gain optional additions, but they never lose a field or change meaning without a major version. The 0.9.0 release candidates already shipped this surface:
 
-- **HTTP:** `POST /v1/chat/completions`, `POST /v1/responses`, `GET /v1/models`, the reserved model ids, the `X-Session-Id` and `X-Router-Policy` headers, the `x-slm-router-tier` and `x-slm-router-reason` reply headers (since v1.1.0), and the OpenAI error body shape.
+- **HTTP:** `POST /v1/chat/completions`, `POST /v1/responses`, `GET /v1/models`, `GET /api/requests?limit=N` (newest log rows first, with `id` and `model` added; since v1.2.0), the reserved model ids, the `X-Session-Id` and `X-Router-Policy` headers, the `x-slm-router-tier` and `x-slm-router-reason` reply headers (since v1.1.0), and the OpenAI error body shape.
 - **Config schema version 1:** every key documented in `slm-router.example.toml`, in both the legacy and the `[[tier]]` form. A config that declares another `version` is rejected.
 - **Log schema version 1:** exactly these fields, pinned by `tests/log_schema.rs`: `v`, `ts`, `request_id`, `session_id`, `session_source`, `policy`, `target`, `tier`, `reason`, `failed_over`, `pinned`, `stream`, `status`, `outcome`, `ttfb_ms`, `total_ms`, `prompt_tokens`, `completion_tokens`, `tokens_estimated`, `saved_usd`, `classifier_score`. Reasons: `forced`, `policy`, `stateful`, `pinned`, `capability`, `context`, `complexity`, `classifier`, `default`, `local_unavailable`, `tier_unavailable`, `circuit_open`. Outcomes: `ok`, `upstream_error`, `client_disconnect`, `stream_error`. Adding a field or value bumps `v`.
 - **`report --json` schema version 1:** the summary object (`v`, `requests`, `local`, `cloud`, `failovers`, `pct_local`, `tokens_kept_local`, `saved_usd`, `latency_ms.{local,cloud}.{p50,p95}`, `reasons`, `tiers`, `errors` as `[{name, count}]`, `client_disconnects`, `tokens_estimated`, `skipped_lines`).
@@ -216,7 +216,7 @@ From 1.0.0 the project follows semver. Within 1.x the following are stable. They
 
 ## Out of Scope
 
-- Any frontend, dashboard or UI.
+- Any UI inside the router binary. The separate `dashboard/` app reads `GET /api/requests`.
 - ONNX classifier, semantic response cache, and Stage 3 speculative verification or quality-based escalation (post-1.0, opt-in).
 - Provider-format translation (non-OpenAI-compatible APIs).
 - Per-user budgets, quotas, multi-tenant auth.

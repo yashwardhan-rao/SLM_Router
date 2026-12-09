@@ -564,7 +564,7 @@ Completed work is ticked below. The full release history is in [CHANGELOG.md](CH
 
 Post-1.0, opt-in only: speculative verification (try a cheap tier, escalate on a weak answer), a multi-turn-aware classifier, a semantic cache.
 
-Not planned at any stage: a UI or dashboard, provider translation, multi-tenant auth and quotas, Prometheus endpoints, built-in log rotation.
+Not planned at any stage: a UI inside the router (the separate `dashboard/` app reads `GET /api/requests`), provider translation, multi-tenant auth and quotas, Prometheus endpoints, built-in log rotation.
 
 ## Contributors
 

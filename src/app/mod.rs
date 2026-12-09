@@ -1,5 +1,6 @@
-//! The axum application: bearer auth, `/v1/models`, `/v1/chat/completions`, `/v1/responses`.
+//! The axum application: bearer auth, `/api/requests`, `/v1/models`, `/v1/chat/completions`, `/v1/responses`.
 
+mod api;
 mod chat;
 mod dispatch;
 mod guard;
@@ -77,6 +78,7 @@ pub fn router(mut cfg: Config) -> Router {
         cfg,
     });
     Router::new()
+        .route("/api/requests", get(api::requests))
         .route("/v1/models", get(models))
         .route("/v1/chat/completions", post(chat::chat))
         .route("/v1/responses", post(responses::responses))
