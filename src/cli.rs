@@ -77,6 +77,9 @@ pub enum Command {
         /// Only include requests newer than this, e.g. `24h`.
         #[arg(long)]
         since: Option<String>,
+        /// Redraw the summary every SECS seconds (default 2) until Ctrl+C, like `docker stats`.
+        #[arg(long, value_name = "SECS", num_args = 0..=1, default_missing_value = "2")]
+        watch: Option<u64>,
     },
     /// Summarise the request log as Markdown, or JSON with `--json`.
     Report {

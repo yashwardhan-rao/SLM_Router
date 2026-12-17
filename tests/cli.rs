@@ -67,6 +67,17 @@ fn stats_takes_config_and_since() {
 }
 
 #[test]
+fn stats_watch_is_off_by_default_two_seconds_bare_or_the_given_value() {
+    let watch = |args: &[&str]| match parse(args).unwrap().command {
+        Command::Stats { watch, .. } => watch,
+        _ => panic!("expected stats"),
+    };
+    assert_eq!(watch(&["stats"]), None);
+    assert_eq!(watch(&["stats", "--watch"]), Some(2));
+    assert_eq!(watch(&["stats", "--watch", "5", "--since", "1h"]), Some(5));
+}
+
+#[test]
 fn calibrate_takes_config_and_labels() {
     let cli = parse(&["calibrate", "--labels", "f.jsonl", "--config", "c.toml"]).unwrap();
     let Command::Calibrate {

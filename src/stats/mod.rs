@@ -4,8 +4,10 @@ use std::time::Duration;
 
 mod markdown;
 mod summary;
+mod watch;
 pub use markdown::markdown;
 pub use summary::{Count, Latencies, Latency, Summary, summarize};
+pub use watch::print;
 
 /// `30s`, `15m`, `24h` or `7d`.
 pub fn parse_duration(s: &str) -> Result<Duration, String> {

@@ -69,13 +69,11 @@ async fn run(cli: Cli) -> Result<(), String> {
             )
             .await
         }
-        Command::Stats { config, since } => {
-            match read_log(config.as_deref(), since.as_deref())? {
-                Some(s) => println!("{}", stats::text(&s)),
-                None => println!("no requests logged yet"),
-            }
-            Ok(())
-        }
+        Command::Stats {
+            config,
+            since,
+            watch,
+        } => stats::print(|| read_log(config.as_deref(), since.as_deref()), watch),
         Command::Report {
             config,
             since,
