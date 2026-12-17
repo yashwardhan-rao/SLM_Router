@@ -292,7 +292,7 @@ export default function App() {
               {/* Requests over time */}
               <Card title="Requests over time" wide>
                 <ResponsiveContainer width="100%" height={230}>
-                  <AreaChart data={series} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+                  <AreaChart data={series} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
                     <defs>
                       <linearGradient id="gLocal" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%"   stopColor={C.lime}  stopOpacity={0.6} />
@@ -305,7 +305,7 @@ export default function App() {
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={C.grid} />
                     <XAxis dataKey="t" tickLine={false} axisLine={false} fontSize={11} tick={{ fill: C.muted }} />
-                    <YAxis tickLine={false} axisLine={false} fontSize={11} width={28} tick={{ fill: C.muted }} />
+                    <YAxis tickLine={false} axisLine={false} fontSize={11} width={36} tick={{ fill: C.muted }} />
                     <Tooltip content={<LightTooltip />} />
                     <Area type="monotone" dataKey="local" name="Local" stackId="1"
                       stroke={C.lime} fill="url(#gLocal)" strokeWidth={2.5} />
@@ -348,10 +348,10 @@ export default function App() {
               {/* Per-tier latency p50/p95 */}
               <Card title="Latency by tier — p50 / p95 (ms)">
                 <ResponsiveContainer width="100%" height={200}>
-                  <BarChart data={tierLatency} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+                  <BarChart data={tierLatency} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={C.grid} />
                     <XAxis dataKey="tier" tickLine={false} axisLine={false} fontSize={11} tick={{ fill: C.muted }} />
-                    <YAxis tickLine={false} axisLine={false} fontSize={11} width={36} tick={{ fill: C.muted }} />
+                    <YAxis tickLine={false} axisLine={false} fontSize={11} width={48} tick={{ fill: C.muted }} />
                     <Tooltip content={<LightTooltip />} />
                     <Bar dataKey="p50" name="p50 ms" fill={C.lime}  radius={[4, 4, 0, 0]} />
                     <Bar dataKey="p95" name="p95 ms" fill={C.black} radius={[4, 4, 0, 0]} />
