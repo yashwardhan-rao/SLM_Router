@@ -30,6 +30,10 @@ pub async fn requests(State(s): State<Arc<AppState>>, Query(p): Query<Params>) -
         .await
         .unwrap_or_default();
     for r in &mut rows {
+        // Lines from before v0.6.0 have no tier: `target` was the tier then, as `stats` reads it.
+        if r["tier"].is_null() {
+            r["tier"] = r["target"].clone();
+        }
         let model = r["tier"]
             .as_str()
             .and_then(|t| s.ladder.iter().find(|c| c.name == t))

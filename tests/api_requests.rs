@@ -20,3 +20,16 @@ async fn serves_logged_requests_newest_first_with_id_and_model() {
     assert_eq!(rows[0]["id"], rows[0]["request_id"]);
     assert_eq!(rows[0]["model"], "llama-test");
 }
+
+#[tokio::test]
+async fn a_line_from_before_tiers_takes_its_target_as_the_tier() {
+    let r = rig(Mode::Ok, Mode::Ok, |_| {}).await;
+    std::fs::write(r.dir.log(), "{\"ts\":1,\"target\":\"cloud\"}\n").unwrap();
+    let rows: Vec<serde_json::Value> = reqwest::get(format!("{}/api/requests", r.base))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(rows[0]["tier"], "cloud");
+}
