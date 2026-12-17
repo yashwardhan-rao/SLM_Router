@@ -9,6 +9,7 @@ cutoff for this dataset, and SLM_Router itself. The router is the compiled `--re
 reimplemented here. Prints one Markdown table. Standard library only; needs cargo, no network.
 """
 import json
+import math
 import pathlib
 import re
 import statistics
@@ -68,8 +69,8 @@ def metrics(rows, local):
     paid = sum(cost(r["prompt"]) for r, k in zip(rows, local) if not k)
     # A wrongly local answer gets re-asked on cloud, so it is charged at cloud price too.
     redo = sum(cost(r["prompt"]) for r, k in zip(rows, local) if k and r["label"] == "cloud")
-    return {"local": sum(local) / len(rows), "false_local": false_local / n_cloud,
-            "accuracy": correct / len(rows), "saved": 1 - paid / full, "saved_adj": 1 - (paid + redo) / full}
+    return {"local": sum(local) / len(rows), "false_local": (false_local, n_cloud),
+            "accuracy": (correct, len(rows)), "saved": 1 - paid / full, "saved_adj": 1 - (paid + redo) / full}
 
 
 def best_cutoff(rows):
@@ -85,6 +86,20 @@ def best_cutoff(rows):
 
 def pct(v):
     return f"{v * 100:.1f}%"
+
+
+def wilson(k, n, z=1.96):
+    """95% Wilson score interval for k successes in n trials."""
+    p = k / n
+    mid = (p + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return max(0.0, mid - half), min(1.0, mid + half)
+
+
+def rate(kn):
+    """`k/n` as a percentage with its 95% interval: one prompt in a small set moves it a lot."""
+    lo, hi = wilson(*kn)
+    return f"{pct(kn[0] / kn[1])} ({lo * 100:.1f}–{hi * 100:.1f})"
 
 
 def main():
@@ -113,10 +128,10 @@ def main():
     print(f"\n{len(rows)} prompts ({n_local} local, {len(rows) - n_local} cloud); cost at {PRICE[0]} "
           f"${PRICE[1]:.2f} / ${PRICE[2]:.2f} per 1M tokens, {OUT_TOKENS} output tokens per request; "
           f"mean prompt length {mean['local']:.0f} chars local, {mean['cloud']:.0f} cloud\n")
-    print("| Router | Routed local | False-local rate | Accuracy | Cost reduction vs always-cloud (raw / misroute-adjusted) | Median routing latency (µs) |")
+    print("| Router | Routed local | False-local rate (95% CI) | Accuracy (95% CI) | Cost reduction vs always-cloud (raw / misroute-adjusted) | Median routing latency (µs) |")
     print("| :--- | ---: | ---: | ---: | ---: | ---: |")
     for name, m, lat in table:
-        print(f"| {name} | {pct(m['local'])} | {pct(m['false_local'])} | {pct(m['accuracy'])} | "
+        print(f"| {name} | {pct(m['local'])} | {rate(m['false_local'])} | {rate(m['accuracy'])} | "
               f"{pct(m['saved'])} / {pct(m['saved_adj'])} | {lat} |")
     print("\nSLM_Router accuracy by category:", ", ".join(
         f"{c} {pct(sum(k == (r['label'] == 'local') for r, k in zip(rows, ours) if r['category'] == c) / sum(r['category'] == c for r in rows))}"

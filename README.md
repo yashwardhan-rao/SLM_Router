@@ -265,7 +265,7 @@ No image is published to a registry. For a Linux host, [`contrib/slm-router.serv
 - **Held out.** The prompts were written for this benchmark. The script refuses to run if any prompt overlaps the classifier's training corpus or the `routing_eval.json` prompts used to tune it (word-bigram Jaccard 0.5 or more); the current maximum is 0.38. `routing_eval.json` itself was not reused: its 110-prompt dev split chose the shipped threshold and model variant.
 - **The real router.** SLM_Router's column comes from the compiled `--release` binary. The hidden `slm-router route` subcommand runs the shipped `features()`, `decide()` and classifier with `slm-router.example.toml`, so nothing is reimplemented in Python.
 
-| Router | Routed local | False-local rate | Accuracy | Cost reduction vs always-cloud (raw / misroute-adjusted) | Median routing latency (µs) |
+| Router | Routed local | False-local rate (95% CI) | Accuracy (95% CI) | Cost reduction vs always-cloud (raw / misroute-adjusted) | Median routing latency (µs) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | Always cloud | 0.0% | 0.0% | 50.0% | 0.0% / 0.0% | n/a |
 | Length cutoff tuned on this dataset (local if <= 118 chars) | 53.3% | 8.3% | 95.0% | 52.9% / 48.7% | n/a |
@@ -274,6 +274,7 @@ No image is published to a registry. For a Linux host, [`contrib/slm-router.serv
 
 - **What the columns mean.**
   - False-local rate is the share of `cloud` prompts kept local.
+  - The brackets are 95% Wilson intervals. With 60 `cloud` prompts, one misrouted prompt moves the false-local rate by 1.7 points, so the intervals are wide: the router's 26.7% could be anywhere from 17% to 39%.
   - Cost is priced at `gpt-6.2-sol`, $2.00 / $10.00 per million input / output tokens. Input tokens are the router's own estimate, and every request is assumed to produce 300 output tokens.
   - "Misroute-adjusted" charges each wrongly local prompt again at cloud price, as if it were re-asked.
   - Routing latency is the median, over prompts, of the median of 11 runs. A run covers feature extraction, the routing decision and the logged classifier score, on a Ryzen 5 7500X3D.
