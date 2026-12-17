@@ -1,5 +1,5 @@
 // SLM Router Dashboard — API layer
-// Connects to the Rust backend's /api/stats and /api/requests endpoints.
+// Reads the router's GET /api/requests (newest request-log rows) and computes the charts from them.
 // Falls back to realistic demo data matching the SPEC.md log schema v1.
 //
 // Log schema v1 fields (from SPEC.md):
@@ -147,10 +147,5 @@ export async function fetchRequests() {
     const rows = await get("/api/requests");
     return { data: rows.map((r) => ({ prompt: "(prompt not logged)", ...r })), live: true };
   }
-  catch { return { data: null, live: false }; }
-}
-
-export async function fetchStats() {
-  try { return { data: await get("/api/stats"), live: true }; }
   catch { return { data: null, live: false }; }
 }

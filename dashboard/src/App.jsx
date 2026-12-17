@@ -465,14 +465,14 @@ export default function App() {
           <div className="grid">
             <Card title="Connection">
               <p className="empty left" style={{ color: "#6b7280", fontSize: 14, lineHeight: 1.8 }}>
-                The dashboard calls <code>/api/stats</code> and <code>/api/requests</code> on
-                your Rust server. Set the proxy in <code>vite.config.js</code>:
+                The dashboard reads <code>/api/requests</code> from your router through the
+                Vite proxy. Point it at the router, and pass the key if the router has one:
               </p>
-              <div className="code-block">{`server: {
-  proxy: {
-    "/api": "http://localhost:8080"
-  }
-}`}</div>
+              <div className="code-block">{`# macOS, Linux, Git Bash
+ROUTER_URL=http://localhost:8080 ROUTER_API_KEY=... npm run dev
+
+# PowerShell
+$env:ROUTER_URL = "http://localhost:8080"; $env:ROUTER_API_KEY = "..."; npm run dev`}</div>
               <div style={{ marginTop: 20 }}>
                 <div className="mstat"><span>Backend</span>
                   <b style={{ color: live ? C.green : C.amber }}>{live ? "Connected" : "Demo mode"}</b></div>
