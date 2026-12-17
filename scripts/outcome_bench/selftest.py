@@ -41,7 +41,8 @@ def report_math():
     labelled = [{"prompt": r["prompt"], "label": "local" if r["lp"] else "cloud"} for r in rows]
     m = rb.metrics(labelled, [r["local"] for r in rows])
     assert abs(m["saved"] - us["saved"]) < 1e-9 and abs(m["saved_adj"] - us["saved_adj"]) < 1e-9
-    assert abs(m["false_local"] - us["fl_k"] / us["n_fail"]) < 1e-9
+    fl_k, fl_n = m["false_local"]  # (count, total), as the Wilson-interval columns need
+    assert (fl_k, fl_n) == (us["fl_k"], us["n_fail"])
     rnd = report.evaluate(rows, [0.5] * 4)  # expected value: 0.5 * 2 local passes + 0.5 * 3 cloud passes
     assert rnd["acc_k"] == 2.5 and abs(rnd["saved"] - 0.5) < 1e-9 and rnd["fl_k"] == 1.0
     orc = report.evaluate(rows, [float(r["lp"]) for r in rows])
