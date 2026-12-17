@@ -571,3 +571,7 @@ Not planned at any stage: a UI inside the router (the separate `dashboard/` app 
 | Name | Role / Focus |
 | :--- | :--- |
 | [@Yashwardhan-rao](https://github.com/Yashwardhan-rao) | Routing core and classifier, gateway, streaming and failover, evaluation, benchmarks and documentation |
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT), at your option. Unless you state otherwise, any contribution you submit for inclusion in this project is dual licensed the same way, with no additional terms or conditions.
