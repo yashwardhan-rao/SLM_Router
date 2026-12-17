@@ -4,6 +4,20 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-17
+
+The background router, thinking turned off on local thinking models, private-content routing, and uninstall scripts. This release has everything in 1.2.0-rc.1 below, plus the changes here.
+
+### Added
+- `GET /api/requests?limit=N` returns the newest request-log rows, newest first, with `id` and `model` added. It sits behind the same bearer auth as the rest of the router. The separate `dashboard/` app reads it, and its dev proxy sends `ROUTER_API_KEY` as the bearer token when that is set. Before, the dashboard had no endpoint to read and only ever showed demo data.
+- `routing.context_turns = N` makes rule 5 also score the N user messages before the last one, each on its own, so a follow-up such as "why?" in a hard conversation goes to the cloud even without a session pin (a client that sends a new `X-Session-Id` each turn, or a pin that expired). Off (0) by default, so routing does not change unless you set it.
+- `routing.detect_personal_data = true` keeps an auto-routed request that holds an email address or a phone number on local tiers, like a secret. Off by default, because it sends more requests local-only, and those fail when the local model is down. Addresses at `example.com`, asset names such as `icon@2x.png`, timestamps, IP addresses, dates and UUIDs do not count. Names are not detected.
+- The project is licensed under MIT or Apache-2.0, at your option. Before, it had no license file, so nobody was allowed to use or fork it.
+
+### Changed
+- `scripts/eval.py --bench` prints 95% Wilson intervals next to the false-local rate and accuracy, and the README table shows them. On 120 prompts the router's 26.7% false-local rate spans 17.1% to 39.0%.
+- The uninstall one-liners in the README download the scripts from the latest release, like the installers, instead of from the main branch.
+
 ## [1.2.0-rc.1] - 2026-12-03
 
 Release candidate for 1.2.0: the background router, thinking turned off on local thinking models, private-content routing, and uninstall scripts. Install it with the one-liner, pinned to this release, to try it before 1.2.0 is final. `latest` still points to 1.1.0.

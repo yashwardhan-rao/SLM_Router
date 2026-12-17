@@ -233,18 +233,16 @@ Run one command. It stops the router, stops it starting at login, and removes th
 On Windows, in PowerShell 5.1 or 7:
 
 ```powershell
-irm https://raw.githubusercontent.com/yashwardhan-rao/SLM_Router/main/uninstall.ps1 | iex
+irm https://github.com/yashwardhan-rao/SLM_Router/releases/latest/download/uninstall.ps1 | iex
 ```
 
 On macOS or Linux (if you installed with `SLM_ROUTER_INSTALL_DIR`, set it here too, as `| SLM_ROUTER_INSTALL_DIR=... sh`):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/yashwardhan-rao/SLM_Router/main/uninstall.sh | sh
+curl -fsSL https://github.com/yashwardhan-rao/SLM_Router/releases/latest/download/uninstall.sh | sh
 ```
 
-These links take the scripts from the main branch, because no release has them yet. They remove 1.1.0 too. Ollama and its models are separate, so they stay.
-
-<!-- shortcut: these links serve whatever is on main; once 1.2.0 ships, switch them to releases/latest/download/ like the installers. -->
+They remove 1.1.0 too. Ollama and its models are separate, so they stay.
 
 
 ### Docker and systemd
@@ -267,10 +265,10 @@ No image is published to a registry. For a Linux host, [`contrib/slm-router.serv
 
 | Router | Routed local | False-local rate (95% CI) | Accuracy (95% CI) | Cost reduction vs always-cloud (raw / misroute-adjusted) | Median routing latency (µs) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Always cloud | 0.0% | 0.0% | 50.0% | 0.0% / 0.0% | n/a |
-| Length cutoff tuned on this dataset (local if <= 118 chars) | 53.3% | 8.3% | 95.0% | 52.9% / 48.7% | n/a |
-| Length cutoff tuned on routing_eval.json (local if <= 67 chars) | 29.2% | 0.0% | 79.2% | 28.8% / 28.8% | n/a |
-| SLM_Router (rules + classifier) | 63.3% | 26.7% | 86.7% | 63.0% / 49.6% | 28.9 |
+| Always cloud | 0.0% | 0.0% (0.0–6.0) | 50.0% (41.2–58.8) | 0.0% / 0.0% | n/a |
+| Length cutoff tuned on this dataset (local if <= 118 chars) | 53.3% | 8.3% (3.6–18.1) | 95.0% (89.5–97.7) | 52.9% / 48.7% | n/a |
+| Length cutoff tuned on routing_eval.json (local if <= 67 chars) | 29.2% | 0.0% (0.0–6.0) | 79.2% (71.1–85.5) | 28.8% / 28.8% | n/a |
+| SLM_Router (rules + classifier) | 63.3% | 26.7% (17.1–39.0) | 86.7% (79.4–91.6) | 63.0% / 49.6% | 28.9 |
 
 - **What the columns mean.**
   - False-local rate is the share of `cloud` prompts kept local.
