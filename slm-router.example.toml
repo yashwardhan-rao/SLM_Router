@@ -174,8 +174,12 @@ cue_min_chars = 0
 #   - any of private_cues, matched like the cues above (e.g. a project codename or a client's name).
 # Like local-only, it then fails (503) rather than fall back to the cloud. A forced model
 # (slm-router/cloud) or a policy header is left alone. The log shows policy "local-only" for it.
-# Names, emails and other personal data are not detected: add the words you need to private_cues.
+#   - personal data (detect_personal_data, off by default): an email address or a phone number,
+#     such as jane@acme.com, +44 20 7946 0958 or (555) 123-4567. Addresses at example.com and
+#     asset names such as icon@2x.png do not count, nor do timestamps, IP addresses or dates.
+# Names are not detected: add the ones you need to private_cues.
 detect_secrets = true
+detect_personal_data = false
 # private_cues = ["project falcon", "acme corp"]
 
 # Optional. Prices of the cloud model in USD per million tokens. They drive the `saved_usd`

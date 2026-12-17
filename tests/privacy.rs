@@ -59,3 +59,26 @@ async fn a_forced_cloud_model_is_still_sent_to_the_cloud() {
     let (status, _) = post_chat(&r.base, &req, &[]).await;
     assert_eq!((status, r.cloud.count()), (200, 1));
 }
+
+#[tokio::test]
+async fn personal_data_stays_local_only_when_turned_on() {
+    let req = user(&format!("{HARD} Then email it to priya@gmail.com."));
+    let r = rig(Mode::Ok, Mode::Ok, |_| {}).await;
+    post_chat(&r.base, &req, &[]).await;
+    assert_eq!(r.cloud.count(), 1, "off by default");
+
+    let r = rig(Mode::Ok, Mode::Ok, |c| {
+        c.routing.detect_personal_data = true
+    })
+    .await;
+    post_chat(&r.base, &req, &[]).await;
+    post_chat(
+        &r.base,
+        &user(&format!("{HARD} Call +44 20 7946 0958.")),
+        &[],
+    )
+    .await;
+    assert_eq!((r.local.count(), r.cloud.count()), (2, 0));
+    let l = &log_lines(&r.dir.log())[0];
+    assert_eq!(l["policy"].as_str(), Some("local-only"));
+}
