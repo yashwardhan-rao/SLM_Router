@@ -402,6 +402,7 @@ One run of `python scripts/bench.py --skip-complex` against a release build (`se
 | `routing.detect_secrets` | `true` | Keep an auto-routed request that holds an API key, a private key or a `NAME=secret` line on local tiers. |
 | `routing.detect_personal_data` | `false` | Also keep an auto-routed request that holds an email address or a phone number on local tiers (since 1.2.0). Addresses at `example.com`, timestamps, IP addresses and dates do not count; names are not detected. |
 | `routing.private_cues` | `[]` | Words that keep an auto-routed request on local tiers, matched like the cues. |
+| `routing.context_turns` | `0` | Rule 5 also scores this many earlier user messages, each on its own, so a follow-up like "why?" in a hard conversation stays hard without a session pin (since 1.2.0). The logged `classifier_score` is the highest score among them. |
 | `pricing.input_per_mtok`, `pricing.output_per_mtok` | unset (example: 0.15, 0.60 for Groq) | Cloud prices for `saved_usd`; without them it is `null`. |
 | `session.ttl_secs`, `session.max_pins` | 300, 10000 | Pin idle TTL (match `OLLAMA_KEEP_ALIVE`) and LRU bound. |
 | `log.prompts_path` | unset (off) | Save each request's last user message here for `slm-router label`; see [Labelling as you go](#configuration-and-cli). Never requests holding a secret or private cue. |
@@ -564,7 +565,7 @@ Completed work is ticked below. The full release history is in [CHANGELOG.md](CH
 | v0.9.0-rc.1 | Calibrate and adoption | `slm-router calibrate` tunes the classifier threshold on your own labelled prompts (retraining stays in Python; per-tier thresholds deferred past 1.0); `init` with `[[tier]]` presets; `report` (Markdown or `--json`); versioned config and log schemas; macOS build, Dockerfile, example systemd unit |
 | v1.0.0 | Stable | the same surface, with Ollama and Groq verified live (the OpenAI preset is documented, not live-verified); semver from here on; the stable surface is listed in [SPEC.md](SPEC.md#stability-from-100) |
 
-Post-1.0, opt-in only: speculative verification (try a cheap tier, escalate on a weak answer), a multi-turn-aware classifier, a semantic cache.
+Post-1.0, opt-in only: speculative verification (try a cheap tier, escalate on a weak answer), a classifier trained on whole conversations (1.2.0's `routing.context_turns` scores earlier turns one at a time), a semantic cache.
 
 Not planned at any stage: a UI inside the router (the separate `dashboard/` app reads `GET /api/requests`), provider translation, multi-tenant auth and quotas, Prometheus endpoints, built-in log rotation.
 

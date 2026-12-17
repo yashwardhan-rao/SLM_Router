@@ -8,7 +8,7 @@ use super::{
 use crate::{
     errors::ApiError,
     privacy::is_private,
-    schema::{features, responses_view, stateful},
+    schema::{earlier_user_texts, features, responses_view, stateful},
     session::session_id,
     upstream::Api,
 };
@@ -32,6 +32,7 @@ pub async fn responses(
     let mut feats = features(&view);
     feats.requires_cloud = stateful(&body);
     feats.private = is_private(&view, &s.cfg.routing);
+    feats.earlier_user_texts = earlier_user_texts(&view, s.cfg.routing.context_turns);
     let hdr = headers.get("x-session-id").and_then(|v| v.to_str().ok());
     let (sid, source) = session_id(hdr, &view);
     let job = Job {
