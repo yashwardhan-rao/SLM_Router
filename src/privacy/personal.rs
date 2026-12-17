@@ -90,7 +90,15 @@ fn phone_like(s: &str) -> bool {
         && groups.last().is_some_and(|g| g.len() >= 3);
     let dotted_ok =
         !body.contains('.') || (groups.len() >= 3 && groups.iter().any(|g| g.len() >= 4));
-    (10..=15).contains(&digits) && !body.contains('+') && seps_ok && (plus || grouped) && dotted_ok
+    // Equal-width groups split only by spaces read as a list (`1024 2048 4096`, two zip codes).
+    let spaced = body.bytes().all(|c| c.is_ascii_digit() || c == b' ');
+    let list = spaced && !plus && groups.iter().all(|g| g.len() == groups[0].len());
+    (10..=15).contains(&digits)
+        && !body.contains('+')
+        && seps_ok
+        && (plus || grouped)
+        && dotted_ok
+        && !list
 }
 
 #[cfg(test)]
@@ -108,7 +116,9 @@ mod tests {
             "555-123-4567",
             "(555) 123-4567.",
             "phone: 020 7946 0958 after six",
-            "98765 43210",
+            "98765-43210",
+            "+91 98765 43210",
+            "my cell 415 555 0134",
             "555.123.4567",
         ] {
             assert!(has_personal_data(s), "{s}");
@@ -139,6 +149,12 @@ mod tests {
             "pi is 3.14159265358979",
             "12345.67890",
             "card 4111 1111 1111 1111",
+            "buffer sizes 1024 2048 4096",
+            "sort 100 200 300 400",
+            "years 1990 2000 2010",
+            "zip codes 94103 10001",
+            "order #4711 0815 2231",
+            "98765 43210",
         ] {
             assert!(!has_personal_data(s), "{s}");
         }

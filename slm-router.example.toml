@@ -181,7 +181,8 @@ context_turns = 0
 # (slm-router/cloud) or a policy header is left alone. The log shows policy "local-only" for it.
 #   - personal data (detect_personal_data, off by default): an email address or a phone number,
 #     such as jane@acme.com, +44 20 7946 0958 or (555) 123-4567. Addresses at example.com and
-#     asset names such as icon@2x.png do not count, nor do timestamps, IP addresses or dates.
+#     asset names such as icon@2x.png do not count, nor do timestamps, IP addresses, dates or
+#     same-width number lists such as 1024 2048 4096.
 # Names are not detected: add the ones you need to private_cues.
 detect_secrets = true
 detect_personal_data = false
