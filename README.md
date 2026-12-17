@@ -224,7 +224,10 @@ print(reply.model, reply.choices[0].message.content)
 
 ```sh
 slm-router stats --since 24h
+slm-router stats --watch       # redraws every 2 s until Ctrl+C, like docker stats
 ```
+
+For charts in a browser, see [`dashboard/`](dashboard/README.md).
 
 ### Uninstall
 
@@ -415,8 +418,10 @@ slm-router stop [--config FILE] [--at-login]                # stop it (and stop 
 slm-router status [--config FILE]                           # is it running, and does it start at login
 slm-router ask TEXT [--model auto|local|cloud|TIER] [--session ID] [--url URL]
                                                             # one question; answers even with no router running
-slm-router stats [--config FILE] [--since 24h]              # counts, % local, tokens kept local, saved USD, p50/p95,
-                                                            # routing reasons, errors, client disconnects, estimated tokens
+slm-router stats [--config FILE] [--since 24h] [--watch [SECS]]
+                                                            # counts, % local, tokens kept local, saved USD, p50/p95,
+                                                            # routing reasons, errors, client disconnects, estimated tokens;
+                                                            # --watch redraws it every SECS seconds (default 2)
 slm-router report [--config FILE] [--since 24h] [--json]    # the same numbers as a Markdown report, or JSON
 slm-router label local|cloud [--id REQUEST_ID] [--config FILE]  # mark the newest saved prompt (log.prompts_path)
 slm-router calibrate [--labels FILE] [--config FILE] \
