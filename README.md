@@ -535,6 +535,7 @@ tests/                   integration tests against fake upstreams, eval and pari
 Dockerfile, contrib/     container image and example systemd unit
 install.ps1, install.sh  one-line installers, attached to each release
 uninstall.ps1, .sh       their undo, attached the same way
+dashboard/               separate React app that charts GET /api/requests
 ```
 
 ## Roadmap
@@ -567,7 +568,7 @@ Completed work is ticked below. The full release history is in [CHANGELOG.md](CH
 
 Post-1.0, opt-in only: speculative verification (try a cheap tier, escalate on a weak answer), a classifier trained on whole conversations (1.2.0's `routing.context_turns` scores earlier turns one at a time), a semantic cache.
 
-Not planned at any stage: a UI inside the router (the separate `dashboard/` app reads `GET /api/requests`), provider translation, multi-tenant auth and quotas, Prometheus endpoints, built-in log rotation.
+Not planned at any stage: a UI built into the router binary (the web dashboard is the separate `dashboard/` app, which reads `GET /api/requests`), provider translation, multi-tenant auth and quotas, Prometheus endpoints, built-in log rotation.
 
 ## Contributors
 
