@@ -285,6 +285,27 @@ No image is published to a registry. For a Linux host, [`contrib/slm-router.serv
   - SLM_Router's weakness is short hard prompts with no cue words. Most of its 16 false-local prompts are multi-hop trivia and short logic puzzles, which puts reasoning at 62.5% accuracy and trivia at 79.2%; every other category is at 95.8% or more. Once misroutes are charged back, its saving (49.6%) is close to the in-sample cutoff's (48.7%).
 - **Read with care.** 120 prompts is a small sample, and one person wrote and labelled them all. The labels are a judgement of whether a ~1B local model's answer would usually be acceptable, not judged model output. The prompts are single-turn English, and there are no tools, images or long contexts, where rules 3 and 4 would act.
 
+### Outcome benchmark
+
+The hand-labelled benchmark above says which prompts a person thinks are easy. The outcome benchmark labels by what happens: a prompt is `local` when the local model's own answer passes. The fixture `tests/fixtures/outcome_bench.jsonl` is a seeded sample of 400 databricks-dolly-15k prompts (50 in each of 8 categories) and 100 GSM8K test questions, split 40% dev and 60% test within each category, with any prompt that overlaps the router's training or tuning prompts (word-bigram Jaccard 0.5 or more) dropped. Attribution and licences are in `tests/fixtures/outcome_bench.LICENSE.md`. GSM8K answers are graded by exact match on the last number; Dolly answers by a judge model that sees the human reference answer. Every stage caches into `outcome_out/` and resumes where it stopped.
+
+```sh
+python scripts/outcome_bench selftest                       # offline checks, no models needed
+python scripts/outcome_bench build --dolly DOLLY.jsonl --gsm8k GSM8K_TEST.jsonl   # rewrites the fixture (checks sha256)
+python scripts/outcome_bench answer --name local --base http://127.0.0.1:11434/v1 --model llama3.2:1b
+ANSWER_API_KEY=... python scripts/outcome_bench answer --name cloud --cloud --base URL --model MODEL
+JUDGE_API_KEY=... python scripts/outcome_bench grade --name local --judge-base URL --judge-model MODEL
+JUDGE_API_KEY=... python scripts/outcome_bench grade --name cloud --judge-base URL --judge-model MODEL
+python scripts/outcome_bench route --config slm-router.example.toml
+python scripts/outcome_bench report --split dev  --local local --cloud cloud --route slm-router.example
+python scripts/outcome_bench report --split test --local local --cloud cloud --route slm-router.example
+python scripts/outcome_bench labels --local local           # dev labels for `slm-router calibrate --labels`
+python scripts/outcome_bench audit --name local --n 40      # rows to re-grade by hand, then:
+python scripts/outcome_bench kappa --name local --human verdicts.json
+```
+
+Report on `dev` while choosing a threshold and on `test` once. The length cutoff is tuned on dev only, and `report` refuses to run when a prompt lacks a grade or a decision unless you pass `--allow-partial`.
+
 ## Benchmarks and evaluation
 
 **What these numbers rest on.** Only the first subsection below was measured against a paid cloud provider (Groq). The other live runs use `qwen2.5-coder:7b` on Ollama as a stand-in cloud, the dollar figures use listed or placeholder prices, and the routing benchmark assumes 300 output tokens per request. They show how the router routes and what it would save at those prices, not a measured bill. Checking real cloud endpoints is a 1.0 prerequisite (see the roadmap).
@@ -531,7 +552,7 @@ src/
   warmup.rs              serve --warmup, and its warning when a cold load outlasts first_byte_timeout_ms
   tokens.rs              symbol-density token estimate
   logging.rs, stats/     JSONL log; one summary rendered as stats text, Markdown report or JSON
-scripts/                 corpus.py, judge.py, train.py, features.py, eval.py, routing_bench.py, bench.py
+scripts/                 corpus.py, judge.py, train.py, features.py, eval.py, routing_bench.py, bench.py, outcome_bench/ (outcome-labelled benchmark)
 assets/rule5.bin         embedded classifier (65,574 bytes)
 data/                    rule5_prompts.jsonl, rule5_labels.jsonl
 tests/                   integration tests against fake upstreams, eval and parity fixtures
