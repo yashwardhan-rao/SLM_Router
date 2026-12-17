@@ -162,6 +162,11 @@ cue_min_chars = 0
 # Requests at or above this probability go to cloud. Leave it out to use the value calibrated
 # with the model; any value above 1.0 turns the classifier off.
 # classifier_threshold = 0.78
+# Rule 5 normally scores only the last user message, so a follow-up such as "why?" in a hard
+# conversation looks easy unless a session pin already holds it on the cloud. context_turns = N
+# also scores the N user messages before it, each on its own, and calls the request hard if
+# any of them is. 0 (the default) scores the last message only.
+context_turns = 0
 # reasoning_cues = ["prove", "show that", "derive", "justify", "step by step", "analyze", "refactor", "trade off"]
 # hint_cues = ["bug", "debug", "fix", "compile", "race condition", "deadlock", "design", "why", "compare"]
 
