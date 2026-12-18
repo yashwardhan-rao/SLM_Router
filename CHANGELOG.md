@@ -4,7 +4,7 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
-## [1.2.0] - 2026-12-17
+## [1.2.0] - 2026-12-18
 
 The background router, thinking turned off on local thinking models, private-content routing, and uninstall scripts. This release has everything in 1.2.0-rc.1 below, plus the changes here.
 
