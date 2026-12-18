@@ -22,6 +22,9 @@ The background router, thinking turned off on local thinking models, private-con
 - `scripts/eval.py --bench` prints 95% Wilson intervals next to the false-local rate and accuracy, and the README table shows them. On 120 prompts the router's 26.7% false-local rate spans 17.1% to 39.0%.
 - The uninstall one-liners in the README download the scripts from the latest release, like the installers, instead of from the main branch.
 
+### Security
+- `serde_json` is updated to 1.0.157. Before, a request body nested deeply enough could overflow the stack while it was parsed (RUSTSEC-2026-0650), so one request could crash the router. RUSTSEC-2026-0649 and RUSTSEC-2026-0659 are fixed by the same update.
+
 ## [1.2.0-rc.1] - 2026-12-03
 
 Release candidate for 1.2.0: the background router, thinking turned off on local thinking models, private-content routing, and uninstall scripts. Install it with the one-liner, pinned to this release, to try it before 1.2.0 is final. `latest` still points to 1.1.0.
