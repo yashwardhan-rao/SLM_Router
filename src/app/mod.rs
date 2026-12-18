@@ -2,6 +2,7 @@
 
 mod api;
 mod chat;
+mod defaults;
 mod dispatch;
 mod guard;
 mod limit;
