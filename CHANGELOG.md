@@ -4,6 +4,14 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Added
+- `stats`, `report` and the dashboard show measured cloud spend beside the `saved_usd` estimate: each cloud request's own token counts, as the cloud reported them, at its tier's price in the config. On Groq that includes `gpt-oss-120b`'s hidden reasoning, which `saved_usd` cannot see: one yes-or-no answer cost 67 completion tokens, 57 of them reasoning. Requests on a tier with no price, and requests whose tokens are estimated, are counted apart. `report --json` gains `spent_usd`, `spent_requests`, `spent_estimated` and `spent_unpriced`, and `GET /api/requests` gains a `spent_usd` per row. The log format does not change: spend is priced when you read it, with the config you read it with.
+
+- `prices_as_of = "YYYY-MM-DD"` on a `[[tier]]` records when its prices were checked. `stats` and `report` show the oldest date among the priced tiers and warn once it is more than 180 days old, because listed prices change and both money figures use them. `report --json` gains `prices_as_of`. Setup's Groq and OpenAI presets write `2026-11-28`, the day their prices were taken from the providers' pages. A date that is not a real calendar date is a config error.
+
+### Changed
+- `stats` and `report` label `saved_usd` an estimate, since it prices the local model's tokens, not what the cloud would have billed.
+
 ## [1.2.0] - 2026-12-18
 
 The background router, thinking turned off on local thinking models, private-content routing, and uninstall scripts. This release has everything in 1.2.0-rc.1 below, plus the changes here.

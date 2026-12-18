@@ -49,12 +49,18 @@ pub async fn requests(
         if r["tier"].is_null() {
             r["tier"] = r["target"].clone();
         }
-        let model = r["tier"]
+        let tier = r["tier"]
             .as_str()
-            .and_then(|t| s.ladder.iter().find(|c| c.name == t))
-            .map(|c| c.model.clone());
+            .and_then(|t| s.ladder.iter().find(|c| c.name == t));
+        // Measured spend, priced as `stats` prices it: a cloud row's own tokens at its tier's price.
+        let (p, c) = (r["prompt_tokens"].as_u64(), r["completion_tokens"].as_u64());
+        let spent = match (tier, p, c) {
+            (Some(t), Some(p), Some(c)) if r["target"] != "local" => t.cost(p, c),
+            _ => None,
+        };
         r["id"] = r["request_id"].clone();
-        r["model"] = model.map_or(Value::Null, Value::from);
+        r["model"] = tier.map_or(Value::Null, |t| Value::from(t.model.clone()));
+        r["spent_usd"] = spent.map_or(Value::Null, Value::from);
     }
     Ok(Json(rows))
 }

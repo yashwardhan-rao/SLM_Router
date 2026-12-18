@@ -3,9 +3,11 @@
 use std::time::Duration;
 
 mod markdown;
+mod spend;
 mod summary;
 mod watch;
 pub use markdown::markdown;
+pub use spend::{Spend, TierTokens};
 pub use summary::{Count, Latencies, Latency, Summary, summarize};
 pub use watch::print;
 
@@ -54,10 +56,15 @@ pub fn text(s: &Summary) -> String {
         format!("failovers: {}", s.failovers),
         format!("routed local: {:.1}%", s.pct_local),
         format!("tokens kept local: {}", s.tokens_kept_local),
-        format!("saved_usd: {saved}"),
+        format!("saved_usd: {saved} (estimate)"),
+        spend::line(s),
         latency(s.latency_ms.local, "local"),
         latency(s.latency_ms.cloud, "cloud"),
     ];
+    // Right under the money lines, so a stale price is read with the figures it moved.
+    if let Some(p) = spend::prices_line(&s.spend) {
+        out.insert(6, p);
+    }
     if s.requests > 0 {
         out.push(format!("reasons: {}", joined(&s.reasons)));
         out.push(format!("tiers: {}", joined(&s.tiers)));
