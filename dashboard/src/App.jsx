@@ -55,6 +55,11 @@ const sumSaved = (rs) => {
   const v = rs.map((r) => r.saved_usd).filter((x) => typeof x === "number");
   return v.length ? v.reduce((a, b) => a + b, 0) : null;
 };
+// Measured: each cloud row's own tokens at its tier's price, as /api/requests and stats price them.
+const sumSpent = (rs) => {
+  const v = rs.map((r) => r.spent_usd).filter((x) => typeof x === "number");
+  return v.length ? v.reduce((a, b) => a + b, 0) : null;
+};
 const fmtUsd = (v, d) => (v == null ? "n/a" : "$" + v.toFixed(d));
 
 // Custom tooltip
@@ -137,6 +142,7 @@ export default function App() {
       .reduce((s, r) => s + (r.prompt_tokens || 0) + (r.completion_tokens || 0), 0);
 
     const savedUsd = sumSaved(rows);
+    const spentUsd = sumSpent(rows);
 
     // p50/p95 per target
     const localLat  = rows.filter((r) => r.target === "local").map((r) => r.total_ms);
@@ -144,7 +150,7 @@ export default function App() {
 
     return {
       n, local, cloud, failovers, errors, disconnects, estimated,
-      tokensLocal, savedUsd,
+      tokensLocal, savedUsd, spentUsd,
       local_p50: p50(localLat), local_p95: p95(localLat),
       cloud_p50: p50(cloudLat), cloud_p95: p95(cloudLat),
     };
@@ -214,12 +220,12 @@ export default function App() {
   );
 
   const exportCsv = () => {
-    const head = "id,time,target,tier,model,reason,failed_over,latency_ms,ttfb_ms,prompt_tokens,completion_tokens,tokens_estimated,saved_usd,classifier_score,outcome,status";
+    const head = "id,time,target,tier,model,reason,failed_over,latency_ms,ttfb_ms,prompt_tokens,completion_tokens,tokens_estimated,saved_usd,spent_usd,classifier_score,outcome,status";
     const body = filtered.map((r) =>
       [r.id, new Date(r.ts).toISOString(), r.target, r.tier, r.model, r.reason,
        r.failed_over, r.total_ms, r.ttfb_ms ?? "", r.prompt_tokens ?? "",
        r.completion_tokens ?? "", r.tokens_estimated, r.saved_usd ?? 0,
-       r.classifier_score ?? "", r.outcome, r.status].join(",")
+       r.spent_usd ?? "", r.classifier_score ?? "", r.outcome, r.status].join(",")
     );
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([[head, ...body].join("\n")], { type: "text/csv" }));
@@ -277,7 +283,8 @@ export default function App() {
               <Kpi label="Routed Local"      value={pct(stats.local, stats.n) + "%"} />
               <Kpi label="Failovers"         value={stats.failovers}
                    accent={stats.failovers > 0 ? "warn" : "ok"} />
-              <Kpi label="Cost Saved (USD)"  value={fmtUsd(stats.savedUsd, 4)} hero />
+              <Kpi label="Cloud Spend (measured)" value={fmtUsd(stats.spentUsd, 4)} />
+              <Kpi label="Cost Saved (estimate)" value={fmtUsd(stats.savedUsd, 4)} hero />
             </section>
 
             {/* Row 2: Secondary KPIs */}
@@ -443,7 +450,9 @@ export default function App() {
                       <b>{t.promptTok.toLocaleString()} / {t.compTok.toLocaleString()}</b></div>
                     <div className="mstat"><span>Tokens estimated</span>
                       <b>{t.estimated}</b></div>
-                    <div className="mstat"><span>Saved USD</span>
+                    <div className="mstat"><span>Spent USD (measured)</span>
+                      <b>{fmtUsd(sumSpent(t.rows), 5)}</b></div>
+                    <div className="mstat"><span>Saved USD (estimate)</span>
                       <b>{fmtUsd(sumSaved(t.rows), 5)}</b></div>
                   </Card>
                 ));
@@ -525,7 +534,8 @@ $env:ROUTER_URL = "http://localhost:8080"; $env:ROUTER_API_KEY = "..."; npm run 
                 ["prompt_tokens",     "Input token count"],
                 ["completion_tokens", "Output token count"],
                 ["tokens_estimated",  "true if count is estimated"],
-                ["saved_usd",         "Counterfactual cloud cost avoided"],
+                ["saved_usd",         "Estimate: local tokens at the top tier's price"],
+                ["spent_usd",         "Measured: a cloud row's own tokens at its tier's price"],
                 ["classifier_score",  "Rule 5 ML score (null if not run)"],
               ].map(([field, desc]) => (
                 <div className="mstat" key={field}>
@@ -592,6 +602,7 @@ $env:ROUTER_URL = "http://localhost:8080"; $env:ROUTER_API_KEY = "..."; npm run 
               ["Completion tokens",sel.completion_tokens ?? "—"],
               ["Tokens estimated", sel.tokens_estimated ? "yes ⚠" : "no (exact)"],
               ["Classifier score", sel.classifier_score != null ? sel.classifier_score : "— (not run)"],
+              ["Spent USD",        sel.spent_usd != null ? "$" + sel.spent_usd.toFixed(6) : "—"],
               ["Saved USD",        sel.saved_usd != null ? "$" + sel.saved_usd : "—"],
               ["Outcome",          sel.outcome],
               ["HTTP status",      sel.status],
