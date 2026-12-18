@@ -75,6 +75,7 @@ supports_tools = true
 supports_vision = false   # text only
 input_per_mtok = 0.15
 output_per_mtok = 0.60
+max_completion_tokens = 16384   # Groq's own default cuts answers off at 3072 tokens
 
 [[tier]]
 name = "top"
@@ -96,6 +97,7 @@ output_per_mtok = 10.00
 - `local-only` keeps requests on `local = true` tiers. `cloud-only` keeps them off those tiers.
 - Pins and failover only move up the ladder. Each tier has its own circuit breaker; set `breaker_failures = 0` to turn it off.
 - `reasoning_effort` (since 1.2.0) is sent to that tier when the client sets no reasoning effort of its own: `reasoning_effort` on chat completions, `reasoning.effort` on `/v1/responses`. `"none"` turns a thinking model's thinking off. With `qwen3.5:4b` on Ollama 0.40, "what is the OSI model" took 6.8 s instead of 17.2 s, and "Say hi in 3 words" 0.2 s instead of 29 s. Setup writes `reasoning_effort = "none"` for a model that thinks. On failover, the next tier gets its own value or none, never the previous tier's. That matters because Groq's `gpt-oss-120b` rejects `"none"` with a 400. Allowed values: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`. Any other value is a config error, because Ollama silently ignores a value it does not know.
+- `max_completion_tokens` (since 1.2.0) is that tier's output limit, sent the same way when the client sets none (`max_output_tokens` on `/v1/responses`). Without one, Groq stops `gpt-oss-120b` at 3072 tokens, hidden thinking included, so long answers end mid-sentence. Setup's Groq preset writes 16384. It is a ceiling the provider enforces, not a length the model aims for, so short answers stay short. `slm-router ask` prints `(cut off: ...)` when an answer does reach the limit. Ollama ignores it on chat.
 - A tier's 429 (rate limited) is relayed to the client by default. Set `failover_on_429 = true` on that tier to move the request up the ladder instead, e.g. a free-tier Groq key with a paid tier above it. It is logged as `tier_unavailable`, and a 429 never opens the breaker.
 - `slm-router/<name>` forces a tier. The `slm-router/local` and `slm-router/cloud` aliases force the cheapest local or remote tier. A tier named `local` must set `local = true`, and one named `cloud` must not.
 - Per-tier timeouts: `first_byte_timeout_ms` (default 15000 on local tiers, none on remote ones) and `read_timeout_ms` (default 120000, also how long a streaming client may stop reading). Local tiers never use an HTTP proxy.
