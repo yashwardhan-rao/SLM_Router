@@ -4,7 +4,7 @@ use crate::routing::{Policy, RoutingConfig};
 use serde::Deserialize;
 use std::net::SocketAddr;
 
-mod check;
+pub(crate) mod check;
 pub mod locate;
 mod tier;
 pub use tier::TierCfg;

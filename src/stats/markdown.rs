@@ -64,6 +64,10 @@ pub fn markdown(s: &Summary, since: Option<&str>) -> String {
         ("Saved USD (estimate)", saved),
         ("Cloud spend USD (measured)", spent(s)),
         (
+            "Prices as of",
+            s.spend.prices_as_of.clone().unwrap_or("n/a".into()),
+        ),
+        (
             "Tokens estimated",
             format!("{} of {}", s.tokens_estimated, s.requests),
         ),
