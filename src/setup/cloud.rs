@@ -35,7 +35,7 @@ const PRESETS: [Preset; 2] = [
         about: "openai/gpt-oss-120b, fast, text only; $0.15 in, $0.60 out per million tokens",
         extra: "# Text only: it rejects images with a 400.\n\
                 supports_tools = true\nsupports_vision = false\nhard = true\n\
-                input_per_mtok = 0.15\noutput_per_mtok = 0.60\n\
+                input_per_mtok = 0.15\noutput_per_mtok = 0.60\nprices_as_of = \"2026-11-28\"\n\
                 # Groq cuts answers off at 3072 tokens (thinking included) unless asked for more.\n\
                 max_completion_tokens = 16384\n",
     },
@@ -47,7 +47,7 @@ const PRESETS: [Preset; 2] = [
         about: "gpt-6.2-sol, strongest; $2.00 in, $10.00 out per million tokens",
         extra: "# Chat Completions tool calls need /v1/responses on this model.\n\
                 supports_tools = false\nstateful = true\nhard = true\n\
-                input_per_mtok = 2.00\noutput_per_mtok = 10.00\n",
+                input_per_mtok = 2.00\noutput_per_mtok = 10.00\nprices_as_of = \"2026-11-28\"\n",
     },
 ];
 
@@ -186,7 +186,7 @@ mod tests {
             let t = &l[1];
             assert_eq!((t.name.as_str(), t.local, t.hard), ("cloud", false, true));
             assert_eq!(t.api_key_env.as_deref(), Some(p.key_env));
-            assert!(t.pricing().is_some(), "{text}");
+            assert!(t.pricing().is_some() && t.prices_as_of.is_some(), "{text}");
             // Without it, Groq cuts answers off at 3072 tokens.
             let limit = (p.label == "Groq").then_some(16384);
             assert_eq!(t.max_completion_tokens, limit, "{text}");

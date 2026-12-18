@@ -61,6 +61,10 @@ pub fn text(s: &Summary) -> String {
         latency(s.latency_ms.local, "local"),
         latency(s.latency_ms.cloud, "cloud"),
     ];
+    // Right under the money lines, so a stale price is read with the figures it moved.
+    if let Some(p) = spend::prices_line(&s.spend) {
+        out.insert(6, p);
+    }
     if s.requests > 0 {
         out.push(format!("reasons: {}", joined(&s.reasons)));
         out.push(format!("tiers: {}", joined(&s.tiers)));

@@ -13,6 +13,45 @@ fn check_price(what: &str, p: Option<f64>) -> Result<(), String> {
     }
 }
 
+/// Days since 1970-01-01 of a real calendar date written `YYYY-MM-DD`; None for anything else.
+pub(crate) fn days(date: &str) -> Option<i64> {
+    let b = date.as_bytes();
+    let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+    if b.len() != 10
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || !(digits(0..4) && digits(5..7) && digits(8..10))
+    {
+        return None;
+    }
+    let n = |r: std::ops::Range<usize>| date[r].parse::<i64>().ok();
+    let (y, m, d) = (n(0..4)?, n(5..7)?, n(8..10)?);
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let month = [
+        31,
+        28 + i64::from(leap),
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
+    if !(1..=12).contains(&m) || d < 1 || d > month[(m - 1) as usize] {
+        return None;
+    }
+    // Days from civil (Howard Hinnant): count from 0000-03-01 so the leap day ends the year.
+    let y = if m <= 2 { y - 1 } else { y };
+    let (era, mp) = (y.div_euclid(400), (m + 9) % 12);
+    let yoe = y - era * 400;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + (153 * mp + 2) / 5 + d - 1;
+    Some(era * 146_097 + doe - 719_468)
+}
+
 /// Shape checks every command needs, so `ladder()` never sees a half-written config.
 pub(super) fn shape(cfg: &Config) -> Result<(), String> {
     let legacy = (cfg.local.is_some(), cfg.cloud.is_some());
@@ -70,6 +109,13 @@ pub(super) fn shape(cfg: &Config) -> Result<(), String> {
         if t.max_completion_tokens == Some(0) {
             return Err(format!("tier {n:?}: max_completion_tokens must be > 0"));
         }
+        if let Some(d) = &t.prices_as_of
+            && days(d).is_none()
+        {
+            return Err(format!(
+                "tier {n:?}: prices_as_of {d:?} must be a date like 2026-11-28"
+            ));
+        }
     }
     for t in cfg.ladder() {
         if t.first_byte_timeout_ms == Some(0) || t.read_timeout_ms == Some(0) {
@@ -96,5 +142,32 @@ impl Config {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::days;
+
+    #[test]
+    fn dates_count_days_from_1970_and_reject_anything_else() {
+        assert_eq!(days("1970-01-01"), Some(0));
+        assert_eq!(days("1969-12-31"), Some(-1));
+        assert_eq!(days("2000-03-01"), Some(11_017));
+        assert_eq!(days("2026-12-18"), Some(20_805));
+        assert!(days("2024-02-29").is_some());
+        for bad in [
+            "2026-02-29",
+            "2026-13-01",
+            "2026-00-10",
+            "2026-04-31",
+            "26-12-18",
+            "2026/12/18",
+            "2026-1-18",
+            "+026-12-18",
+            "",
+        ] {
+            assert_eq!(days(bad), None, "{bad}");
+        }
     }
 }

@@ -30,6 +30,8 @@ pub struct TierCfg {
     pub hard: bool,
     pub input_per_mtok: Option<f64>,
     pub output_per_mtok: Option<f64>,
+    /// When the prices were checked, `YYYY-MM-DD`; `stats` warns once they are 180 days old.
+    pub prices_as_of: Option<String>,
     pub first_byte_timeout_ms: Option<u64>,
     /// Longest wait for any single read from this tier (default 120000); also bounds a stalled client.
     pub read_timeout_ms: Option<u64>,
@@ -113,6 +115,7 @@ impl Config {
             hard: ls.hard,
             input_per_mtok: None,
             output_per_mtok: None,
+            prices_as_of: None,
             first_byte_timeout_ms: Some(l.first_byte_timeout_ms),
             read_timeout_ms: l.read_timeout_ms,
             breaker_failures: l.breaker_failures,
@@ -135,6 +138,7 @@ impl Config {
             hard: cs.hard,
             input_per_mtok: self.pricing.map(|p| p.input_per_mtok),
             output_per_mtok: self.pricing.map(|p| p.output_per_mtok),
+            prices_as_of: None,
             first_byte_timeout_ms: None,
             read_timeout_ms: c.read_timeout_ms,
             breaker_failures: 0,
