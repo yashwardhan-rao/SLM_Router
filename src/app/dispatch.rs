@@ -6,21 +6,24 @@ use super::{
     policy::{effective_policy, route_error, unsupported},
     stream,
     target::{call_up, failed},
-    telemetry::{new_record, route_headers, save_prompt, saved_usd, usage},
+    telemetry::{new_record, save_prompt},
 };
 use crate::{
     errors::ApiError,
     logging::Outcome,
     routing::{Features, Forced, Policy, Reason, RouteError, classifier_score, decide, narrowed},
     session::SessionSource,
-    upstream::{Api, Opened, Reply},
+    upstream::{Api, Opened},
 };
 use axum::{
     body::Bytes,
     extract::rejection::BytesRejection,
-    http::{HeaderMap, HeaderValue, StatusCode, header::CONTENT_TYPE},
-    response::{IntoResponse, Response},
+    http::{HeaderMap, StatusCode},
+    response::Response,
 };
+mod full;
+
+use full::full;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::{
@@ -45,15 +48,6 @@ pub fn parse_body<T: DeserializeOwned>(body: Result<Bytes, BytesRejection>) -> R
         body.map_err(|e| ApiError::new(e.status(), "invalid_request_error", e.body_text()))?;
     serde_json::from_slice(&body)
         .map_err(|e| ApiError::bad_request(format!("invalid request body: {e}")))
-}
-
-/// Status, body and the allowlisted headers as the upstream sent them.
-fn relay(mut r: Reply) -> Response {
-    let status = StatusCode::from_u16(r.status).unwrap_or(StatusCode::BAD_GATEWAY);
-    // Set before `into_response`, which would otherwise label the bytes octet-stream.
-    let json = HeaderValue::from_static("application/json");
-    r.headers.entry(CONTENT_TYPE).or_insert(json);
-    (status, r.headers, r.body).into_response()
 }
 
 pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Response, ApiError> {
@@ -168,36 +162,3 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
         }
     }
 }
-
-/// Logs a full (non-stream) reply of tier `tier`, then relays it.
-fn full(
-    s: &AppState,
-    mut rec: Guard,
-    tier: usize,
-    mut reply: Reply,
-    est_prompt: usize,
-) -> Response {
-    let ok = reply.status < 400;
-    let (p, c, est) = match ok {
-        true => usage(&reply.body, est_prompt),
-        false => (0, 0, false),
-    };
-    (rec.status, rec.ttfb_ms) = (reply.status, reply.ttfb_ms);
-    rec.outcome = if ok {
-        Outcome::Ok
-    } else {
-        Outcome::UpstreamError
-    };
-    (
-        rec.prompt_tokens,
-        rec.completion_tokens,
-        rec.tokens_estimated,
-    ) = (p, c, est);
-    rec.saved_usd = saved_usd(&s.ladder, tier, p, c);
-    route_headers(&mut reply.headers, &rec);
-    rec.log();
-    relay(reply)
-}
-
-#[cfg(test)]
-mod tests;
