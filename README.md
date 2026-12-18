@@ -102,7 +102,10 @@ output_per_mtok = 10.00
 - `slm-router/<name>` forces a tier. The `slm-router/local` and `slm-router/cloud` aliases force the cheapest local or remote tier. A tier named `local` must set `local = true`, and one named `cloud` must not.
 - Per-tier timeouts: `first_byte_timeout_ms` (default 15000 on local tiers, none on remote ones) and `read_timeout_ms` (default 120000, also how long a streaming client may stop reading). Local tiers never use an HTTP proxy.
 - **What is verified live:** Ollama and the Groq tier, by the live tests and a 160-request eval (see [Benchmarks](#benchmarks-and-evaluation)). The OpenAI `top` tier has never been called by these tests: its model id, prices and `/v1/responses` behaviour come from OpenAI's documentation, so check it with a small request before relying on it.
-- `saved_usd` is measured against the top tier. The prices above are the providers' listed standard rates on 2026-11-28; check them before relying on the figure.
+- **Spend and savings.** `stats`, `report` and the dashboard show two figures, both priced with the config's prices. The prices above are the providers' listed standard rates on 2026-11-28; check them before relying on either figure.
+  - **Cloud spend** (measured, since 1.3.0): each cloud request's own token counts, as the cloud reported them, at that tier's price. A reasoning model's hidden thinking is billed and is in those counts. A request on a tier with no price is counted apart, not charged as $0, and the log keeps no prices, so a price you change applies to old requests too.
+  - **`saved_usd`** (an estimate): the local model's token counts at the top tier's price. A reasoning cloud model would have billed more than that. In one Groq `gpt-oss-120b` call, a yes-or-no answer cost 67 completion tokens, 57 of them reasoning, and a one-line question cost 82 prompt tokens. So for such a model, read `saved_usd` as a lower bound.
+  - Neither is your bill: a free key costs $0, and cached-token discounts are not applied.
 - Anthropic's OpenAI-compatible endpoint is not a supported tier yet: it rejects common client fields (any `temperature` below 1 on current models, a non-default `top_p`, `n` > 1, `json_object`) and has no `/v1/responses`. The example config explains the details.
 - Each log line records the tier that answered in `tier`, and `target` still says `local` or `cloud`.
 
@@ -442,7 +445,7 @@ slm-router status [--config FILE]                           # is it running, and
 slm-router ask TEXT [--model auto|local|cloud|TIER] [--session ID] [--url URL]
                                                             # one question; answers even with no router running
 slm-router stats [--config FILE] [--since 24h] [--watch [SECS]]
-                                                            # counts, % local, tokens kept local, saved USD, p50/p95,
+                                                            # counts, % local, tokens kept local, cloud spend, saved USD, p50/p95,
                                                             # routing reasons, errors, client disconnects, estimated tokens;
                                                             # --watch redraws it every SECS seconds (default 2)
 slm-router report [--config FILE] [--since 24h] [--json]    # the same numbers as a Markdown report, or JSON

@@ -21,6 +21,24 @@ fn table(out: &mut Vec<String>, title: &str, col: &str, rows: &[Count]) {
     }
 }
 
+/// The measured figure and what it rests on; `stats` prints the same in words.
+fn spent(s: &Summary) -> String {
+    let s = &s.spend;
+    let Some(usd) = s.spent_usd else {
+        return "n/a".into();
+    };
+    let mut v = format!("{usd:.6} ({} requests", s.spent_requests);
+    for (n, what) in [
+        (s.spent_estimated, "estimated"),
+        (s.spent_unpriced, "unpriced"),
+    ] {
+        if n > 0 {
+            v += &format!(", {n} {what}");
+        }
+    }
+    v + ")"
+}
+
 /// `since` is the `--since` value as typed, shown as the report's window.
 pub fn markdown(s: &Summary, since: Option<&str>) -> String {
     let window = since.map_or("all logged requests".into(), |d| {
@@ -43,7 +61,8 @@ pub fn markdown(s: &Summary, since: Option<&str>) -> String {
         ("Routed local", format!("{:.1}%", s.pct_local)),
         ("Failovers", s.failovers.to_string()),
         ("Tokens kept local", s.tokens_kept_local.to_string()),
-        ("Saved USD", saved),
+        ("Saved USD (estimate)", saved),
+        ("Cloud spend USD (measured)", spent(s)),
         (
             "Tokens estimated",
             format!("{} of {}", s.tokens_estimated, s.requests),

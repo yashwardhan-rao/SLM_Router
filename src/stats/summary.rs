@@ -1,6 +1,7 @@
 //! One pass over the JSONL log into a `Summary`, which `stats`, `report` and `report --json` all
 //! render, so their numbers cannot disagree.
 
+use super::spend::{Spend, TierTokens, tally};
 use serde::{Deserialize, Serialize};
 use std::io::BufRead;
 use std::time::Duration;
@@ -70,8 +71,13 @@ pub struct Summary {
     pub failovers: usize,
     pub pct_local: f64,
     pub tokens_kept_local: u64,
-    /// Null when no line in the window carries a price-based saving.
+    /// Null when no line in the window carries a price-based saving. An estimate: local token
+    /// counts at the top tier's prices.
     pub saved_usd: Option<f64>,
+    #[serde(flatten)]
+    pub spend: Spend,
+    #[serde(skip)]
+    pub cloud_tokens: Vec<TierTokens>,
     pub latency_ms: Latencies,
     /// Most frequent first, ties by name.
     pub reasons: Vec<Count>,
@@ -143,6 +149,11 @@ pub fn summarize(log: impl BufRead, now_ms: u64, since: Option<Duration>) -> Sum
         .iter()
         .map(|r| r.tier.clone().unwrap_or_else(|| r.target.clone()))
         .collect();
+    let mut cloud_tokens = Vec::new();
+    for (r, t) in recs.iter().zip(&tiers).filter(|(r, _)| !is_local(r)) {
+        let tokens = (r.prompt_tokens, r.completion_tokens);
+        tally(&mut cloud_tokens, t, tokens, r.tokens_estimated);
+    }
     Summary {
         v: 1,
         requests: recs.len(),
@@ -159,6 +170,8 @@ pub fn summarize(log: impl BufRead, now_ms: u64, since: Option<Duration>) -> Sum
             .map(|r| r.prompt_tokens.saturating_add(r.completion_tokens))
             .fold(0, u64::saturating_add),
         saved_usd: (!saved.is_empty()).then(|| saved.iter().sum()),
+        spend: Spend::default(),
+        cloud_tokens,
         latency_ms: Latencies {
             local: latency(&recs, "local"),
             cloud: latency(&recs, "cloud"),

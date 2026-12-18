@@ -52,3 +52,32 @@ async fn a_bad_limit_is_an_openai_style_400_and_a_set_key_is_required() {
     let ok = c.get(&url).bearer_auth("k").send().await.unwrap();
     assert_eq!(ok.status(), 200);
 }
+
+#[tokio::test]
+async fn a_cloud_row_carries_its_measured_cost_and_a_local_row_none() {
+    let r = rig(Mode::Ok, Mode::Ok, |_| {}).await;
+    post_chat(&r.base, &user("hi"), &[]).await;
+    let mut cloud = user("hi");
+    cloud["model"] = serde_json::json!("slm-router/cloud");
+    post_chat(&r.base, &cloud, &[]).await;
+    log_lines_wait(&r.dir.log(), 2).await;
+    let rows: Vec<serde_json::Value> = reqwest::get(format!("{}/api/requests", r.base))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let (c, l) = (&rows[0], &rows[1]);
+    assert_eq!(
+        (&c["target"], &l["target"]),
+        (&"cloud".into(), &"local".into())
+    );
+    // The rig prices the cloud at $3 and $15 per million tokens.
+    let (p, o) = (
+        c["prompt_tokens"].as_f64().unwrap(),
+        c["completion_tokens"].as_f64().unwrap(),
+    );
+    assert!(p + o > 0.0);
+    assert!((c["spent_usd"].as_f64().unwrap() - (p * 3.0 + o * 15.0) / 1e6).abs() < 1e-15);
+    assert!(l["spent_usd"].is_null());
+}

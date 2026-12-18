@@ -71,6 +71,12 @@ impl TierCfg {
         })
     }
 
+    /// What `prompt` and `completion` tokens cost at this tier's prices; None when it has none.
+    pub fn cost(&self, prompt: u64, completion: u64) -> Option<f64> {
+        let p = self.pricing()?;
+        Some((prompt as f64 * p.input_per_mtok + completion as f64 * p.output_per_mtok) / 1e6)
+    }
+
     /// The set timeout; else 15 s for a local tier and none for a remote one.
     pub fn first_byte_timeout(&self) -> Option<Duration> {
         let local = self.local.then_some(LOCAL_FIRST_BYTE_MS);
