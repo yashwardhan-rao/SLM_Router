@@ -603,7 +603,7 @@ $env:ROUTER_URL = "http://localhost:8080"; $env:ROUTER_API_KEY = "..."; npm run 
               ["Tokens estimated", sel.tokens_estimated ? "yes ⚠" : "no (exact)"],
               ["Classifier score", sel.classifier_score != null ? sel.classifier_score : "— (not run)"],
               ["Spent USD",        sel.spent_usd != null ? "$" + sel.spent_usd.toFixed(6) : "—"],
-              ["Saved USD",        sel.saved_usd != null ? "$" + sel.saved_usd : "—"],
+              ["Saved USD",        sel.saved_usd != null ? "$" + sel.saved_usd.toFixed(6) : "—"],
               ["Outcome",          sel.outcome],
               ["HTTP status",      sel.status],
               ["Time",             fmtTime(sel.ts)],
