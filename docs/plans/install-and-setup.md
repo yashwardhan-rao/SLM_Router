@@ -190,11 +190,11 @@ Found in the live tests of 1.1.0-rc.1 and rc.2 on 2026-11-29, or deferred from t
   - setup starting the router in the background
 - [ ] **Check login start on real Linux and macOS desktops.** The autostart entry and LaunchAgent are written and unit-tested, but have never run at a real login.
 - [ ] **Offer "Start the router now?" after "Keep it?"** Every upgrade through the installers keeps the config. The installer then restarts a router `start` had launched, but a first-time `start` is only suggested.
-- [ ] **Make "money saved" a real figure.** `saved_usd` is an estimate: local token counts times the top tier's listed price. It misses the hidden reasoning tokens a reasoning model bills, cached and long-context rates, and price changes. On a free tier the money really saved is $0.
+- [x] **Make "money saved" a real figure.** Done on `feat/real-spend` (for 1.3.0): measured cloud spend beside the estimate, and `prices_as_of` with a 180-day warning. Still open: cached-token and long-context rates, and a way to say a key is on a free plan. `saved_usd` is an estimate: local token counts times the top tier's listed price. It misses the hidden reasoning tokens a reasoning model bills, cached and long-context rates, and price changes. On a free tier the money really saved is $0.
   - Show measured cloud spend, from the cloud's own usage numbers, next to the estimate.
   - Say which price and date the estimate used, and warn when the prices are old.
   - Compute it in `report` from logged tokens and config prices, so the log schema does not change.
-- [ ] **Thinking models can come back empty.** Through the router, qwen3.5:4b can spend the whole 4096-token context thinking. The fix is a per-tier `extra_body` (e.g. `reasoning_effort = "none"`).
+- [x] **Thinking models can come back empty.** Fixed in 1.2.0-rc.1 by the per-tier `reasoning_effort = "none"`, which setup writes for a local thinking model. Through the router, qwen3.5:4b can spend the whole 4096-token context thinking. The fix is a per-tier `extra_body` (e.g. `reasoning_effort = "none"`).
 - [ ] **Measuring right after use can report a 0 s load.** The `keep_alive: 0` unload may not have finished before the timed load starts, which understates the timeout setup writes. Wait in `/api/ps` until the model is gone.
 - [ ] **Not covered by any live test:** the OpenAI preset (`gpt-6.2-sol` matches OpenAI's pricing page, but has never been called), and `install.sh` on real Linux and macOS (Git Bash reports MINGW, so it needs WSL or a Mac).
 
@@ -213,7 +213,7 @@ From a review of what the router lacks. Each done item is on `feat/routing-gaps`
 - [ ] **Hint after a local answer in `ask`** when prompts are saved: "Not good enough? slm-router label cloud".
 - [ ] **An `x-slm-router-request-id` reply header**, so an app can label the answer it got rather than "the newest".
 - [ ] **Tell privacy narrowing apart from a `local-only` header in the log.** Both log `policy: local-only` today. A new reason value means log schema v2.
-- [ ] **Detect personal data (emails, phone numbers), not only secrets.** Now only words listed in `private_cues` cover it.
+- [x] **Detect personal data (emails, phone numbers), not only secrets.** `routing.detect_personal_data`, opt-in, in 1.2.0. Now only words listed in `private_cues` cover it.
 
 ### Small
 - [ ] **`slm-router restart`.** Changing the config means `stop` and then `start`, since there is no hot reload.
