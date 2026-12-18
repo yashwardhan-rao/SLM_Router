@@ -77,7 +77,7 @@ def grades(args, cases, got, path):
         for part in judge.chunks(todo, args.judge_batch):
             # An empty answer (thinking ran out of tokens) gets a placeholder the judge fails.
             pairs = [(c["prompt"], got[c["id"]]["text"] or "[no answer]") for c in part]
-            v = judge.grade_batch(args, pairs)
+            v = judge.split_retry(lambda p: judge.grade_batch(args, p), pairs)  # halves a batch the judge finds too long
             for i, c in enumerate(part):
                 if i in v:  # ungraded items are retried on the next run
                     done[c["id"]] = "PASS" if v[i] == "local" else "FAIL"

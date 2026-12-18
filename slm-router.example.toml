@@ -166,6 +166,11 @@ cue_min_chars = 0
 # Requests at or above this probability go to cloud. Leave it out to use the value calibrated
 # with the model; any value above 1.0 turns the classifier off.
 # classifier_threshold = 0.78
+# Rule 5 normally scores only the last user message, so a follow-up such as "why?" in a hard
+# conversation looks easy unless a session pin already holds it on the cloud. context_turns = N
+# also scores the N user messages before it, each on its own, and calls the request hard if
+# any of them is. 0 (the default) scores the last message only.
+context_turns = 0
 # reasoning_cues = ["prove", "show that", "derive", "justify", "step by step", "analyze", "refactor", "trade off"]
 # hint_cues = ["bug", "debug", "fix", "compile", "race condition", "deadlock", "design", "why", "compare"]
 
@@ -178,8 +183,13 @@ cue_min_chars = 0
 #   - any of private_cues, matched like the cues above (e.g. a project codename or a client's name).
 # Like local-only, it then fails (503) rather than fall back to the cloud. A forced model
 # (slm-router/cloud) or a policy header is left alone. The log shows policy "local-only" for it.
-# Names, emails and other personal data are not detected: add the words you need to private_cues.
+#   - personal data (detect_personal_data, off by default): an email address or a phone number,
+#     such as jane@acme.com, +44 20 7946 0958 or (555) 123-4567. Addresses at example.com and
+#     asset names such as icon@2x.png do not count, nor do timestamps, IP addresses, dates or
+#     same-width number lists such as 1024 2048 4096.
+# Names are not detected: add the ones you need to private_cues.
 detect_secrets = true
+detect_personal_data = false
 # private_cues = ["project falcon", "acme corp"]
 
 # Optional. Prices of the cloud model in USD per million tokens. They drive the `saved_usd`

@@ -23,6 +23,8 @@ import time
 import urllib.error
 import urllib.request
 
+from splitretry import split_retry  # noqa: F401  (re-exported for bakeoff and outcome_bench)
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OLLAMA = "http://127.0.0.1:11434/v1"
 PACE = [4.5, 0.0]  # [seconds between cloud calls, time of the last one]
@@ -42,9 +44,11 @@ SCHEMA = {"type": "json_schema", "json_schema": {"name": "grades", "strict": Tru
         "properties": {"id": {"type": "string"}, "grade": {"type": "string", "enum": ["PASS", "FAIL"]}}}}}}}}
 
 
-def ask(base, model, prompt, max_tokens, key=None, timeout=300, temperature=0, tries=6, cut_ok=False, schema=None, effort="minimal"):
-    """One chat completion; returns the reply text. Raises on an empty reply, or a truncated one unless cut_ok."""
-    cloud = base != OLLAMA
+def ask(base, model, prompt, max_tokens, key=None, timeout=300, temperature=0, tries=6, cut_ok=False, schema=None,
+        effort="minimal", cloud=None, info=None):
+    """One chat completion; returns the reply text. Raises on an empty reply, or a truncated one unless cut_ok.
+    cloud=None: any base but local Ollama (paced, sends effort). info (a dict) gets ms, tokens, finish."""
+    cloud = base != OLLAMA if cloud is None else cloud
     body = {"model": model, "messages": [{"role": "user", "content": prompt}],
             "max_tokens": max_tokens, "temperature": temperature}
     if schema:
@@ -52,7 +56,8 @@ def ask(base, model, prompt, max_tokens, key=None, timeout=300, temperature=0, t
     # Some providers' firewalls reject the default "Python-urllib" agent with 403.
     headers = {"content-type": "application/json", "user-agent": "slm-router-scripts"}
     if cloud:
-        body["reasoning_effort"] = effort
+        if effort:
+            body["reasoning_effort"] = effort
         if key:
             headers["authorization"] = "Bearer " + key
     req = urllib.request.Request(base.rstrip("/") + "/chat/completions", json.dumps(body).encode(), headers)
@@ -61,8 +66,13 @@ def ask(base, model, prompt, max_tokens, key=None, timeout=300, temperature=0, t
             time.sleep(max(0.0, PACE[1] + PACE[0] - time.monotonic()))
             PACE[1] = time.monotonic()
         try:
+            t0 = time.perf_counter()
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                choice = json.load(resp)["choices"][0]
+                data = json.load(resp)
+            choice = data["choices"][0]
+            if info is not None:
+                info.update(ms=(time.perf_counter() - t0) * 1000, finish=choice.get("finish_reason"),
+                            tokens=(data.get("usage") or {}).get("completion_tokens"))
             break
         except urllib.error.HTTPError as e:
             # 429 can also mean the daily quota is gone, so give up after `tries`; every stage resumes.

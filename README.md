@@ -49,7 +49,7 @@ flowchart TD
 Notes on the diagram:
 
 - **Policy** is `auto`, `local-only` or `cloud-only`. Clients can narrow `auto` per request with `X-Router-Policy`; under `local-only` or `cloud-only`, a header naming the other policy is a 400 `policy_conflict`. A client can never loosen the config. A forced model that conflicts with the policy returns 400.
-- **Private content** (since 1.2.0): an auto-routed request with a secret in any message or tool call (an API key, a PEM private key, a `DB_PASSWORD=...` line), or a word from `routing.private_cues`, is routed as `local-only`. It never reaches the cloud, even when local fails. Turn the secret check off with `routing.detect_secrets = false`.
+- **Private content** (since 1.2.0): an auto-routed request with a secret in any message or tool call (an API key, a PEM private key, a `DB_PASSWORD=...` line), or a word from `routing.private_cues`, is routed as `local-only`. It never reaches the cloud, even when local fails. Turn the secret check off with `routing.detect_secrets = false`. Set `routing.detect_personal_data = true` to treat email addresses and phone numbers the same way.
 - **Failover** happens only before the first byte reaches the client, so a reply is never spliced from two models. Failovers do not pin. There is no fallback from cloud to local.
 - **Circuit breaker:** after `breaker_failures` (2) consecutive unreachable or 5xx replies, local is skipped for `breaker_cooldown_ms` (30 s), then one probe is let through. It is per process and in memory.
 - **Stateful `/v1/responses` requests** (`previous_response_id`, `conversation`, `store: true`, `background: true` or an `item_reference` input) always go to cloud, because Ollama ignores those fields. See [`/v1/responses` details](#v1responses-details).
@@ -226,7 +226,10 @@ print(reply.model, reply.choices[0].message.content)
 
 ```sh
 slm-router stats --since 24h
+slm-router stats --watch       # redraws every 2 s until Ctrl+C, like docker stats
 ```
+
+For charts in a browser, see [`dashboard/`](dashboard/README.md).
 
 ### Uninstall
 
@@ -235,18 +238,16 @@ Run one command. It stops the router, stops it starting at login, and removes th
 On Windows, in PowerShell 5.1 or 7:
 
 ```powershell
-irm https://raw.githubusercontent.com/yashwardhan-rao/SLM_Router/main/uninstall.ps1 | iex
+irm https://github.com/yashwardhan-rao/SLM_Router/releases/latest/download/uninstall.ps1 | iex
 ```
 
 On macOS or Linux (if you installed with `SLM_ROUTER_INSTALL_DIR`, set it here too, as `| SLM_ROUTER_INSTALL_DIR=... sh`):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/yashwardhan-rao/SLM_Router/main/uninstall.sh | sh
+curl -fsSL https://github.com/yashwardhan-rao/SLM_Router/releases/latest/download/uninstall.sh | sh
 ```
 
-These links take the scripts from the main branch, because no release has them yet. They remove 1.1.0 too. Ollama and its models are separate, so they stay.
-
-<!-- shortcut: these links serve whatever is on main; once 1.2.0 ships, switch them to releases/latest/download/ like the installers. -->
+They remove 1.1.0 too. Ollama and its models are separate, so they stay.
 
 
 ### Docker and systemd
@@ -267,15 +268,16 @@ No image is published to a registry. For a Linux host, [`contrib/slm-router.serv
 - **Held out.** The prompts were written for this benchmark. The script refuses to run if any prompt overlaps the classifier's training corpus or the `routing_eval.json` prompts used to tune it (word-bigram Jaccard 0.5 or more); the current maximum is 0.38. `routing_eval.json` itself was not reused: its 110-prompt dev split chose the shipped threshold and model variant.
 - **The real router.** SLM_Router's column comes from the compiled `--release` binary. The hidden `slm-router route` subcommand runs the shipped `features()`, `decide()` and classifier with `slm-router.example.toml`, so nothing is reimplemented in Python.
 
-| Router | Routed local | False-local rate | Accuracy | Cost reduction vs always-cloud (raw / misroute-adjusted) | Median routing latency (µs) |
+| Router | Routed local | False-local rate (95% CI) | Accuracy (95% CI) | Cost reduction vs always-cloud (raw / misroute-adjusted) | Median routing latency (µs) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Always cloud | 0.0% | 0.0% | 50.0% | 0.0% / 0.0% | n/a |
-| Length cutoff tuned on this dataset (local if <= 118 chars) | 53.3% | 8.3% | 95.0% | 52.9% / 48.7% | n/a |
-| Length cutoff tuned on routing_eval.json (local if <= 67 chars) | 29.2% | 0.0% | 79.2% | 28.8% / 28.8% | n/a |
-| SLM_Router (rules + classifier) | 63.3% | 26.7% | 86.7% | 63.0% / 49.6% | 28.9 |
+| Always cloud | 0.0% | 0.0% (0.0–6.0) | 50.0% (41.2–58.8) | 0.0% / 0.0% | n/a |
+| Length cutoff tuned on this dataset (local if <= 118 chars) | 53.3% | 8.3% (3.6–18.1) | 95.0% (89.5–97.7) | 52.9% / 48.7% | n/a |
+| Length cutoff tuned on routing_eval.json (local if <= 67 chars) | 29.2% | 0.0% (0.0–6.0) | 79.2% (71.1–85.5) | 28.8% / 28.8% | n/a |
+| SLM_Router (rules + classifier) | 63.3% | 26.7% (17.1–39.0) | 86.7% (79.4–91.6) | 63.0% / 49.6% | 28.9 |
 
 - **What the columns mean.**
   - False-local rate is the share of `cloud` prompts kept local.
+  - The brackets are 95% Wilson intervals. With 60 `cloud` prompts, one misrouted prompt moves the false-local rate by 1.7 points, so the intervals are wide: the router's 26.7% could be anywhere from 17% to 39%.
   - Cost is priced at `gpt-6.2-sol`, $2.00 / $10.00 per million input / output tokens. Input tokens are the router's own estimate, and every request is assumed to produce 300 output tokens.
   - "Misroute-adjusted" charges each wrongly local prompt again at cloud price, as if it were re-asked.
   - Routing latency is the median, over prompts, of the median of 11 runs. A run covers feature extraction, the routing decision and the logged classifier score, on a Ryzen 5 7500X3D.
@@ -284,6 +286,27 @@ No image is published to a registry. For a Linux host, [`contrib/slm-router.serv
   - The cutoff tuned on this same dataset scores higher, but its threshold was chosen on the test data. It also exploits a length gap in these prompts: 66 characters on average for `local`, 177 for `cloud`.
   - SLM_Router's weakness is short hard prompts with no cue words. Most of its 16 false-local prompts are multi-hop trivia and short logic puzzles, which puts reasoning at 62.5% accuracy and trivia at 79.2%; every other category is at 95.8% or more. Once misroutes are charged back, its saving (49.6%) is close to the in-sample cutoff's (48.7%).
 - **Read with care.** 120 prompts is a small sample, and one person wrote and labelled them all. The labels are a judgement of whether a ~1B local model's answer would usually be acceptable, not judged model output. The prompts are single-turn English, and there are no tools, images or long contexts, where rules 3 and 4 would act.
+
+### Outcome benchmark
+
+The hand-labelled benchmark above says which prompts a person thinks are easy. The outcome benchmark labels by what happens: a prompt is `local` when the local model's own answer passes. The fixture `tests/fixtures/outcome_bench.jsonl` is a seeded sample of 400 databricks-dolly-15k prompts (50 in each of 8 categories) and 100 GSM8K test questions, split 40% dev and 60% test within each category, with any prompt that overlaps the router's training or tuning prompts (word-bigram Jaccard 0.5 or more) dropped. Attribution and licences are in `tests/fixtures/outcome_bench.LICENSE.md`. GSM8K answers are graded by exact match on the last number; Dolly answers by a judge model that sees the human reference answer. Every stage caches into `outcome_out/` and resumes where it stopped.
+
+```sh
+python scripts/outcome_bench selftest                       # offline checks, no models needed
+python scripts/outcome_bench build --dolly DOLLY.jsonl --gsm8k GSM8K_TEST.jsonl   # rewrites the fixture (checks sha256)
+python scripts/outcome_bench answer --name local --base http://127.0.0.1:11434/v1 --model llama3.2:1b
+ANSWER_API_KEY=... python scripts/outcome_bench answer --name cloud --cloud --base URL --model MODEL
+JUDGE_API_KEY=... python scripts/outcome_bench grade --name local --judge-base URL --judge-model MODEL
+JUDGE_API_KEY=... python scripts/outcome_bench grade --name cloud --judge-base URL --judge-model MODEL
+python scripts/outcome_bench route --config slm-router.example.toml
+python scripts/outcome_bench report --split dev  --local local --cloud cloud --route slm-router.example
+python scripts/outcome_bench report --split test --local local --cloud cloud --route slm-router.example
+python scripts/outcome_bench labels --local local           # dev labels for `slm-router calibrate --labels`
+python scripts/outcome_bench audit --name local --n 40      # rows to re-grade by hand, then:
+python scripts/outcome_bench kappa --name local --human verdicts.json
+```
+
+Report on `dev` while choosing a threshold and on `test` once. The length cutoff is tuned on dev only, and `report` refuses to run when a prompt lacks a grade or a decision unless you pass `--allow-partial`.
 
 ## Benchmarks and evaluation
 
@@ -401,7 +424,9 @@ One run of `python scripts/bench.py --skip-complex` against a release build (`se
 | `routing.classifier_threshold` | calibrated (0.78) | Classifier trigger; any value above 1.0 disables it. |
 | `routing.reasoning_cues`, `routing.hint_cues` | built-in lists | Override the keyword cues. |
 | `routing.detect_secrets` | `true` | Keep an auto-routed request that holds an API key, a private key or a `NAME=secret` line on local tiers. |
+| `routing.detect_personal_data` | `false` | Also keep an auto-routed request that holds an email address or a phone number on local tiers (since 1.2.0). Addresses at `example.com`, timestamps, IP addresses, dates and same-width number lists such as `1024 2048 4096` do not count. A list shaped like a phone number, such as `256 512 1024`, still does. Names are not detected. |
 | `routing.private_cues` | `[]` | Words that keep an auto-routed request on local tiers, matched like the cues. |
+| `routing.context_turns` | `0` | Rule 5 also scores this many earlier user messages, each on its own, so a follow-up like "why?" in a hard conversation stays hard without a session pin (since 1.2.0). The logged `classifier_score` is the highest score among them. |
 | `pricing.input_per_mtok`, `pricing.output_per_mtok` | unset (example: 0.15, 0.60 for Groq) | Cloud prices for `saved_usd`; without them it is `null`. |
 | `session.ttl_secs`, `session.max_pins` | 300, 10000 | Pin idle TTL (match `OLLAMA_KEEP_ALIVE`) and LRU bound. |
 | `log.prompts_path` | unset (off) | Save each request's last user message here for `slm-router label`; see [Labelling as you go](#configuration-and-cli). Never requests holding a secret or private cue. |
@@ -416,8 +441,10 @@ slm-router stop [--config FILE] [--at-login]                # stop it (and stop 
 slm-router status [--config FILE]                           # is it running, and does it start at login
 slm-router ask TEXT [--model auto|local|cloud|TIER] [--session ID] [--url URL]
                                                             # one question; answers even with no router running
-slm-router stats [--config FILE] [--since 24h]              # counts, % local, tokens kept local, saved USD, p50/p95,
-                                                            # routing reasons, errors, client disconnects, estimated tokens
+slm-router stats [--config FILE] [--since 24h] [--watch [SECS]]
+                                                            # counts, % local, tokens kept local, saved USD, p50/p95,
+                                                            # routing reasons, errors, client disconnects, estimated tokens;
+                                                            # --watch redraws it every SECS seconds (default 2)
 slm-router report [--config FILE] [--since 24h] [--json]    # the same numbers as a Markdown report, or JSON
 slm-router label local|cloud [--id REQUEST_ID] [--config FILE]  # mark the newest saved prompt (log.prompts_path)
 slm-router calibrate [--labels FILE] [--config FILE] \
@@ -517,7 +544,7 @@ src/
   route.rs               offline routing decisions for benchmarks
   calibrate/, init.rs    classifier_threshold from labelled prompts; example config writer
   label.rs               `label`: saved prompts (log.prompts_path) into the labels file calibrate reads
-  privacy.rs             secrets and private cues that keep an auto request on local tiers
+  privacy/               secrets, private cues and (opt-in) personal data that keep an auto request on local tiers
   config/                typed, validated TOML config; [[tier]] ladder and legacy desugar
   schema.rs, errors.rs   request types and OpenAI-style errors
   routing/               pure decide(): tier ladder, policy, rules, complexity cues, classifier
@@ -527,13 +554,14 @@ src/
   warmup.rs              serve --warmup, and its warning when a cold load outlasts first_byte_timeout_ms
   tokens.rs              symbol-density token estimate
   logging.rs, stats/     JSONL log; one summary rendered as stats text, Markdown report or JSON
-scripts/                 corpus.py, judge.py, train.py, features.py, eval.py, routing_bench.py, bench.py
+scripts/                 corpus.py, judge.py, train.py, features.py, eval.py, routing_bench.py, bench.py, outcome_bench/ (outcome-labelled benchmark)
 assets/rule5.bin         embedded classifier (65,574 bytes)
 data/                    rule5_prompts.jsonl, rule5_labels.jsonl
 tests/                   integration tests against fake upstreams, eval and parity fixtures
 Dockerfile, contrib/     container image and example systemd unit
 install.ps1, install.sh  one-line installers, attached to each release
 uninstall.ps1, .sh       their undo, attached the same way
+dashboard/               separate React app that charts GET /api/requests
 ```
 
 ## Roadmap
@@ -555,7 +583,7 @@ Completed work is ticked below. The full release history is in [CHANGELOG.md](CH
 - [x] v1.0.0: the stable release: Ollama and Groq verified live, a measured bill, a shared request-body memory budget; semver from here on
 - [x] v1.1.0: easy install: one-line installers, a setup wizard that measures your local model, an optional cloud step with the key in `.env`, `slm-router ask`, and route headers on every reply
 
-**What 1.0 is.** One binary. Point your OpenAI SDK at it. It answers easy prompts with your local model, sends hard ones to the cheapest cloud model that can handle them, keeps every prompt on your machine when a `local-only` policy is set (by config or per request), and shows what it saved against an always-cloud baseline. In `auto` mode routing is by difficulty. Since 1.2.0 it also keeps requests that hold a secret, or a word you list in `private_cues`, on your machine. Names, emails and other personal data are not detected, so use `local-only` for anything sensitive beyond that.
+**What 1.0 is.** One binary. Point your OpenAI SDK at it. It answers easy prompts with your local model, sends hard ones to the cheapest cloud model that can handle them, keeps every prompt on your machine when a `local-only` policy is set (by config or per request), and shows what it saved against an always-cloud baseline. In `auto` mode routing is by difficulty. Since 1.2.0 it also keeps requests that hold a secret, or a word you list in `private_cues`, on your machine. With `routing.detect_personal_data` on, email addresses and phone numbers count too. Names are not detected, so use `local-only` for anything sensitive beyond that.
 
 | Version | Theme | Main items |
 | :--- | :--- | :--- |
@@ -564,12 +592,16 @@ Completed work is ticked below. The full release history is in [CHANGELOG.md](CH
 | v0.9.0-rc.1 | Calibrate and adoption | `slm-router calibrate` tunes the classifier threshold on your own labelled prompts (retraining stays in Python; per-tier thresholds deferred past 1.0); `init` with `[[tier]]` presets; `report` (Markdown or `--json`); versioned config and log schemas; macOS build, Dockerfile, example systemd unit |
 | v1.0.0 | Stable | the same surface, with Ollama and Groq verified live (the OpenAI preset is documented, not live-verified); semver from here on; the stable surface is listed in [SPEC.md](SPEC.md#stability-from-100) |
 
-Post-1.0, opt-in only: speculative verification (try a cheap tier, escalate on a weak answer), a multi-turn-aware classifier, a semantic cache.
+Post-1.0, opt-in only: speculative verification (try a cheap tier, escalate on a weak answer), a classifier trained on whole conversations (1.2.0's `routing.context_turns` scores earlier turns one at a time), a semantic cache.
 
-Not planned at any stage: a UI or dashboard, provider translation, multi-tenant auth and quotas, Prometheus endpoints, built-in log rotation.
+Not planned at any stage: a UI built into the router binary (the web dashboard is the separate `dashboard/` app, which reads `GET /api/requests`), provider translation, multi-tenant auth and quotas, Prometheus endpoints, built-in log rotation.
 
 ## Contributors
 
 | Name | Role / Focus |
 | :--- | :--- |
 | [@Yashwardhan-rao](https://github.com/Yashwardhan-rao) | Routing core and classifier, gateway, streaming and failover, evaluation, benchmarks and documentation |
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT), at your option. Unless you state otherwise, any contribution you submit for inclusion in this project is dual licensed the same way, with no additional terms or conditions.

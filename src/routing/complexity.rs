@@ -24,6 +24,10 @@ pub struct RoutingConfig {
     pub detect_secrets: bool,
     /// Words that keep an auto-routed request on local tiers, matched like the cues above.
     pub private_cues: Vec<String>,
+    /// Also keep an auto-routed request that holds an email address or a phone number local.
+    pub detect_personal_data: bool,
+    /// Earlier user messages rule 5 also scores, newest first; 0 scores only the last one.
+    pub context_turns: usize,
     /// The ladder from `[[tier]]`, filled in by the config loader; empty means the legacy form.
     #[serde(skip)]
     pub tiers: Vec<super::TierSpec>,
@@ -60,6 +64,8 @@ impl Default for RoutingConfig {
             classifier_threshold: classifier::model().threshold,
             detect_secrets: true,
             private_cues: Vec::new(),
+            detect_personal_data: false,
+            context_turns: 0,
             tiers: Vec::new(),
         }
     }

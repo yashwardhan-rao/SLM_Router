@@ -92,6 +92,39 @@ async fn malformed_body_is_a_400_openai_error() {
     assert!(body["error"]["param"].is_null() && body["error"].get("param").is_some());
 }
 
+/// The proof of concept from RUSTSEC-2026-0650: each layer hides 120 brackets in a RawValue
+/// string, so the parser's depth limit never sees more than one layer at a time.
+fn nested_raw_values(layers: usize) -> String {
+    let mut nested = "1".to_string();
+    for _ in 0..layers {
+        let text = format!("{}{nested}{}", "[".repeat(120), "]".repeat(120))
+            .replace('\\', "\\u005c")
+            .replace('"', "\\u0022");
+        nested = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+    }
+    nested
+}
+
+#[tokio::test]
+async fn nested_raw_values_are_a_400_and_the_router_stays_up() {
+    // Before serde_json 1.0.157 this body overflowed the stack and killed the router.
+    let r = default_rig().await;
+    let body = nested_raw_values(400);
+    let c = reqwest::Client::new();
+    for path in ["/v1/chat/completions", "/v1/responses"] {
+        let res = c
+            .post(format!("{}{path}", r.base))
+            .header("content-type", "application/json")
+            .body(body.clone())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), 400, "{path}");
+    }
+    let models = format!("{}/v1/models", r.base);
+    assert_eq!(reqwest::get(&models).await.unwrap().status(), 200);
+}
+
 #[tokio::test]
 async fn router_bearer_token_is_enforced_when_configured() {
     let r = rig(Mode::Ok, Mode::Ok, |c| c.server.api_key = Some("k".into())).await;
