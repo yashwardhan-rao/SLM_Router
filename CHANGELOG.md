@@ -23,7 +23,7 @@ The background router, thinking turned off on local thinking models, private-con
 - The uninstall one-liners in the README download the scripts from the latest release, like the installers, instead of from the main branch.
 
 ### Security
-- `serde_json` is updated to 1.0.157. Before, a request body nested deeply enough could overflow the stack while it was parsed (RUSTSEC-2026-0650), so one request could crash the router. RUSTSEC-2026-0649 and RUSTSEC-2026-0659 are fixed by the same update.
+- `serde_json` is updated to 1.0.157. Before, one crafted request body of about 1.7 MB (`RawValue` strings nested inside each other) overflowed the stack while it was parsed and crashed the router (RUSTSEC-2026-0650); it is now a 400. RUSTSEC-2026-0649 and RUSTSEC-2026-0659 are fixed by the same update.
 
 ## [1.2.0-rc.1] - 2026-12-03
 
