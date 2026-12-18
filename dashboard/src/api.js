@@ -137,7 +137,11 @@ export function demoRequests(n = 60) {
 // ── HTTP helpers ──────────────────────────────────────────────────────────────
 async function get(path) {
   const r = await fetch(path);
-  if (!r.ok) throw new Error(`${path} ${r.status}`);
+  if (!r.ok) {
+    // The router's own errors carry an OpenAI-style body; a dev proxy that cannot reach it sends none.
+    const body = await r.json().catch(() => null);
+    throw Object.assign(new Error(`${path} ${r.status}`), { routerError: body?.error?.message });
+  }
   return r.json();
 }
 
@@ -147,5 +151,5 @@ export async function fetchRequests() {
     const rows = await get("/api/requests");
     return { data: rows.map((r) => ({ prompt: "(prompt not logged)", ...r })), live: true };
   }
-  catch { return { data: null, live: false }; }
+  catch (e) { return { data: null, live: false, error: e.routerError || null }; }
 }

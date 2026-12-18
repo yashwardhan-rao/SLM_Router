@@ -89,6 +89,7 @@ const Icons = {
 export default function App() {
   const [rows, setRows]     = useState(() => demoRequests(80));
   const [live, setLive]     = useState(false);
+  const [err, setErr]       = useState(null);
   const [paused, setPaused] = useState(false);
   const [view, setView]     = useState("overview");
   const [q, setQ]           = useState("");
@@ -103,9 +104,14 @@ export default function App() {
     const tick = async () => {
       const r = await fetchRequests();
       setLive(r.live);
+      setErr(r.error);
       if (r.live) {
         everLive.current = true;
         setRows(r.data);
+      } else if (r.error) {
+        // The router answered with an error (a wrong key, an unreadable log): show it, never demo rows.
+        if (!everLive.current) setRows([]);
+        everLive.current = true;
       } else if (!everLive.current) {
         setRows((p) => [makeRequest(), ...p].slice(0, 300));
       }
@@ -114,7 +120,7 @@ export default function App() {
     const timer = setInterval(tick, 2500);
     return () => clearInterval(timer);
   }, [paused]);
-  const backend = live ? "Live backend" : everLive.current ? "Router unreachable" : "Demo data";
+  const backend = live ? "Live backend" : err ? `Router error: ${err}` : everLive.current ? "Router unreachable" : "Demo data";
 
   // ── Derived stats (matches `slm-router stats` over the same rows) ───────────
   const stats = useMemo(() => {
@@ -487,7 +493,7 @@ ROUTER_URL=http://localhost:8080 ROUTER_API_KEY=... npm run dev
 $env:ROUTER_URL = "http://localhost:8080"; $env:ROUTER_API_KEY = "..."; npm run dev`}</div>
               <div style={{ marginTop: 20 }}>
                 <div className="mstat"><span>Backend</span>
-                  <b style={{ color: live ? C.green : C.amber }}>{live ? "Connected" : everLive.current ? "Unreachable" : "Demo mode"}</b></div>
+                  <b style={{ color: live ? C.green : C.amber }}>{live ? "Connected" : err ? "Error" : everLive.current ? "Unreachable" : "Demo mode"}</b></div>
                 <div className="mstat"><span>Feed</span>
                   <b>{paused ? "Paused ⏸" : "Live ▶"}</b></div>
                 <div className="mstat"><span>Poll interval</span><b>2.5 s</b></div>
