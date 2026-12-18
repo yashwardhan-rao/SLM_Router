@@ -67,6 +67,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 55. As a contributor, I want the routing decision as a pure function with no I/O, so that every rule is unit-testable.
 56. As a contributor, I want every file under 200 lines, so that the codebase stays navigable for people and agents.
 57. As a developer embedding the logic, I want `decide()` importable as a library, so that I can reuse the routing without the HTTP server.
+58. As a user, I want measured cloud spend next to the `saved_usd` estimate, from the cloud's own token counts at the config's prices, with unpriced and estimated requests counted, so that I can tell what the cloud cost from what local is guessed to have saved. (Since v1.3.0.)
 
 ## Implementation Decisions
 
@@ -208,10 +209,10 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
 
 From 1.0.0 the project follows semver. Within 1.x the following are stable. They may gain optional additions, but they never lose a field or change meaning without a major version. The 0.9.0 release candidates already shipped this surface:
 
-- **HTTP:** `POST /v1/chat/completions`, `POST /v1/responses`, `GET /v1/models`, `GET /api/requests?limit=N` (newest log rows first, with `id` and `model` added; N defaults to 500 and is capped at 5000, and only the log's last 4 MiB is read; since v1.2.0), the reserved model ids, the `X-Session-Id` and `X-Router-Policy` headers, the `x-slm-router-tier` and `x-slm-router-reason` reply headers (since v1.1.0), and the OpenAI error body shape.
+- **HTTP:** `POST /v1/chat/completions`, `POST /v1/responses`, `GET /v1/models`, `GET /api/requests?limit=N` (newest log rows first, with `id` and `model` added, and since v1.3.0 `spent_usd`; N defaults to 500 and is capped at 5000, and only the log's last 4 MiB is read; since v1.2.0), the reserved model ids, the `X-Session-Id` and `X-Router-Policy` headers, the `x-slm-router-tier` and `x-slm-router-reason` reply headers (since v1.1.0), and the OpenAI error body shape.
 - **Config schema version 1:** every key documented in `slm-router.example.toml`, in both the legacy and the `[[tier]]` form. A config that declares another `version` is rejected.
 - **Log schema version 1:** exactly these fields, pinned by `tests/log_schema.rs`: `v`, `ts`, `request_id`, `session_id`, `session_source`, `policy`, `target`, `tier`, `reason`, `failed_over`, `pinned`, `stream`, `status`, `outcome`, `ttfb_ms`, `total_ms`, `prompt_tokens`, `completion_tokens`, `tokens_estimated`, `saved_usd`, `classifier_score`. Reasons: `forced`, `policy`, `stateful`, `pinned`, `capability`, `context`, `complexity`, `classifier`, `default`, `local_unavailable`, `tier_unavailable`, `circuit_open`. Outcomes: `ok`, `upstream_error`, `client_disconnect`, `stream_error`. Adding a field or value bumps `v`.
-- **`report --json` schema version 1:** the summary object (`v`, `requests`, `local`, `cloud`, `failovers`, `pct_local`, `tokens_kept_local`, `saved_usd`, `latency_ms.{local,cloud}.{p50,p95}`, `reasons`, `tiers`, `errors` as `[{name, count}]`, `client_disconnects`, `tokens_estimated`, `skipped_lines`).
+- **`report --json` schema version 1:** the summary object (`v`, `requests`, `local`, `cloud`, `failovers`, `pct_local`, `tokens_kept_local`, `saved_usd`, `latency_ms.{local,cloud}.{p50,p95}`, `reasons`, `tiers`, `errors` as `[{name, count}]`, `client_disconnects`, `tokens_estimated`, `skipped_lines`; since v1.3.0 also `spent_usd`, `spent_requests`, `spent_estimated`, `spent_unpriced`, `prices_as_of`).
 - **CLI:** the subcommands and flags above, except the hidden `route`, a benchmarking aid that may change or go away in any release. The `stats` text and the Markdown `report` are for people, not for parsing; scripts should use `--json`.
 - **Library:** the `decide()` signature. Its input and output types may gain fields or `Reason` variants in a minor release, so build `Features` with `..Default::default()` and match `Reason` with a wildcard arm.
 

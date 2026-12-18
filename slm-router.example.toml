@@ -40,7 +40,8 @@ request_stream_usage = true
 # replace [local], [cloud] and [pricing] with a [[tier]] list, cheapest first (README has a full
 # example). Per tier: name, base_url, model, api_key_env, local, supports_tools (tools,
 # tool_choice and JSON-schema output), supports_vision (images and files; unset copies
-# supports_tools), max_context_tokens, stateful, hard, input_per_mtok + output_per_mtok, first_byte_timeout_ms,
+# supports_tools), max_context_tokens, stateful, hard, input_per_mtok + output_per_mtok, prices_as_of
+# (the date you checked them, YYYY-MM-DD; stats warns after 180 days), first_byte_timeout_ms,
 # read_timeout_ms, breaker_failures (0 disables), breaker_cooldown_ms, failover_on_429. A tier
 # named "local" must set local = true, and one named "cloud" must not. With [[tier]], the [routing]
 # keys local_supports_tools and local_max_context_tokens are ignored; set them on each tier.
@@ -74,6 +75,7 @@ request_stream_usage = true
 # supports_vision = false
 # input_per_mtok = 0.15
 # output_per_mtok = 0.60
+# prices_as_of = "2026-11-28"
 # max_completion_tokens = 16384
 #
 # # OpenAI (the top tier: stateful, so /v1/responses chains work; developers.openai.com/api/docs/pricing)
@@ -90,6 +92,7 @@ request_stream_usage = true
 # hard = true
 # input_per_mtok = 2.00
 # output_per_mtok = 10.00
+# prices_as_of = "2026-11-28"
 #
 # Anthropic has no preset yet. Its OpenAI-compatible endpoint (https://api.anthropic.com/v1) takes
 # the Bearer key and the stream_options the router sends, but it has no /v1/responses, rejects

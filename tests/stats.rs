@@ -24,7 +24,7 @@ fn report_has_counts_percent_tokens_savings_and_latency_percentiles() {
             "failovers: 1",
             "routed local: 71.4%",
             "tokens kept local: 75",
-            "saved_usd: 0.000500",
+            "saved_usd: 0.000500 (estimate)",
             "latency_ms p50/p95 local: 300/1000",
             "latency_ms p50/p95 cloud: 500/700",
         ],
@@ -48,7 +48,10 @@ fn since_excludes_older_requests() {
 fn saved_usd_is_na_when_no_pricing_was_configured() {
     let lines = vec![line(now_ms(), "local", false, (1, 1), None, 10)];
     let text = stdout(&run_stats(Some(&lines), &[]));
-    assert!(text.lines().any(|l| l == "saved_usd: n/a"), "{text}");
+    assert!(
+        text.lines().any(|l| l == "saved_usd: n/a (estimate)"),
+        "{text}"
+    );
 }
 
 #[test]

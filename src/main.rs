@@ -181,7 +181,8 @@ fn read_log(config: Option<&str>, since: Option<&str>) -> Result<Option<stats::S
     match std::fs::File::open(&cfg.log.path) {
         Ok(f) => {
             let log = std::io::BufReader::new(f);
-            Ok(Some(stats::summarize(log, logging::now_ms(), since)))
+            let s = stats::summarize(log, logging::now_ms(), since);
+            Ok(Some(s.priced(&cfg.ladder(), logging::now_ms())))
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(format!("cannot read {}: {e}", cfg.log.path)),

@@ -118,6 +118,7 @@ export function makeRequest(i = Date.now()) {
     tokens_estimated: estimated,
     cost:            +(promptTokens * tier.base_cost + compTokens * tier.base_cost * 5).toFixed(6),
     saved_usd:       savedUsd,
+    spent_usd:       isLocal ? null : +(promptTokens * tier.base_cost + compTokens * tier.base_cost * 5).toFixed(6),
     classifier_score: (reason === "classifier" || reason === "default")
       ? +(rnd(0.1, 0.99)).toFixed(3)
       : null,
