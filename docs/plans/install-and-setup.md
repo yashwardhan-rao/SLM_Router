@@ -224,7 +224,7 @@ From a review of what the router lacks. Each done item is on `feat/routing-gaps`
 
 ### Bigger bets (SPEC's post-1.0 list, opt-in)
 - [ ] **Automatic escalation.** When the local answer looks weak, ask the next tier up, before the client sees it (non-streamed at first).
-- [ ] **A classifier that reads the whole conversation.** It scores only the last user message today, so a follow-up such as "why?" in a hard thread looks easy.
+- [ ] **A classifier that reads the whole conversation.** It scores only the last user message, so a follow-up such as "why?" in a hard thread looks easy. 1.2.0 added the opt-in `routing.context_turns`, which scores earlier turns one at a time; a model trained on conversations is still to do.
 - [ ] **A daily cloud spend cap.** After $X in a day, route as `local-only`. It needs measured spend first (see "Make money saved a real figure" above).
 
 ### Anything else we may want
@@ -234,4 +234,4 @@ From a review of what the router lacks. Each done item is on `feat/routing-gaps`
 - [ ] **More release builds:** Linux arm64 and macOS x86_64.
 - [ ] **winget and Homebrew packages.** SPEC rules them out, so this needs a decision.
 - [ ] **Anthropic `/v1/messages`**, so Claude Code could use the router. It is provider translation, which SPEC rules out and LiteLLM already does, so this needs a decision.
-- [ ] **Dashboard backend** (`/api/stats`, `/api/requests`): a friend is building the dashboard. The handoff list is shared separately; decide who writes the Rust endpoints.
+- [x] **Dashboard backend:** `GET /api/requests` serves the newest log rows; the dashboard computes its charts from them, so no `/api/stats` is needed.

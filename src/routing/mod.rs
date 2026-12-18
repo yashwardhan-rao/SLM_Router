@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 mod classifier;
 mod complexity;
+mod context;
 mod features;
 mod ladder;
 #[cfg(test)]
@@ -107,6 +108,8 @@ pub struct Features {
     pub needs_vision: bool,
     pub est_prompt_tokens: usize,
     pub last_user_text: String,
+    /// The user messages before the last one, newest first, as many as `context_turns` asks for.
+    pub earlier_user_texts: Vec<String>,
     /// Stateful `/v1/responses` fields; a tier without `stateful` would silently drop them.
     pub requires_cloud: bool,
     /// A secret or a private cue somewhere in the request (`privacy::is_private`).
@@ -143,7 +146,7 @@ pub fn decide(
         return ladder::forced(specs, tier, f, policy);
     }
     let cands = ladder::allowed(specs, policy);
-    let hard = complexity::rule5(&f.last_user_text, f.est_prompt_tokens, cfg);
+    let hard = context::rule5_turns(f, cfg);
     let auto = ladder::pick(specs, &cands, f, hard)?;
     if policy != Policy::Auto {
         // A policy that leaves one tier decided the route; with several, content still chooses.
@@ -165,15 +168,17 @@ pub fn decide(
     })
 }
 
-/// The Rule 5 classifier's probability for the last user message, logged so the threshold can be
-/// tuned on real traffic. Same inputs as rule 5, so it is the score rule 5's classifier gives (or
-/// would give, when an earlier rule, a cue, a pin or forcing decided) this message. None for
+/// The Rule 5 classifier's probability for the last user message (with `context_turns`, the
+/// highest over the messages rule 5 checks), logged so the threshold can be tuned on real traffic.
+/// Same inputs as rule 5, so it is the score rule 5's classifier gives (or would give, when an
+/// earlier rule, a cue, a pin or forcing decided). None for
 /// prompts long enough that rule 5 never runs the classifier, which keeps a huge paste cheap.
 pub fn classifier_score(f: &Features, cfg: &RoutingConfig) -> Option<f32> {
     if f.est_prompt_tokens > cfg.complex_prompt_tokens {
         return None;
     }
-    complexity::score_of(&f.last_user_text, cfg)
+    let scores = context::turns(f, cfg).filter_map(|t| complexity::score_of(t, cfg));
+    scores.reduce(f32::max)
 }
 
 /// Whether `text` holds any of `cues`, matched as rule 5 matches its cues.

@@ -7,7 +7,7 @@ use super::{
 use crate::{
     errors::ApiError,
     privacy::is_private,
-    schema::{ChatRequest, features},
+    schema::{ChatRequest, earlier_user_texts, features},
     session::session_id,
     upstream::Api,
 };
@@ -28,6 +28,7 @@ pub async fn chat(
     let req: ChatRequest = parse_body(body)?;
     let mut feats = features(&req);
     feats.private = is_private(&req, &s.cfg.routing);
+    feats.earlier_user_texts = earlier_user_texts(&req, s.cfg.routing.context_turns);
     let hdr = headers.get("x-session-id").and_then(|v| v.to_str().ok());
     let (sid, source) = session_id(hdr, &req);
     // Typed parse validates the shape; re-serialising keeps unknown fields via `extra`.

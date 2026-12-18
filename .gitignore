@@ -56,5 +56,9 @@ slm-router.out.log
 !data/rule5_prompts.jsonl
 !data/rule5_labels.jsonl
 
+# outcome benchmark: the fixture is tracked, answers and grades from a run are not
+!tests/fixtures/outcome_bench.jsonl
+/outcome_out/
+
 # graphify code graph (rebuild with `graphify update .`)
 graphify-out/

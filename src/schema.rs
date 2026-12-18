@@ -155,6 +155,12 @@ fn needs(r: &ChatRequest) -> (bool, bool) {
     (tools || choice || schema, vision)
 }
 
+/// The user messages before the last one, newest first, at most `n` of them.
+pub fn earlier_user_texts(r: &ChatRequest, n: usize) -> Vec<String> {
+    let users = r.messages.iter().rev().filter(|m| m.role == "user");
+    users.skip(1).take(n).map(|m| text_of(&m.content)).collect()
+}
+
 pub fn features(r: &ChatRequest) -> Features {
     let forced = match r.model.as_str() {
         "slm-router/local" => Forced::Local,
@@ -181,6 +187,8 @@ pub fn features(r: &ChatRequest) -> Features {
         needs_vision,
         est_prompt_tokens: est,
         last_user_text: last_user_text.unwrap_or_default(),
+        // Needs `routing.context_turns`: the handler sets it with `earlier_user_texts`.
+        earlier_user_texts: Vec::new(),
         // Chat has no server-side state; `/v1/responses` sets this from `stateful`.
         requires_cloud: false,
         // Needs the config's cues: the handler sets it with `privacy::is_private`.

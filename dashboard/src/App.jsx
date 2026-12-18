@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend,
@@ -36,20 +36,26 @@ const REASON_META = {
 };
 
 // Helpers
-const fmtMs  = (ms) => ms >= 1000 ? (ms / 1000).toFixed(1) + " s" : ms + " ms";
+const fmtMs  = (ms) => ms == null ? "n/a" : ms >= 1000 ? (ms / 1000).toFixed(1) + " s" : ms + " ms";
 const fmtTime = (t) =>
   new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
-const p50 = (arr) => {
-  if (!arr.length) return 0;
+// Nearest-rank, as `slm-router stats` computes it; null (shown "n/a") when there is nothing to rank.
+const percentile = (arr, p) => {
+  if (!arr.length) return null;
   const s = [...arr].sort((a, b) => a - b);
-  return s[Math.floor(s.length * 0.5)];
+  return s[Math.max(1, Math.ceil(p * s.length)) - 1];
 };
-const p95 = (arr) => {
-  if (!arr.length) return 0;
-  const s = [...arr].sort((a, b) => a - b);
-  return s[Math.floor(s.length * 0.95)];
+const p50 = (arr) => percentile(arr, 0.5);
+const p95 = (arr) => percentile(arr, 0.95);
+// `slm-router stats` counts a client disconnect apart from errors.
+const isError = (r) => r.outcome !== "ok" && r.outcome !== "client_disconnect";
+// Null when no row carries a price-based saving (no cloud prices configured), as stats shows it.
+const sumSaved = (rs) => {
+  const v = rs.map((r) => r.saved_usd).filter((x) => typeof x === "number");
+  return v.length ? v.reduce((a, b) => a + b, 0) : null;
 };
+const fmtUsd = (v, d) => (v == null ? "n/a" : "$" + v.toFixed(d));
 
 // Custom tooltip
 const LightTooltip = ({ active, payload, label }) => {
@@ -83,38 +89,46 @@ const Icons = {
 export default function App() {
   const [rows, setRows]     = useState(() => demoRequests(80));
   const [live, setLive]     = useState(false);
+  const [err, setErr]       = useState(null);
   const [paused, setPaused] = useState(false);
   const [view, setView]     = useState("overview");
   const [q, setQ]           = useState("");
   const [tierFilter, setTierFilter] = useState("all");
   const [sel, setSel]       = useState(null);
 
+  // Set once the router has answered: from then on demo rows are never mixed into real ones.
+  const everLive = useRef(false);
+
   useEffect(() => {
-    let timer;
-    (async () => {
-      const { data, live: isLive } = await fetchRequests();
-      if (isLive && Array.isArray(data)) setRows(data);
-      setLive(isLive);
-      timer = setInterval(async () => {
-        if (paused) return;
-        if (isLive) {
-          const r = await fetchRequests();
-          if (r.data) setRows(r.data);
-        } else {
-          setRows((p) => [makeRequest(), ...p].slice(0, 300));
-        }
-      }, 2500);
-    })();
+    if (paused) return;
+    const tick = async () => {
+      const r = await fetchRequests();
+      setLive(r.live);
+      setErr(r.error);
+      if (r.live) {
+        everLive.current = true;
+        setRows(r.data);
+      } else if (r.error) {
+        // The router answered with an error (a wrong key, an unreadable log): show it, never demo rows.
+        if (!everLive.current) setRows([]);
+        everLive.current = true;
+      } else if (!everLive.current) {
+        setRows((p) => [makeRequest(), ...p].slice(0, 300));
+      }
+    };
+    tick();
+    const timer = setInterval(tick, 2500);
     return () => clearInterval(timer);
   }, [paused]);
+  const backend = live ? "Live backend" : err ? `Router error: ${err}` : everLive.current ? "Router unreachable" : "Demo data";
 
-  // ── Derived stats (matches `slm-router stats` output) ───────────────────────
+  // ── Derived stats (matches `slm-router stats` over the same rows) ───────────
   const stats = useMemo(() => {
     const n          = rows.length;
     const local      = rows.filter((r) => r.target === "local").length;
     const cloud      = n - local;
     const failovers  = rows.filter((r) => r.failed_over).length;
-    const errors     = rows.filter((r) => r.outcome !== "ok").length;
+    const errors     = rows.filter(isError).length;
     const disconnects= rows.filter((r) => r.outcome === "client_disconnect").length;
     const estimated  = rows.filter((r) => r.tokens_estimated).length;
 
@@ -122,11 +136,11 @@ export default function App() {
       .filter((r) => r.target === "local")
       .reduce((s, r) => s + (r.prompt_tokens || 0) + (r.completion_tokens || 0), 0);
 
-    const savedUsd = rows.reduce((s, r) => s + (r.saved_usd || 0), 0);
+    const savedUsd = sumSaved(rows);
 
     // p50/p95 per target
-    const localLat  = rows.filter((r) => r.target === "local").map((r) => r.total_ms || r.latency);
-    const cloudLat  = rows.filter((r) => r.target === "cloud").map((r) => r.total_ms || r.latency);
+    const localLat  = rows.filter((r) => r.target === "local").map((r) => r.total_ms);
+    const cloudLat  = rows.filter((r) => r.target === "cloud").map((r) => r.total_ms);
 
     return {
       n, local, cloud, failovers, errors, disconnects, estimated,
@@ -159,16 +173,20 @@ export default function App() {
 
   // Time series (for overview chart)
   const series = useMemo(() => {
-    const buckets = {};
-    [...rows].reverse().forEach((r) => {
-      const k = new Date(r.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      buckets[k] = buckets[k] || { t: k, local: 0, cloud: 0, latency: 0, c: 0 };
-      if (r.target === "local") buckets[k].local++;
-      else buckets[k].cloud++;
-      buckets[k].latency += r.total_ms || r.latency;
-      buckets[k].c++;
+    const buckets = new Map();
+    rows.forEach((r) => {
+      // Keyed by the minute since the epoch, so the same clock minute on two days stays apart.
+      const k = Math.floor(r.ts / 60000);
+      const t = new Date(k * 60000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const b = buckets.get(k) || { k, t, local: 0, cloud: 0, latency: 0, c: 0 };
+      if (r.target === "local") b.local++;
+      else b.cloud++;
+      b.latency += r.total_ms;
+      b.c++;
+      buckets.set(k, b);
     });
-    return Object.values(buckets)
+    return [...buckets.values()]
+      .sort((a, b) => a.k - b.k)
       .map((b) => ({ ...b, latency: Math.round(b.latency / b.c) }))
       .slice(-16);
   }, [rows]);
@@ -178,7 +196,7 @@ export default function App() {
     const m = {};
     rows.forEach((r) => {
       m[r.tier] = m[r.tier] || { tier: r.tier, lats: [] };
-      m[r.tier].lats.push(r.total_ms || r.latency);
+      m[r.tier].lats.push(r.total_ms);
     });
     return Object.values(m).map((t) => ({
       tier: t.tier,
@@ -199,7 +217,7 @@ export default function App() {
     const head = "id,time,target,tier,model,reason,failed_over,latency_ms,ttfb_ms,prompt_tokens,completion_tokens,tokens_estimated,saved_usd,classifier_score,outcome,status";
     const body = filtered.map((r) =>
       [r.id, new Date(r.ts).toISOString(), r.target, r.tier, r.model, r.reason,
-       r.failed_over, r.total_ms ?? r.latency, r.ttfb_ms ?? "", r.prompt_tokens ?? "",
+       r.failed_over, r.total_ms, r.ttfb_ms ?? "", r.prompt_tokens ?? "",
        r.completion_tokens ?? "", r.tokens_estimated, r.saved_usd ?? 0,
        r.classifier_score ?? "", r.outcome, r.status].join(",")
     );
@@ -234,7 +252,7 @@ export default function App() {
         </nav>
         <div className="vault">
           <span className={"dot " + (live ? "live" : "demo")} />
-          {live ? "Live backend" : "Demo data"}
+          {backend}
         </div>
       </aside>
 
@@ -255,11 +273,11 @@ export default function App() {
           <>
             {/* Row 1: Primary KPIs */}
             <section className="kpis">
-              <Kpi label="Total Requests"    value={stats.n} />
+              <Kpi label="Recent Requests"   value={stats.n} />
               <Kpi label="Routed Local"      value={pct(stats.local, stats.n) + "%"} />
               <Kpi label="Failovers"         value={stats.failovers}
                    accent={stats.failovers > 0 ? "warn" : "ok"} />
-              <Kpi label="Cost Saved (USD)"  value={"$" + stats.savedUsd.toFixed(4)} hero />
+              <Kpi label="Cost Saved (USD)"  value={fmtUsd(stats.savedUsd, 4)} hero />
             </section>
 
             {/* Row 2: Secondary KPIs */}
@@ -280,7 +298,7 @@ export default function App() {
               {/* Requests over time */}
               <Card title="Requests over time" wide>
                 <ResponsiveContainer width="100%" height={230}>
-                  <AreaChart data={series} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+                  <AreaChart data={series} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
                     <defs>
                       <linearGradient id="gLocal" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%"   stopColor={C.lime}  stopOpacity={0.6} />
@@ -293,7 +311,7 @@ export default function App() {
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={C.grid} />
                     <XAxis dataKey="t" tickLine={false} axisLine={false} fontSize={11} tick={{ fill: C.muted }} />
-                    <YAxis tickLine={false} axisLine={false} fontSize={11} width={28} tick={{ fill: C.muted }} />
+                    <YAxis tickLine={false} axisLine={false} fontSize={11} width={36} tick={{ fill: C.muted }} />
                     <Tooltip content={<LightTooltip />} />
                     <Area type="monotone" dataKey="local" name="Local" stackId="1"
                       stroke={C.lime} fill="url(#gLocal)" strokeWidth={2.5} />
@@ -336,10 +354,10 @@ export default function App() {
               {/* Per-tier latency p50/p95 */}
               <Card title="Latency by tier — p50 / p95 (ms)">
                 <ResponsiveContainer width="100%" height={200}>
-                  <BarChart data={tierLatency} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+                  <BarChart data={tierLatency} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={C.grid} />
                     <XAxis dataKey="tier" tickLine={false} axisLine={false} fontSize={11} tick={{ fill: C.muted }} />
-                    <YAxis tickLine={false} axisLine={false} fontSize={11} width={36} tick={{ fill: C.muted }} />
+                    <YAxis tickLine={false} axisLine={false} fontSize={11} width={48} tick={{ fill: C.muted }} />
                     <Tooltip content={<LightTooltip />} />
                     <Bar dataKey="p50" name="p50 ms" fill={C.lime}  radius={[4, 4, 0, 0]} />
                     <Bar dataKey="p95" name="p95 ms" fill={C.black} radius={[4, 4, 0, 0]} />
@@ -395,13 +413,13 @@ export default function App() {
                 rows.forEach((r) => {
                   const k = r.tier;
                   m[k] = m[k] || { tier: r.tier, model: r.model, target: r.target,
-                    calls: 0, lat: [], ttfb: [], errors: 0, savedUsd: 0,
+                    calls: 0, lat: [], ttfb: [], errors: 0, rows: [],
                     promptTok: 0, compTok: 0, estimated: 0 };
                   m[k].calls++;
-                  m[k].lat.push(r.total_ms || r.latency);
+                  m[k].lat.push(r.total_ms);
                   if (r.ttfb_ms) m[k].ttfb.push(r.ttfb_ms);
-                  if (r.outcome !== "ok") m[k].errors++;
-                  m[k].savedUsd  += r.saved_usd || 0;
+                  if (isError(r)) m[k].errors++;
+                  m[k].rows.push(r);
                   m[k].promptTok += r.prompt_tokens || 0;
                   m[k].compTok   += r.completion_tokens || 0;
                   if (r.tokens_estimated) m[k].estimated++;
@@ -414,7 +432,7 @@ export default function App() {
                       <b><span className={"tag " + t.target}>{t.target}</span></b></div>
                     <div className="mstat"><span>Calls</span><b>{t.calls}</b></div>
                     <div className="mstat"><span>p50 / p95 latency</span>
-                      <b>{p50(t.lat)} / {p95(t.lat)} ms</b></div>
+                      <b>{fmtMs(p50(t.lat))} / {fmtMs(p95(t.lat))}</b></div>
                     <div className="mstat"><span>TTFB p50</span>
                       <b>{t.ttfb.length ? p50(t.ttfb) + " ms" : "—"}</b></div>
                     <div className="mstat"><span>Error rate</span>
@@ -426,7 +444,7 @@ export default function App() {
                     <div className="mstat"><span>Tokens estimated</span>
                       <b>{t.estimated}</b></div>
                     <div className="mstat"><span>Saved USD</span>
-                      <b>${t.savedUsd.toFixed(5)}</b></div>
+                      <b>{fmtUsd(sumSaved(t.rows), 5)}</b></div>
                   </Card>
                 ));
               })()}
@@ -465,17 +483,17 @@ export default function App() {
           <div className="grid">
             <Card title="Connection">
               <p className="empty left" style={{ color: "#6b7280", fontSize: 14, lineHeight: 1.8 }}>
-                The dashboard calls <code>/api/stats</code> and <code>/api/requests</code> on
-                your Rust server. Set the proxy in <code>vite.config.js</code>:
+                The dashboard reads <code>/api/requests</code> from your router through the
+                Vite proxy. Point it at the router, and pass the key if the router has one:
               </p>
-              <div className="code-block">{`server: {
-  proxy: {
-    "/api": "http://localhost:8080"
-  }
-}`}</div>
+              <div className="code-block">{`# macOS, Linux, Git Bash
+ROUTER_URL=http://localhost:8080 ROUTER_API_KEY=... npm run dev
+
+# PowerShell
+$env:ROUTER_URL = "http://localhost:8080"; $env:ROUTER_API_KEY = "..."; npm run dev`}</div>
               <div style={{ marginTop: 20 }}>
                 <div className="mstat"><span>Backend</span>
-                  <b style={{ color: live ? C.green : C.amber }}>{live ? "Connected" : "Demo mode"}</b></div>
+                  <b style={{ color: live ? C.green : C.amber }}>{live ? "Connected" : err ? "Error" : everLive.current ? "Unreachable" : "Demo mode"}</b></div>
                 <div className="mstat"><span>Feed</span>
                   <b>{paused ? "Paused ⏸" : "Live ▶"}</b></div>
                 <div className="mstat"><span>Poll interval</span><b>2.5 s</b></div>
@@ -569,7 +587,7 @@ export default function App() {
               ["Session",          sel.session_id],
               ["Session source",   sel.session_source],
               ["TTFB",             sel.ttfb_ms ? sel.ttfb_ms + " ms" : "—"],
-              ["Total latency",    (sel.total_ms || sel.latency) + " ms"],
+              ["Total latency",    sel.total_ms + " ms"],
               ["Prompt tokens",    sel.prompt_tokens ?? "—"],
               ["Completion tokens",sel.completion_tokens ?? "—"],
               ["Tokens estimated", sel.tokens_estimated ? "yes ⚠" : "no (exact)"],
@@ -644,7 +662,7 @@ const Table = ({ rows, onPick, full }) => (
               </span>
             </td>
             {full && <td style={{ color: C.muted }}>{r.ttfb_ms ? r.ttfb_ms + " ms" : "—"}</td>}
-            <td>{r.total_ms || r.latency} ms</td>
+            <td>{r.total_ms} ms</td>
             <td className={r.outcome === "ok" ? "ok" : "error"}>{r.outcome}</td>
           </tr>
         ))}

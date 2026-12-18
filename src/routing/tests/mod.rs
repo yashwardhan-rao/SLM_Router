@@ -23,6 +23,7 @@ fn ok(target: Target, reason: Reason) -> Result<Decision, RouteError> {
 mod classifier;
 mod complexity;
 mod content;
+mod context;
 mod features;
 mod ladder;
 mod ladder_moves;
