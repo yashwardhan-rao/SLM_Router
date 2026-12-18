@@ -33,3 +33,22 @@ async fn a_line_from_before_tiers_takes_its_target_as_the_tier() {
         .unwrap();
     assert_eq!(rows[0]["tier"], "cloud");
 }
+
+#[tokio::test]
+async fn a_bad_limit_is_an_openai_style_400_and_a_set_key_is_required() {
+    let r = rig(Mode::Ok, Mode::Ok, |c| c.server.api_key = Some("k".into())).await;
+    let url = format!("{}/api/requests", r.base);
+    let c = reqwest::Client::new();
+    assert_eq!(c.get(&url).send().await.unwrap().status(), 401);
+    let bad = c
+        .get(format!("{url}?limit=-1"))
+        .bearer_auth("k")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad.status(), 400);
+    let body: serde_json::Value = bad.json().await.unwrap();
+    assert_eq!(body["error"]["type"], "invalid_request_error");
+    let ok = c.get(&url).bearer_auth("k").send().await.unwrap();
+    assert_eq!(ok.status(), 200);
+}
