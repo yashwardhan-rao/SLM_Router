@@ -15,7 +15,9 @@ def read_jsonl(path):
     path = pathlib.Path(path)
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text("utf-8").splitlines() if line.strip()]
+    # a crash mid-append can leave NUL padding, which the next append then follows on the same line
+    lines = (line.replace("\x00", "").strip() for line in path.read_text("utf-8").splitlines())
+    return [json.loads(line) for line in lines if line]
 
 
 def write_text(path, text):

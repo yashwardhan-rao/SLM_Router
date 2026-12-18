@@ -99,6 +99,10 @@ def answers_resume(tmp):
         judge.ask, c.bench_rows = real_ask, real_rows
     got = c.load_last(tmp / "answers_t.jsonl")
     assert got["p1"]["text"] == "ans q1" and got["p0"]["tokens"] == 7 and got["p2"]["text"] == judge.LOOPED
+    torn = tmp / "torn.jsonl"  # what a crash mid-append left in a real cache
+    torn.write_bytes(b'{"id": "a"}\n' + b"\x00" * 9)
+    c.append(torn, {"id": "b"})
+    assert [r["id"] for r in c.read_jsonl(torn)] == ["a", "b"]
 
 
 def building_and_kappa():
