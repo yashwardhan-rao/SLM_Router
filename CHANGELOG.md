@@ -4,6 +4,10 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-19
+
+Measured cloud spend beside the `saved_usd` estimate, and dated prices.
+
 ### Added
 - `stats`, `report` and the dashboard show measured cloud spend beside the `saved_usd` estimate: each cloud request's own token counts, as the cloud reported them, at its tier's price in the config. On Groq that includes `gpt-oss-120b`'s hidden reasoning, which `saved_usd` cannot see: one yes-or-no answer cost 67 completion tokens, 57 of them reasoning. Requests on a tier with no price, and requests whose tokens are estimated, are counted apart. `report --json` gains `spent_usd`, `spent_requests`, `spent_estimated` and `spent_unpriced`, and `GET /api/requests` gains a `spent_usd` per row. The log format does not change: spend is priced when you read it, with the config you read it with.
 
@@ -11,6 +15,9 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ### Changed
 - `stats` and `report` label `saved_usd` an estimate, since it prices the local model's tokens, not what the cloud would have billed.
+
+### Fixed
+- The dashboard's request detail shows `saved_usd` to six decimal places, like `spent_usd`, instead of the raw float, which printed a local request's saving as `$0.0000050999999999999995`. `report --json` and `GET /api/requests` still carry the unrounded numbers, as JSON numbers do.
 
 ## [1.2.0] - 2026-12-18
 
@@ -271,7 +278,9 @@ Release candidate for 1.0.0. It replaces the 0.7.0, 0.8.0 and 1.0.0 version numb
 - One metadata-only JSONL log line per request, and `slm-router stats [--since]`.
 - `slm-router.example.toml`, CI (fmt, clippy, tests) and `scripts/bench.py`.
 
-[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.2.0-rc.1...HEAD
+[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.2.0-rc.1...v1.2.0
 [1.2.0-rc.1]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.1.0...v1.2.0-rc.1
 [1.1.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.0.0...v1.1.0
 [1.1.0-rc.2]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.1.0-rc.1...v1.1.0-rc.2
