@@ -1,4 +1,4 @@
-//! The `x-slm-router-tier` / `-reason` reply headers, and `slm-router ask`, which reads them.
+//! The `x-slm-router-tier` / `-reason` / `-request-id` reply headers, and `slm-router ask`, which reads them.
 
 mod common;
 use common::*;
@@ -24,6 +24,19 @@ fn route(h: &reqwest::header::HeaderMap) -> (String, String) {
     )
 }
 
+/// How many log rows carry the request id `id` (an `x-slm-router-request-id` header).
+async fn logged(id: String, r: &Rig) -> usize {
+    let rows = log_lines_wait(&r.dir.log(), 1).await;
+    rows.iter().filter(|l| l["request_id"] == id).count()
+}
+
+fn request_id(resp: &reqwest::Response) -> String {
+    resp.headers()["x-slm-router-request-id"]
+        .to_str()
+        .unwrap()
+        .to_string()
+}
+
 #[tokio::test]
 async fn full_replies_name_the_tier_that_finally_answered() {
     let r = rig(Mode::Status(500, "boom"), Mode::Ok, |_| {}).await;
@@ -38,6 +51,7 @@ async fn full_replies_name_the_tier_that_finally_answered() {
         route(resp.headers()),
         ("cloud".into(), "local_unavailable".into())
     );
+    assert_eq!(logged(request_id(&resp), &r).await, 1);
 }
 
 #[tokio::test]
@@ -50,7 +64,10 @@ async fn streamed_replies_carry_the_route_headers_too() {
         .await
         .unwrap();
     assert_eq!(route(resp.headers()), ("local".into(), "default".into()));
+    let id = request_id(&resp);
     assert!(resp.text().await.unwrap().contains("hello world!"));
+    // A stream is logged once its body is delivered.
+    assert_eq!(logged(id, &r).await, 1);
 }
 
 #[tokio::test]

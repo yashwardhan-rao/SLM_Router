@@ -51,8 +51,12 @@ pub fn saved_usd(ladder: &[TierCfg], tier: usize, prompt: u64, completion: u64) 
     }
 }
 
-/// `x-slm-router-tier` and `x-slm-router-reason`: the tier that answered and why, as logged.
+/// `x-slm-router-tier` and `x-slm-router-reason`: the tier that answered and why, as logged;
+/// `x-slm-router-request-id`: the log row's `request_id`, for `slm-router label --id`.
 pub fn route_headers(h: &mut HeaderMap, rec: &Record) {
+    if let Ok(v) = HeaderValue::from_str(&rec.request_id) {
+        h.insert("x-slm-router-request-id", v);
+    }
     // A tier name that is not a valid header value just goes without its header.
     if let Ok(v) = HeaderValue::from_str(&rec.tier) {
         h.insert("x-slm-router-tier", v);
