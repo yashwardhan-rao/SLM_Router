@@ -180,7 +180,7 @@ context_turns = 0
 # Private content. An auto-routed request is kept on local tiers, as if it had been sent with
 # X-Router-Policy: local-only, when any message or tool call in it holds:
 #   - a secret (detect_secrets): a key with a known prefix such as sk-, gsk_, ghp_, AKIA or AIza,
-#     a PEM private key, or a NAME=value line whose upper-case name has a SECRET, TOKEN or
+#     a PEM private key, or a NAME=value (mid-line only with a value of letters and digits) whose upper-case name has a SECRET, TOKEN or
 #     PASSWORD part (DB_PASSWORD=...), or a KEY part with a value of letters and digits; code
 #     such as API_KEY = os.getenv("API_KEY") does not count;
 #   - any of private_cues, matched like the cues above (e.g. a project codename or a client's name).
