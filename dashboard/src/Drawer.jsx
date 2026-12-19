@@ -14,7 +14,7 @@ export default function Drawer({ sel, onClose }) {
       <aside className="drawer" onClick={(e) => e.stopPropagation()}>
         <button className="x" onClick={onClose} aria-label="Close">×</button>
         <h2>{sel.id}</h2>
-        <p className="prompt">{sel.prompt}</p>
+        {sel.prompt && <p className="prompt">{sel.prompt}</p>}
 
         <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
           <span className={"tag " + sel.target}>{sel.target}</span>

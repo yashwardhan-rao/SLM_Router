@@ -218,7 +218,7 @@ From a review of what the router lacks. Each done item is on `feat/routing-gaps`
 ### Small
 - [ ] **`slm-router restart`.** Changing the config means `stop` and then `start`, since there is no hot reload.
 - [ ] **Logs that stop growing.** A router started at every login never trims `slm-router.jsonl` or `slm-router.out.log`, and `stats` reads the whole file. SPEC rules out built-in rotation, so this needs a decision first.
-- [x] **`GET /health`** with each tier's breaker state, for Docker, systemd and the dashboard. In 1.4.0.
+- [x] **`GET /health`** with each tier's breaker state, for Docker, systemd and monitoring scripts (the dashboard does not read it yet). In 1.4.0.
 - [x] **Client recipes in the README:** Open WebUI, Continue, Aider and Cline (base URL plus `slm-router/auto`). Docs only. In 1.4.0.
 - [ ] **`/v1/embeddings`**, passed straight to the local tier, for apps that use one base URL for chat and embeddings. SPEC lists it as out of scope, so update SPEC too. Check first which apps really do this.
 

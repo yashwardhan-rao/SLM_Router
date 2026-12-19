@@ -1,7 +1,9 @@
 // Run with `npm test` (node's built-in runner; no dependencies).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fmtMs, fmtUsd, isError, p50, p95, pct, sumSaved, sumSpent } from "./format.js";
+import {
+  bucketSeries, fmtMs, fmtTime, fmtUsd, isError, p50, p95, pct, sumSaved, sumSpent, toCsv,
+} from "./format.js";
 
 test("percentiles are nearest-rank, as `slm-router stats` computes them", () => {
   assert.equal(p50([]), null);
@@ -16,8 +18,8 @@ test("money sums are null when no row has a figure, never an invented $0", () =>
   assert.equal(sumSpent([{ spent_usd: null }]), null);
   assert.equal(sumSaved([{ saved_usd: 0.25 }, { saved_usd: null }, { saved_usd: 0.5 }]), 0.75);
   assert.equal(sumSpent([{ spent_usd: 0 }]), 0);
-  assert.equal(fmtUsd(null, 4), "n/a");
-  assert.equal(fmtUsd(5.0999999999999995e-6, 6), "$0.000005");
+  assert.equal(fmtUsd(null), "n/a");
+  assert.equal(fmtUsd(5.0999999999999995e-6), "$0.000005");
 });
 
 test("a client disconnect is not an error, as stats counts it", () => {
@@ -30,6 +32,38 @@ test("small formatters", () => {
   assert.equal(fmtMs(null), "n/a");
   assert.equal(fmtMs(999), "999 ms");
   assert.equal(fmtMs(6700), "6.7 s");
-  assert.equal(pct(1, 3), 33);
+  assert.equal(pct(1, 3), 33.3);
+  assert.equal(pct(10, 13), 76.9);
   assert.equal(pct(1, 0), 0);
+  // A saving too small for four decimals still shows, as stats prints it.
+  assert.equal(fmtUsd(0.00002), "$0.000020");
+});
+
+test("a row from another day shows its date", () => {
+  const now = new Date(2026, 11, 20, 1, 0).getTime();
+  assert.doesNotMatch(fmtTime(now - 60000, now), /20/);
+  assert.match(fmtTime(new Date(2026, 11, 18, 23, 27).getTime(), now), /18/);
+});
+
+test("CSV cells with a comma, quote or newline are quoted", () => {
+  assert.equal(toCsv(["a", "b"], [[1, null], ['x,"y"', "z\nw"]]), 'a,b\n1,\n"x,""y""","z\nw"');
+});
+
+test("the time series has every bucket from the oldest row to the newest", () => {
+  const at = (h, m, target = "local") => ({ ts: new Date(2026, 11, 19, h, m).getTime(), target });
+  const s = bucketSeries([at(10, 0), at(10, 3, "cloud"), at(10, 3)]);
+  assert.equal(s.unit, "minute");
+  assert.deepEqual(s.points.map((p) => [p.local, p.cloud]), [[1, 0], [0, 0], [0, 0], [1, 1]]);
+  // 26 hours apart: hour buckets, so the gap is 24 empty hours, not one tick, and no label repeats.
+  const d = bucketSeries([{ ts: new Date(2026, 11, 17, 23, 27).getTime(), target: "cloud" }, at(1, 10)]);
+  assert.equal(d.unit, "hour");
+  assert.equal(d.points.length, 27);
+  assert.deepEqual([d.points[0].cloud, d.points[26].local], [1, 1]);
+  assert.equal(d.points.reduce((n, p) => n + p.local + p.cloud, 0), 2);
+  assert.equal(new Set(d.points.map((p) => p.t)).size, 27);
+  // A month apart: day buckets, starting at local midnight.
+  const m = bucketSeries([{ ts: new Date(2026, 10, 19, 13, 0).getTime(), target: "cloud" }, at(1, 10)]);
+  assert.equal(m.unit, "day");
+  assert.equal(m.points.length, 31);
+  assert.deepEqual(bucketSeries([]).points, []);
 });

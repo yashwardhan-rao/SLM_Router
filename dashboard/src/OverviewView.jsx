@@ -1,32 +1,33 @@
 // Overview: the KPI rows, three charts and the latest requests.
 import React, { useMemo } from "react";
 import {
-  AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
-  XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
 } from "recharts";
-import { C, fmtMs, fmtUsd, pct, p50, p95 } from "./format.js";
-import { Card, Kpi, LightTooltip, Table } from "./components.jsx";
+import { C, bucketSeries, fmtMs, fmtUsd, pct, p50, p95 } from "./format.js";
+import { Card, KpiRow, LightTooltip, Table } from "./components.jsx";
+
+// One labelled bar per reason, its length the reason's share of all rows. Bars, not a donut:
+// there can be a dozen reasons, more than colours can tell apart, and the label names each one.
+const ReasonBars = ({ reasonCounts, n }) => (
+  <div style={{ display: "grid", gap: 10 }}>
+    {reasonCounts.map((r) => (
+      <div key={r.reason} title={r.reason} style={{ fontSize: 12.5 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+          <span style={{ fontWeight: 600 }}>{r.label}</span>
+          <span style={{ color: C.muted, fontWeight: 600 }}>{r.count} · {pct(r.count, n)}%</span>
+        </div>
+        <div style={{ height: 6, borderRadius: 3, background: "rgba(0,0,0,0.06)" }}>
+          <div style={{ width: pct(r.count, n) + "%", minWidth: 2, height: "100%", borderRadius: 3, background: C.black }} />
+        </div>
+      </div>
+    ))}
+  </div>
+);
 
 export default function OverviewView({ rows, stats, reasonCounts, onPick }) {
-  // Time series (for overview chart)
-  const series = useMemo(() => {
-    const buckets = new Map();
-    rows.forEach((r) => {
-      // Keyed by the minute since the epoch, so the same clock minute on two days stays apart.
-      const k = Math.floor(r.ts / 60000);
-      const t = new Date(k * 60000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      const b = buckets.get(k) || { k, t, local: 0, cloud: 0, latency: 0, c: 0 };
-      if (r.target === "local") b.local++;
-      else b.cloud++;
-      b.latency += r.total_ms;
-      b.c++;
-      buckets.set(k, b);
-    });
-    return [...buckets.values()]
-      .sort((a, b) => a.k - b.k)
-      .map((b) => ({ ...b, latency: Math.round(b.latency / b.c) }))
-      .slice(-16);
-  }, [rows]);
+  const series = useMemo(() => bucketSeries(rows), [rows]);
+  // Green "all clear" only when there are requests to be clear about.
+  const accent = (bad) => (bad > 0 ? "warn" : stats.n ? "ok" : undefined);
 
   // Per-tier latency for bar chart
   const tierLatency = useMemo(() => {
@@ -40,51 +41,32 @@ export default function OverviewView({ rows, stats, reasonCounts, onPick }) {
 
   return (
     <>
-      {/* Row 1: Primary KPIs */}
-      <section className="kpis">
-        <Kpi label="Recent Requests"   value={stats.n} />
-        <Kpi label="Routed Local"      value={pct(stats.local, stats.n) + "%"} />
-        <Kpi label="Failovers"         value={stats.failovers}
-             accent={stats.failovers > 0 ? "warn" : "ok"} />
-        <Kpi label="Cloud Spend (measured)" value={fmtUsd(stats.spentUsd, 4)} />
-        <Kpi label="Cost Saved (estimate)" value={fmtUsd(stats.savedUsd, 4)} hero />
-      </section>
-
-      {/* Row 2: Secondary KPIs */}
-      <section className="kpis" style={{ marginBottom: 14 }}>
-        <Kpi label="Tokens Kept Local" value={stats.tokensLocal.toLocaleString()} small />
-        <Kpi label="Local p50 / p95"
-             value={`${fmtMs(stats.local_p50)} / ${fmtMs(stats.local_p95)}`} small />
-        <Kpi label="Cloud p50 / p95"
-             value={`${fmtMs(stats.cloud_p50)} / ${fmtMs(stats.cloud_p95)}`} small />
-        <Kpi label="Errors / Disconnects"
-             value={`${stats.errors} / ${stats.disconnects}`} small
-             accent={stats.errors > 0 ? "warn" : "ok"} />
-      </section>
+      <KpiRow items={[
+        ["Recent Requests", stats.n],
+        ["Routed Local", stats.n ? pct(stats.local, stats.n) + "%" : "n/a"],
+        ["Failovers", stats.failovers, { accent: accent(stats.failovers) }],
+        ["Cloud Spend (measured)", fmtUsd(stats.spentUsd)],
+        ["Cost Saved (estimate)", fmtUsd(stats.savedUsd), { hero: true }],
+      ]} />
+      <KpiRow small style={{ marginBottom: 14 }} items={[
+        ["Tokens Kept Local", stats.tokensLocal.toLocaleString()],
+        ["Local p50 / p95", `${fmtMs(stats.local_p50)} / ${fmtMs(stats.local_p95)}`],
+        ["Cloud p50 / p95", `${fmtMs(stats.cloud_p50)} / ${fmtMs(stats.cloud_p95)}`],
+        ["Errors / Disconnects", `${stats.errors} / ${stats.disconnects}`,
+          { accent: accent(stats.errors) }],
+      ]} />
 
       <section className="grid">
-        <Card title="Requests over time" wide>
+        <Card title={`Requests per ${series.unit}`} wide>
           <ResponsiveContainer width="100%" height={230}>
-            <AreaChart data={series} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
-              <defs>
-                <linearGradient id="gLocal" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%"   stopColor={C.lime}  stopOpacity={0.6} />
-                  <stop offset="100%" stopColor={C.lime}  stopOpacity={0.02} />
-                </linearGradient>
-                <linearGradient id="gCloud" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%"   stopColor={C.black} stopOpacity={0.15} />
-                  <stop offset="100%" stopColor={C.black} stopOpacity={0} />
-                </linearGradient>
-              </defs>
+            <BarChart data={series.points} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={C.grid} />
-              <XAxis dataKey="t" tickLine={false} axisLine={false} fontSize={11} tick={{ fill: C.muted }} />
-              <YAxis tickLine={false} axisLine={false} fontSize={11} width={36} tick={{ fill: C.muted }} />
-              <Tooltip content={<LightTooltip />} />
-              <Area type="monotone" dataKey="local" name="Local" stackId="1"
-                stroke={C.lime} fill="url(#gLocal)" strokeWidth={2.5} />
-              <Area type="monotone" dataKey="cloud" name="Cloud" stackId="1"
-                stroke={C.black} fill="url(#gCloud)" strokeWidth={2} />
-            </AreaChart>
+              <XAxis dataKey="t" tickLine={false} axisLine={false} fontSize={11} tick={{ fill: C.muted }} minTickGap={16} />
+              <YAxis tickLine={false} axisLine={false} fontSize={11} width={36} tick={{ fill: C.muted }} allowDecimals={false} />
+              <Tooltip content={<LightTooltip />} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
+              <Bar dataKey="local" name="Local" stackId="1" fill={C.lime} stroke="#fff" strokeWidth={1} />
+              <Bar dataKey="cloud" name="Cloud" stackId="1" fill={C.black} stroke="#fff" strokeWidth={1} />
+            </BarChart>
           </ResponsiveContainer>
           <div className="legend">
             <span><i style={{ background: C.lime }} />Local — {stats.local}</span>
@@ -93,22 +75,7 @@ export default function OverviewView({ rows, stats, reasonCounts, onPick }) {
         </Card>
 
         <Card title="Routing reasons">
-          <ResponsiveContainer width="100%" height={200}>
-            <PieChart>
-              <Pie data={reasonCounts} dataKey="count" nameKey="label"
-                innerRadius={52} outerRadius={82} paddingAngle={3} strokeWidth={0}>
-                {reasonCounts.map((r) => <Cell key={r.reason} fill={r.color} />)}
-              </Pie>
-              <Tooltip content={<LightTooltip />} />
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="legend reason-legend">
-            {reasonCounts.slice(0, 4).map((r) => (
-              <span key={r.reason}>
-                <i style={{ background: r.color }} />{r.label} ({r.count})
-              </span>
-            ))}
-          </div>
+          <ReasonBars reasonCounts={reasonCounts} n={stats.n} />
         </Card>
 
         <Card title="Latency by tier — p50 / p95 (ms)">
@@ -117,7 +84,7 @@ export default function OverviewView({ rows, stats, reasonCounts, onPick }) {
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={C.grid} />
               <XAxis dataKey="tier" tickLine={false} axisLine={false} fontSize={11} tick={{ fill: C.muted }} />
               <YAxis tickLine={false} axisLine={false} fontSize={11} width={48} tick={{ fill: C.muted }} />
-              <Tooltip content={<LightTooltip />} />
+              <Tooltip content={<LightTooltip />} cursor={{ fill: "rgba(0,0,0,0.04)" }} />
               <Bar dataKey="p50" name="p50 ms" fill={C.lime}  radius={[4, 4, 0, 0]} />
               <Bar dataKey="p95" name="p95 ms" fill={C.black} radius={[4, 4, 0, 0]} />
             </BarChart>

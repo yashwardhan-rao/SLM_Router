@@ -7,9 +7,10 @@ React + Vite dashboard for the SLM_Router Rust backend.
     npm run dev
 
 Opens on http://localhost:5173. It charts the router's `GET /api/requests`
-(the newest request-log rows) and shows demo data while no router answers.
+(the newest 500 request-log rows; `slm-router stats` reads the whole log) and
+shows demo data while no router has answered.
 Set `ROUTER_URL` to the router's address (default `http://localhost:8080`) and,
-if the router has `api_key` set, `ROUTER_API_KEY` to that key:
+if the router requires a key (`ROUTER_API_KEY` set where it runs), `ROUTER_API_KEY` to that key:
 
     ROUTER_URL=http://localhost:8090 ROUTER_API_KEY=... npm run dev
 

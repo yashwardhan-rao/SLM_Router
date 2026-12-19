@@ -6,9 +6,16 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ### Added
 - Every reply the router relays carries `x-slm-router-request-id`, the request's `request_id` in the log, beside `x-slm-router-tier` and `x-slm-router-reason`. With `log.prompts_path` set, an app can pass it to `slm-router label local|cloud --id` to mark the answer it got, instead of the newest saved prompt.
-- `GET /health` returns `{"status": "ok", "tiers": [...]}` with each tier's circuit breaker as `closed`, `open` or `half_open`, for monitoring scripts and the dashboard. It calls no tier, so it answers while Ollama is down, and reading it never uses up the breaker's recovery probe. It needs the bearer key, like every other route, so a probe must send it (the Docker image has no curl, so it ships no `HEALTHCHECK`).
+- `GET /health` returns `{"status": "ok", "tiers": [...]}` with each tier's circuit breaker as `closed`, `open` or `half_open`, for monitoring scripts. It calls no tier, so it answers while Ollama is down, and reading it never uses up the breaker's recovery probe. It needs the bearer key, like every other route, so a probe must send it (the Docker image has no curl, so it ships no `HEALTHCHECK`).
 - `slm-router ask` reads text piped in on stdin: `cat notes.md | slm-router ask "summarise this"` sends the question, a blank line and the file, and without a question it sends the piped text alone. It reads any stdin that is not a terminal, so a script loop that feeds its own stdin, such as `while read`, must give `ask` an empty one (`< /dev/null`, or `$null |` in PowerShell); the README shows how.
 - The README shows how to point Open WebUI, Continue, Aider and Cline at the router.
+
+### Fixed
+- The dashboard's figures now print as `slm-router stats` prints them: money to six decimals everywhere (at four, a real saving showed as `$0.0000`), and the local share and error rates to one decimal. Long values shrink to fit their card.
+- The dashboard's requests-over-time chart has a real time axis: one column per minute, 5 or 15 minutes, hour, 6 hours or day, with empty periods shown. It used to keep only the 16 most recent minutes that had requests, side by side, so a two-day gap looked like one minute and rows from two days repeated the same labels. Times on other days carry their date in the table and the request detail too.
+- The dashboard's routing reasons are labelled bars instead of a donut that named only the top four and coloured `forced` and `policy`, and `circuit_open` and `local_unavailable`, the same. Reason pills use dark text, so `default` is readable.
+- The dashboard no longer shows "(prompt not logged)" on every row: the log has no prompt text even when `log.prompts_path` is set, so the prompt column is left out. It says which rows its figures cover (the newest 500, as `GET /api/requests` serves them), notes the Requests table's 150-row limit, says "No requests yet" when there are none, and shows no demo rows while it waits for the router's first answer.
+- The dashboard's Settings page keeps the line breaks in its setup commands, shows log field names in their real lower case, lists `status` and not `spent_usd` (which `/api/requests` adds) as log fields, and lists routing reasons in the order the router checks them. Wide cards span the full width on narrow screens, and switching pages starts at the top.
 
 ## [1.3.0] - 2026-12-19
 

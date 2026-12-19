@@ -12,11 +12,12 @@ const FIELDS = [
   ["session_source",    "header or fingerprint"],
   ["policy",            "auto | local-only | cloud-only"],
   ["target",            "local or cloud"],
-  ["tier",              "Tier name (e.g. small, mid, top)"],
+  ["tier",              "Tier name (e.g. local, cloud)"],
   ["reason",            "Routing rule that fired"],
   ["failed_over",       "true if failover occurred"],
   ["pinned",            "true if session pin applied"],
   ["stream",            "Streamed response?"],
+  ["status",            "HTTP status sent to the client"],
   ["outcome",           "ok | upstream_error | client_disconnect | stream_error"],
   ["ttfb_ms",           "Time to first byte"],
   ["total_ms",          "Total latency"],
@@ -24,20 +25,21 @@ const FIELDS = [
   ["completion_tokens", "Output token count"],
   ["tokens_estimated",  "true if count is estimated"],
   ["saved_usd",         "Estimate: local tokens at the top tier's price"],
-  ["spent_usd",         "Measured: a cloud row's own tokens at its tier's price"],
   ["classifier_score",  "Rule 5 ML score (null if not run)"],
 ];
 
+// In the order routing::decide checks them. The checks from stateful to default pick the tier;
+// a session pin is applied after them and can only raise it.
 const RULES = [
-  ["1. Forced",      "forced",      "Client sets model to slm-router/local, /cloud, or tier name"],
-  ["2. Policy",      "policy",      "Config or X-Router-Policy allows one tier, or private content (a secret, a private cue) keeps auto local-only"],
-  ["3. Stateful",    "stateful",    "/v1/responses with store/previous_response_id → cloud"],
-  ["4. Pinned",      "pinned",      "Session already pinned to a tier (pins only move up)"],
-  ["5. Capability",  "capability",  "Tools, images, or JSON-schema → a tier that supports them (supports_tools, supports_vision)"],
-  ["6. Context",     "context",     "Prompt exceeds a tier's max_context_tokens → next tier up"],
-  ["7. Complexity",  "complexity",  "Rule 5: a long prompt, or reasoning and hint cues reaching complexity_threshold"],
-  ["8. Classifier",  "classifier",  "Rule 5: the classifier's score reaches classifier_threshold (default: calibrated into the model)"],
-  ["9. Default",     "default",     "No rule fired → cheapest allowed tier (local)"],
+  ["forced",      "Client sets model to slm-router/local, /cloud, or a tier name"],
+  ["policy",      "Config or X-Router-Policy allows one tier, or private content (a secret, a private cue) keeps auto local-only"],
+  ["stateful",    "/v1/responses with store/previous_response_id → cloud"],
+  ["capability",  "Tools, images, or JSON-schema → a tier that supports them (supports_tools, supports_vision)"],
+  ["context",     "Prompt exceeds a tier's max_context_tokens → next tier up"],
+  ["complexity",  "Rule 5: a long prompt, or reasoning and hint cues reaching complexity_threshold"],
+  ["classifier",  "Rule 5: the classifier's score reaches classifier_threshold (default: calibrated into the model)"],
+  ["default",     "No rule fired → cheapest allowed tier (local)"],
+  ["pinned",      "After the checks: the session is pinned to a higher tier (pins only move up)"],
 ];
 
 const note = { fontSize: 12, color: "#6b7280", fontWeight: 500, textAlign: "right" };
@@ -50,7 +52,7 @@ export default function SettingsView({ live, err, everLive, paused }) {
           The dashboard reads <code>/api/requests</code> from your router through the
           Vite proxy. Point it at the router, and pass the key if the router has one:
         </p>
-        <div className="code-block">{`# macOS, Linux, Git Bash
+        <div className="code-block" style={{ whiteSpace: "pre-wrap" }}>{`# macOS, Linux, Git Bash
 ROUTER_URL=http://localhost:8080 ROUTER_API_KEY=... npm run dev
 
 # PowerShell
@@ -67,21 +69,23 @@ $env:ROUTER_URL = "http://localhost:8080"; $env:ROUTER_API_KEY = "..."; npm run 
 
       <Card title="Log schema v1 fields">
         <p className="empty left" style={{ color: "#6b7280", fontSize: 13, lineHeight: 1.8, marginBottom: 12 }}>
-          Every row in <code>slm-router.jsonl</code> contains these fields,
-          matching <code>SPEC.md</code> log schema v1:
+          Every row in <code>slm-router.jsonl</code> has these fields, as in
+          the <code>SPEC.md</code> log schema v1. <code>/api/requests</code> adds <code>id</code> (the
+          request_id), <code>model</code> and <code>spent_usd</code> (measured: a cloud row's tokens
+          at its tier's price in the config).
         </p>
         {FIELDS.map(([field, desc]) => (
           <div className="mstat" key={field}>
-            <span><code>{field}</code></span>
+            <span style={{ textTransform: "none" }}><code>{field}</code></span>
             <b style={{ ...note, maxWidth: "60%" }}>{desc}</b>
           </div>
         ))}
       </Card>
 
-      <Card title="Routing rules (ordered)">
-        {RULES.map(([rule, key, desc]) => (
+      <Card title="Routing reasons, in the order checked">
+        {RULES.map(([key, desc]) => (
           <div className="mstat" key={key}>
-            <span><span className="reason-tag" style={reasonStyle(key, "22", "44")}>{rule}</span></span>
+            <span><span className="reason-tag" style={{ ...reasonStyle(key, "22", "44"), textTransform: "none" }}>{key}</span></span>
             <b style={{ ...note, maxWidth: "65%" }}>{desc}</b>
           </div>
         ))}
