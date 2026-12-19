@@ -4,6 +4,10 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-21
+
+A request id on every reply, `GET /health`, piped input for `ask`, and client recipes.
+
 ### Added
 - Every reply the router relays carries `x-slm-router-request-id`, the request's `request_id` in the log, beside `x-slm-router-tier` and `x-slm-router-reason`. With `log.prompts_path` set, an app can pass it to `slm-router label local|cloud --id` to mark the answer it got, instead of the newest saved prompt.
 - `GET /health` returns `{"status": "ok", "tiers": [...]}` with each tier's circuit breaker as `closed`, `open` or `half_open`, for monitoring scripts. It calls no tier, so it answers while Ollama is down, and reading it never uses up the breaker's recovery probe. It needs the bearer key, like every other route, so a probe must send it (the Docker image has no curl, so it ships no `HEALTHCHECK`).
@@ -295,7 +299,8 @@ Release candidate for 1.0.0. It replaces the 0.7.0, 0.8.0 and 1.0.0 version numb
 - One metadata-only JSONL log line per request, and `slm-router stats [--since]`.
 - `slm-router.example.toml`, CI (fmt, clippy, tests) and `scripts/bench.py`.
 
-[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.2.0-rc.1...v1.2.0
 [1.2.0-rc.1]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.1.0...v1.2.0-rc.1
