@@ -229,6 +229,30 @@ reply = client.chat.completions.create(
 print(reply.model, reply.choices[0].message.content)
 ```
 
+**Point your apps at it.** Each app below takes the router as an OpenAI-compatible server. Use the port in your `server.bind` (8080 here), the model `slm-router/auto` (or `slm-router/local`, `slm-router/cloud`), and your `ROUTER_API_KEY` as the key, or any text when the router has none, since these apps refuse an empty key. The field names are from each app's docs as of December 2026.
+
+- **Open WebUI:** **Settings > Connections** (admin section), click **+**, choose **OpenAI-Compatible (Chat Completions)**, fill in **URL** `http://127.0.0.1:8080/v1` and **API Key**, then **Save**. It reads the models from `/v1/models`. If Open WebUI runs in Docker, `127.0.0.1` is the container: use `http://host.docker.internal:8080/v1`. If that is refused, start the router with `--bind 0.0.0.0:8080`, which needs `ROUTER_API_KEY` set.
+- **Continue** (`config.yaml`):
+
+  ```yaml
+  models:
+    - name: slm-router
+      provider: openai
+      model: slm-router/auto
+      apiBase: http://127.0.0.1:8080/v1
+      apiKey: unused-on-loopback
+  ```
+
+- **Aider:** it needs the `openai/` prefix in front of the model name.
+
+  ```sh
+  export OPENAI_API_BASE=http://127.0.0.1:8080/v1   # Windows: setx OPENAI_API_BASE ..., then a new shell
+  export OPENAI_API_KEY=unused-on-loopback
+  aider --model openai/slm-router/auto
+  ```
+
+- **Cline:** in its settings, set **API Provider** to "OpenAI Compatible", **Base URL** to `http://127.0.0.1:8080/v1`, **API Key**, and **Model** to `slm-router/auto`.
+
 **5. Read the log.**
 
 ```sh
