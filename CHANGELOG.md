@@ -4,6 +4,9 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Added
+- Every reply the router relays carries `x-slm-router-request-id`, the request's `request_id` in the log, beside `x-slm-router-tier` and `x-slm-router-reason`. An app can pass it to `slm-router label local|cloud --id` to mark the answer it got, instead of the newest saved prompt.
+
 ## [1.3.0] - 2026-12-19
 
 Measured cloud spend beside the `saved_usd` estimate, and dated prices.

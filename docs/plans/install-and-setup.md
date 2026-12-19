@@ -211,7 +211,7 @@ From a review of what the router lacks. Each done item is on `feat/routing-gaps`
 ### Follow-ups to those
 - [ ] **Ask about saving prompts in setup**, instead of a commented `prompts_path` line nobody reads.
 - [ ] **Hint after a local answer in `ask`** when prompts are saved: "Not good enough? slm-router label cloud".
-- [ ] **An `x-slm-router-request-id` reply header**, so an app can label the answer it got rather than "the newest".
+- [x] **An `x-slm-router-request-id` reply header**, so an app can label the answer it got rather than "the newest". In 1.4.0.
 - [ ] **Tell privacy narrowing apart from a `local-only` header in the log.** Both log `policy: local-only` today. A new reason value means log schema v2.
 - [x] **Detect personal data (emails, phone numbers), not only secrets.** `routing.detect_personal_data`, opt-in, in 1.2.0. Now only words listed in `private_cues` cover it.
 

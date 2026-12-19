@@ -204,7 +204,7 @@ tier=local reason=default failed_over=false 0.8 s
 - `--session ID` keeps follow-up questions on one tier.
 - `--url` points it at a router other than the one in your config.
 
-Every reply the router relays also carries an `x-slm-router-tier` header and an `x-slm-router-reason` header, so your own apps can see the same thing.
+Every reply the router relays also carries an `x-slm-router-tier` header and an `x-slm-router-reason` header, so your own apps can see the same thing. Since 1.4.0 it also carries `x-slm-router-request-id`, the request's id in the log, so an app can mark the answer it got with `slm-router label local|cloud --id <id>` instead of the newest one.
 
 The same request with curl. In Windows PowerShell 5.1, `curl` means `Invoke-WebRequest`, so this example needs Git Bash or WSL there.
 
