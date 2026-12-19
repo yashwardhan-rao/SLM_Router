@@ -6,6 +6,7 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ### Added
 - Every reply the router relays carries `x-slm-router-request-id`, the request's `request_id` in the log, beside `x-slm-router-tier` and `x-slm-router-reason`. An app can pass it to `slm-router label local|cloud --id` to mark the answer it got, instead of the newest saved prompt.
+- `GET /health` returns `{"status": "ok", "tiers": [...]}` with each tier's circuit breaker as `closed`, `open` or `half_open`, for Docker, systemd and the dashboard. It calls no tier, so it answers while Ollama is down, and reading it never uses up the breaker's recovery probe. It needs the bearer key, like every other route.
 
 ## [1.3.0] - 2026-12-19
 
