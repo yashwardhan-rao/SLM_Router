@@ -17,7 +17,9 @@ Measured cloud spend beside the `saved_usd` estimate, and dated prices.
 - `stats` and `report` label `saved_usd` an estimate, since it prices the local model's tokens, not what the cloud would have billed.
 
 ### Fixed
-- A `NAME=secret` assignment in the middle of a line, such as "analyze this config: AWS_SECRET_ACCESS_KEY=...", now keeps the request local. Before, the secret check only matched one at the start of a line, so that request went to the cloud. None of the 2,308 prompts in `data/rule5_prompts.jsonl` and the outcome-bench fixture is flagged.
+- A `NAME=secret` assignment in the middle of a line, such as "analyze this config: AWS_SECRET_ACCESS_KEY=...", now keeps the request local. Before, the secret check only matched one at the start of a line, so that request went to the cloud. A `JWT_SECRET=...==` value with base64 padding and a quoted value holding an escaped quote are caught now too; both were missed before. Code such as `const TOKEN = process.env.TOKEN;` still does not count. None of the 2,308 prompts in `data/rule5_prompts.jsonl` and the outcome-bench fixture is flagged.
+- The dashboard runs on Vite 6.4.6 instead of 5.4, which fixes critical dev-server advisories (path traversal, cross-origin script execution; GHSA-4w7w-66w2-5vf9, GHSA-9jrq-w75r-8gcw and others). Run `npm install` in `dashboard/` to get it.
+- The dashboard's CSV export leaves `saved_usd` empty when a request has none, as it does `spent_usd`, instead of writing 0. Escape now closes the request detail.
 - The dashboard's request filter listed `local` and `cloud` twice when the tiers have those names, as setup names them, and React warned about duplicate keys on every refresh. Its Settings page now says `ts` is Unix milliseconds, not ISO-8601, and names the per-tier `supports_tools` and `max_context_tokens` keys instead of the old ones.
 - The dashboard's request detail shows `saved_usd` to six decimal places, like `spent_usd`, instead of the raw float, which printed a local request's saving as `$0.0000050999999999999995`. `report --json` and `GET /api/requests` still carry the unrounded numbers, as JSON numbers do.
 
