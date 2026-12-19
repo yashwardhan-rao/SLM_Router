@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  bucketSeries, fmtMs, fmtTime, fmtUsd, isError, p50, p95, pct, sumSaved, sumSpent, toCsv,
+  bucketSeries, byTier, fmtMs, fmtTime, fmtUsd, isError, p50, p95, pct, sumSaved, sumSpent, toCsv,
 } from "./format.js";
 
 test("percentiles are nearest-rank, as `slm-router stats` computes them", () => {
@@ -66,4 +66,10 @@ test("the time series has every bucket from the oldest row to the newest", () =>
   assert.equal(m.unit, "day");
   assert.equal(m.points.length, 31);
   assert.deepEqual(bucketSeries([]).points, []);
+});
+
+test("tiers keep one order: local first, then by name", () => {
+  const t = (tier, target) => ({ tier, target });
+  const order = [t("top", "cloud"), t("small", "local"), t("mid", "cloud")].sort(byTier).map((x) => x.tier);
+  assert.deepEqual(order, ["small", "mid", "top"]);
 });

@@ -28,8 +28,7 @@ const FIELDS = [
   ["classifier_score",  "Rule 5 ML score (null if not run)"],
 ];
 
-// In the order routing::decide checks them. The checks from stateful to default pick the tier;
-// a session pin is applied after them and can only raise it.
+// In the order the router applies them: routing::decide, then failover when the tier fails.
 const RULES = [
   ["forced",      "Client sets model to slm-router/local, /cloud, or a tier name"],
   ["policy",      "Config or X-Router-Policy allows one tier, or private content (a secret, a private cue) keeps auto local-only"],
@@ -39,7 +38,10 @@ const RULES = [
   ["complexity",  "Rule 5: a long prompt, or reasoning and hint cues reaching complexity_threshold"],
   ["classifier",  "Rule 5: the classifier's score reaches classifier_threshold (default: calibrated into the model)"],
   ["default",     "No rule fired → cheapest allowed tier (local)"],
-  ["pinned",      "After the checks: the session is pinned to a higher tier (pins only move up)"],
+  ["pinned",      "After the checks, auto only: the session's pin is at or above the tier they chose, so the pin's tier serves (pins only move up)"],
+  ["circuit_open",      "At dispatch: the chosen tier's breaker is open → next tier up, failed_over set"],
+  ["local_unavailable", "At dispatch: the local tier is unreachable or answered 5xx → next tier up, failed_over set"],
+  ["tier_unavailable",  "At dispatch: a remote tier failed the same way → next tier up, failed_over set"],
 ];
 
 const note = { fontSize: 12, color: "#6b7280", fontWeight: 500, textAlign: "right" };
@@ -82,7 +84,7 @@ $env:ROUTER_URL = "http://localhost:8080"; $env:ROUTER_API_KEY = "..."; npm run 
         ))}
       </Card>
 
-      <Card title="Routing reasons, in the order checked">
+      <Card title="Routing reasons, in the order applied">
         {RULES.map(([key, desc]) => (
           <div className="mstat" key={key}>
             <span><span className="reason-tag" style={{ ...reasonStyle(key, "22", "44"), textTransform: "none" }}>{key}</span></span>

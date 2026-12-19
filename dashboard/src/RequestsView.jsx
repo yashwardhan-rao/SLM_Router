@@ -1,7 +1,7 @@
 // Requests: search, filter by target or tier, export CSV.
 import React from "react";
 import { Card, Table } from "./components.jsx";
-import { toCsv } from "./format.js";
+import { byTier, toCsv } from "./format.js";
 
 const CSV_HEAD = ["id", "time", "target", "tier", "model", "reason", "failed_over", "latency_ms",
   "ttfb_ms", "prompt_tokens", "completion_tokens", "tokens_estimated", "saved_usd", "spent_usd",
@@ -9,7 +9,7 @@ const CSV_HEAD = ["id", "time", "target", "tier", "model", "reason", "failed_ove
 
 // The CSV text for these rows. A missing figure is an empty cell, never 0: no prices means no
 // saving, not a $0 one.
-export const csvFor = (rows) => toCsv(CSV_HEAD, rows.map((r) =>
+const csvFor = (rows) => toCsv(CSV_HEAD, rows.map((r) =>
   [r.id, new Date(r.ts).toISOString(), r.target, r.tier, r.model, r.reason,
    r.failed_over, r.total_ms, r.ttfb_ms, r.prompt_tokens, r.completion_tokens,
    r.tokens_estimated, r.saved_usd, r.spent_usd, r.classifier_score, r.outcome, r.status]));
@@ -26,7 +26,7 @@ const exportCsv = (rows) => {
 
 // The search and filter live in App, so they survive a switch to another view and back.
 export default function RequestsView({ rows, onPick, q, setQ, tierFilter, setTierFilter }) {
-  const tierNames = [...new Set(rows.map((r) => r.tier))];
+  const tierNames = [...new Map(rows.map((r) => [r.tier, r])).values()].sort(byTier).map((r) => r.tier);
   const filtered = rows.filter(
     (r) =>
       (tierFilter === "all" || r.tier === tierFilter || r.target === tierFilter) &&

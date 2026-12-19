@@ -3,7 +3,7 @@ import React, { useMemo } from "react";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
 } from "recharts";
-import { C, bucketSeries, fmtMs, fmtUsd, pct, p50, p95 } from "./format.js";
+import { C, bucketSeries, byTier, fmtMs, fmtUsd, pct, p50, p95 } from "./format.js";
 import { Card, KpiRow, LightTooltip, Table } from "./components.jsx";
 
 // One labelled bar per reason, its length the reason's share of all rows. Bars, not a donut:
@@ -33,10 +33,10 @@ export default function OverviewView({ rows, stats, reasonCounts, onPick }) {
   const tierLatency = useMemo(() => {
     const m = {};
     rows.forEach((r) => {
-      m[r.tier] = m[r.tier] || { tier: r.tier, lats: [] };
+      m[r.tier] = m[r.tier] || { tier: r.tier, target: r.target, lats: [] };
       m[r.tier].lats.push(r.total_ms);
     });
-    return Object.values(m).map((t) => ({ tier: t.tier, p50: p50(t.lats), p95: p95(t.lats) }));
+    return Object.values(m).sort(byTier).map((t) => ({ tier: t.tier, p50: p50(t.lats), p95: p95(t.lats) }));
   }, [rows]);
 
   return (
