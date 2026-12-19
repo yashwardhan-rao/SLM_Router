@@ -54,6 +54,16 @@ impl Breaker {
         }
     }
 
+    /// `closed`, `open` (requests skip the tier) or `half_open` (a probe is in flight, or the
+    /// next request is one). Unlike `allow`, reading it never takes the probe.
+    pub fn status(&self, now: Instant) -> &'static str {
+        match *self.state() {
+            State::Closed { .. } => "closed",
+            State::Open { until } if now < until => "open",
+            State::Open { .. } | State::HalfOpen { .. } => "half_open",
+        }
+    }
+
     /// Outcome of a real call to the tier.
     pub fn record(&self, ok: bool, now: Instant) {
         let mut st = self.state();

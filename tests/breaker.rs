@@ -69,3 +69,28 @@ async fn local_4xx_does_not_count_toward_opening() {
     }
     assert_eq!((r.local.count(), r.cloud.count()), (3, 0));
 }
+
+#[tokio::test]
+async fn health_reports_an_open_circuit_without_probing() {
+    let r = dead_local().await;
+    let health = || async {
+        let url = format!("{}/health", r.base);
+        reqwest::get(url)
+            .await
+            .unwrap()
+            .json::<serde_json::Value>()
+            .await
+            .unwrap()
+    };
+    let closed = json!({"status": "ok", "tiers": [
+        {"name": "local", "circuit": "closed"}, {"name": "cloud", "circuit": "closed"}]});
+    assert_eq!(health().await, closed);
+    post_chat(&r.base, &user("a"), &[]).await;
+    post_chat(&r.base, &user("b"), &[]).await;
+    assert_eq!(health().await["tiers"][0]["circuit"], "open");
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    assert_eq!(health().await["tiers"][0]["circuit"], "half_open");
+    assert_eq!(r.local.count(), 2, "health must not call a tier");
+    post_chat(&r.base, &user("probe"), &[]).await;
+    assert_eq!(r.local.count(), 3, "health must not take the probe");
+}

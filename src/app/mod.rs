@@ -1,4 +1,4 @@
-//! The axum application: bearer auth, `/api/requests`, `/v1/models`, `/v1/chat/completions`, `/v1/responses`.
+//! The axum application: bearer auth, `/health`, `/api/requests`, `/v1/models`, `/v1/chat/completions`, `/v1/responses`.
 
 mod api;
 mod chat;
@@ -79,6 +79,7 @@ pub fn router(mut cfg: Config) -> Router {
         cfg,
     });
     Router::new()
+        .route("/health", get(health))
         .route("/api/requests", get(api::requests))
         .route("/v1/models", get(models))
         .route("/v1/chat/completions", post(chat::chat))
@@ -108,6 +109,15 @@ async fn auth(State(s): State<Arc<AppState>>, req: Request, next: Next) -> Respo
         }
     }
     next.run(req).await
+}
+
+/// Each tier's circuit breaker, from memory: no upstream is called, so it answers while one is down.
+async fn health(State(s): State<Arc<AppState>>) -> Json<Value> {
+    let now = std::time::Instant::now();
+    let tiers: Vec<Value> = (s.ladder.iter().zip(&s.breakers))
+        .map(|(t, b)| json!({"name": t.name, "circuit": b.status(now)}))
+        .collect();
+    Json(json!({"status": "ok", "tiers": tiers}))
 }
 
 /// `auto`, the `local` / `cloud` aliases that have a tier to resolve to, and every tier name.

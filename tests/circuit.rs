@@ -90,3 +90,22 @@ fn threshold_zero_never_opens() {
     }
     assert!(b.allow(t0));
 }
+
+#[test]
+fn status_reads_the_state_without_taking_the_probe() {
+    let (b, t0) = (Breaker::new(2, COOL), Instant::now());
+    b.record(false, t0);
+    assert_eq!(b.status(t0), "closed");
+    b.record(false, t0);
+    assert_eq!(b.status(ms(t0, 999)), "open");
+    let after = ms(t0, 1_000);
+    assert_eq!(b.status(after), "half_open");
+    assert!(
+        b.allow(after),
+        "status must leave the probe to a real request"
+    );
+    assert_eq!(b.status(after), "half_open");
+    assert!(!b.allow(after));
+    b.record(true, after);
+    assert_eq!(b.status(after), "closed");
+}
