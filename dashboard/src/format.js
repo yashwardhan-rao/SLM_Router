@@ -57,6 +57,10 @@ const percentile = (arr, p) => {
 export const p50 = (arr) => percentile(arr, 0.5);
 export const p95 = (arr) => percentile(arr, 0.95);
 // `slm-router stats` counts a client disconnect apart from errors.
+// A fixed tier order, local tiers first, then by name, so cards, bars and filters do not swap
+// places each time the newest request comes from another tier.
+export const byTier = (a, b) =>
+  (a.target === "local" ? 0 : 1) - (b.target === "local" ? 0 : 1) || a.tier.localeCompare(b.tier);
 export const isError = (r) => r.outcome !== "ok" && r.outcome !== "client_disconnect";
 // Null when no row carries a price-based saving (no cloud prices configured), as stats shows it.
 export const sumSaved = (rs) => {
