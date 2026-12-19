@@ -45,27 +45,34 @@ fn has_key(text: &str) -> bool {
     })
 }
 
-/// `[export ]NAME=value` with an upper-case NAME holding a secret word, and a value of at least
-/// 8 characters that is neither code nor a number: `API_KEY = os.getenv("API_KEY")`,
-/// `TOKEN=${TOKEN}`, `API_KEY=<your key>` and `MAX_TOKENS=100000000` are not secrets. A quoted
-/// value may hold spaces (a passphrase); `KEY` alone needs a value with letters and digits.
+/// `NAME=value` anywhere in the line, so also mid-sentence (`my config: AWS_SECRET_KEY=...`).
 fn env_secret(line: &str) -> bool {
-    let line = line.trim_start();
-    let line = line.strip_prefix("export ").unwrap_or(line);
-    let Some((name, value)) = line.split_once('=') else {
-        return false;
+    line.match_indices('=')
+        .any(|(i, _)| assignment(&line[..i], &line[i + 1..]))
+}
+
+/// An upper-case NAME holding a secret word, then a value of at least 8 characters that is
+/// neither code nor a number: `API_KEY = os.getenv("API_KEY")`, `TOKEN=${TOKEN}`,
+/// `API_KEY=<your key>` and `MAX_TOKENS=100000000` are not secrets. An unquoted value ends at
+/// whitespace; a quoted one may hold spaces (a passphrase). `KEY` alone needs letters and digits.
+fn assignment(before: &str, after: &str) -> bool {
+    let before = before.trim_end();
+    let upper = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
+    let name = &before[before.trim_end_matches(upper).len()..];
+    let after = after.trim_start();
+    let value = match after.chars().next() {
+        Some(q @ ('"' | '\'')) => after[1..].split(q).next().unwrap_or(""),
+        _ => after
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .trim_end_matches([';', ',']),
     };
-    let name = name.trim_end();
-    let raw = value.trim().trim_end_matches([';', ',']);
-    let value = raw.trim_matches(|c| c == '"' || c == '\'');
-    let quoted = value.len() < raw.len();
-    let upper = |b: u8| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_';
-    let code = |c: char| (c.is_whitespace() && !quoted) || "()[]{}<>$`=".contains(c);
+    let code = |c: char| "()[]{}<>$`=".contains(c);
     let named = |words: &[&str]| name.split('_').any(|w| words.contains(&w));
     let random =
         value.bytes().any(|b| b.is_ascii_digit()) && value.bytes().any(|b| b.is_ascii_alphabetic());
     !name.is_empty()
-        && name.bytes().all(upper)
         && (named(&SECRET_NAMES) || (named(&KEY_NAMES) && random))
         && value.len() >= 8
         && !value.contains(code)
@@ -88,6 +95,9 @@ mod tests {
             "API_KEY = \"9f8e7d6c5b4a\";",
             "DB_PASSWORD=\"correct horse battery staple\"",
             "SLACK_BOT_TOKEN=abcdefghijklmnop",
+            "analyze this config: AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+            "why does DB_PASSWORD=hunter2hunter2 fail to log in?",
+            "GET /v1/x?API_KEY=9f8e7d6c5b4a1234",
         ] {
             assert!(has_secret(s), "{s}");
         }
@@ -111,6 +121,9 @@ mod tests {
             "DB_PASSWORD=is required here",
             "risk-free sk-",
             "the public key is -----BEGIN PUBLIC KEY-----",
+            "is it ok to write DB_PASSWORD=is required in the docs?",
+            "a base64 tail like aGVsbG8gd29ybGQ= and b == c",
+            "use MAX_TOKENS=4096 and TOKEN=${TOKEN} here",
         ] {
             assert!(!has_secret(s), "{s}");
         }
