@@ -228,7 +228,7 @@ From a review of what the router lacks. Each done item is on `feat/routing-gaps`
 - [ ] **A daily cloud spend cap.** After $X in a day, route as `local-only`. It needs measured spend first (see "Make money saved a real figure" above).
 
 ### Anything else we may want
-- [ ] **`ask` reads stdin**, so `cat notes.md | slm-router ask "summarise this"` works.
+- [x] **`ask` reads stdin**, so `cat notes.md | slm-router ask "summarise this"` works. In 1.4.0.
 - [ ] **`slm-router chat`**, a multi-turn prompt in the terminal on one session.
 - [ ] **Sign the Windows binary.** SmartScreen blocks a browser download today, which hurts "easy install".
 - [ ] **More release builds:** Linux arm64 and macOS x86_64.

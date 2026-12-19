@@ -40,6 +40,7 @@ async fn run(cli: Cli) -> Result<(), String> {
             url,
             config,
         } => {
+            let text = ask::read_question(text)?;
             // From the config, the key is found the way `serve` finds it: environment, then `.env`.
             let (url, key) = match url {
                 Some(u) => (u, std::env::var("ROUTER_API_KEY").ok()),

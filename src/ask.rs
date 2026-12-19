@@ -7,6 +7,9 @@ use std::io::Write;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::{Duration, Instant};
 
+mod shown;
+use shown::Shown;
+
 /// The URL that reaches a router bound to `bind`. An any-address bind (`0.0.0.0`, `[::]`) is
 /// reached on loopback, because Windows cannot connect to the any-address.
 pub fn url_from_bind(bind: &str) -> String {
@@ -33,6 +36,35 @@ pub fn reachable(bind: &str) -> bool {
     let url = url_from_bind(bind);
     let addr = url.trim_start_matches("http://").parse::<SocketAddr>();
     addr.is_ok_and(|a| std::net::TcpStream::connect_timeout(&a, Duration::from_millis(500)).is_ok())
+}
+
+/// The question to send: the argument, text piped in on stdin, or the argument, a blank line and
+/// the piped text, as in `cat notes.md | slm-router ask "summarise this"`.
+pub fn question(arg: Option<String>, piped: &[u8]) -> Result<String, String> {
+    let piped = String::from_utf8_lossy(piped);
+    let piped = piped.trim_start_matches('\u{feff}').trim_end();
+    let arg = arg.filter(|a| !a.trim().is_empty());
+    match (arg, piped.trim().is_empty()) {
+        (Some(a), true) => Ok(a),
+        (Some(a), false) => Ok(format!("{a}\n\n{piped}")),
+        (None, false) => Ok(piped.to_string()),
+        (None, true) => Err(
+            "give a question, e.g. slm-router ask \"why is the sky blue?\", \
+            or pipe text in"
+                .into(),
+        ),
+    }
+}
+
+/// `question`, reading stdin to its end when it is piped or redirected rather than a terminal.
+pub fn read_question(arg: Option<String>) -> Result<String, String> {
+    use std::io::{IsTerminal, Read};
+    let (stdin, mut piped) = (std::io::stdin(), Vec::new());
+    if !stdin.is_terminal() {
+        let read = stdin.lock().read_to_end(&mut piped);
+        read.map_err(|e| format!("cannot read stdin: {e}"))?;
+    }
+    question(arg, &piped)
 }
 
 /// Ask the router at `url` one question. `model` is `auto`, `local`, `cloud` or a tier name.
@@ -122,55 +154,6 @@ pub async fn ask(
         "tier={tier} reason={reason} failed_over={failed_over} {secs:.1} s"
     );
     Ok(())
-}
-
-/// What has been printed so far: leading blank lines are dropped, a thinking model gets one
-/// "(thinking...)" line, and the route line always starts on a line of its own.
-#[derive(Default)]
-struct Shown {
-    text: bool,
-    thinking: bool,
-    line_open: bool,
-    /// The upstream stopped at its output limit (`finish_reason: "length"`), mid-answer.
-    cut: bool,
-}
-
-impl Shown {
-    fn delta(&mut self, out: &mut impl Write, d: &Value) {
-        let reasoning = d["reasoning"].as_str().or(d["reasoning_content"].as_str());
-        if !self.text && !self.thinking && reasoning.is_some_and(|r| !r.is_empty()) {
-            self.thinking = true;
-            let _ = writeln!(out, "(thinking...)").and_then(|()| out.flush());
-        }
-        self.text(out, d["content"].as_str().unwrap_or(""));
-    }
-
-    fn text(&mut self, out: &mut impl Write, t: &str) {
-        let t = if self.text { t } else { t.trim_start() };
-        if t.is_empty() {
-            return;
-        }
-        self.text = true;
-        self.line_open = !t.ends_with('\n');
-        let _ = write!(out, "{t}").and_then(|()| out.flush());
-    }
-
-    fn end(&self, out: &mut impl Write) {
-        if !self.text {
-            let _ = writeln!(
-                out,
-                "(no answer text: a thinking model may have spent its whole context thinking)"
-            );
-        } else if self.line_open {
-            let _ = writeln!(out);
-        }
-        if self.cut {
-            let _ = writeln!(
-                out,
-                "(cut off: the model reached its output limit; raise max_completion_tokens on that tier)"
-            );
-        }
-    }
 }
 
 #[cfg(test)]
