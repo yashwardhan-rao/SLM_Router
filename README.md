@@ -51,7 +51,7 @@ Notes on the diagram:
 - **Policy** is `auto`, `local-only` or `cloud-only`. Clients can narrow `auto` per request with `X-Router-Policy`; under `local-only` or `cloud-only`, a header naming the other policy is a 400 `policy_conflict`. A client can never loosen the config. A forced model that conflicts with the policy returns 400.
 - **Private content** (since 1.2.0): an auto-routed request with a secret in any message or tool call (an API key, a PEM private key, a `DB_PASSWORD=...` assignment; in the middle of a sentence only when the value mixes letters and digits, as real keys do, so code such as `const TOKEN = process.env.TOKEN;` does not count), or a word from `routing.private_cues`, is routed as `local-only`. It never reaches the cloud, even when local fails. Turn the secret check off with `routing.detect_secrets = false`. Set `routing.detect_personal_data = true` to treat email addresses and phone numbers the same way.
 - **Failover** happens only before the first byte reaches the client, so a reply is never spliced from two models. Failovers do not pin. There is no fallback from cloud to local.
-- **Circuit breaker:** after `breaker_failures` (2) consecutive unreachable or 5xx replies, local is skipped for `breaker_cooldown_ms` (30 s), then one probe is let through. It is per process and in memory.
+- **Circuit breaker:** after `breaker_failures` (2) consecutive unreachable or 5xx replies, local is skipped for `breaker_cooldown_ms` (30 s), then one probe is let through. It is per process and in memory. `GET /health` (since 1.4.0) shows each tier's breaker as `closed`, `open` or `half_open` without calling any tier, behind the same bearer key as the other routes.
 - **Stateful `/v1/responses` requests** (`previous_response_id`, `conversation`, `store: true`, `background: true` or an `item_reference` input) always go to cloud, because Ollama ignores those fields. See [`/v1/responses` details](#v1responses-details).
 
 ### More than two tiers (v0.6.0)
@@ -203,8 +203,9 @@ tier=local reason=default failed_over=false 0.8 s
 - `--model local`, `--model cloud` or `--model <tier name>` forces a tier.
 - `--session ID` keeps follow-up questions on one tier.
 - `--url` points it at a router other than the one in your config.
+- Pipe text in to ask about it (since 1.4.0): `cat notes.md | slm-router ask "summarise this"` sends the question, a blank line, then the file. Leave the question out to send only the piped text. `ask` reads any stdin that is not a terminal to its end, so in a script whose stdin is not meant for `ask`, give it an empty one: `< /dev/null` in bash, `< NUL` in cmd, `$null | slm-router ask ...` in PowerShell. Without it, `while read -r q; do slm-router ask "$q"; done < questions.txt` asks once, with every remaining line added to the first question, and a stdin that is never closed makes `ask` wait. PowerShell 5.1 can turn non-ASCII characters in piped text into `?`; PowerShell 7 does not.
 
-Every reply the router relays also carries an `x-slm-router-tier` header and an `x-slm-router-reason` header, so your own apps can see the same thing.
+Every reply the router relays also carries an `x-slm-router-tier` header and an `x-slm-router-reason` header, so your own apps can see the same thing. Since 1.4.0 it also carries `x-slm-router-request-id`, the request's id in the log, so an app can mark the answer it got with `slm-router label local|cloud --id <id>` (with `log.prompts_path` set) instead of the newest one.
 
 The same request with curl. In Windows PowerShell 5.1, `curl` means `Invoke-WebRequest`, so this example needs Git Bash or WSL there.
 
@@ -227,6 +228,30 @@ reply = client.chat.completions.create(
 )
 print(reply.model, reply.choices[0].message.content)
 ```
+
+**Point your apps at it.** Each app below takes the router as an OpenAI-compatible server. Use the port in your `server.bind` (8080 here), the model `slm-router/auto` (or `slm-router/local`, `slm-router/cloud`), and your `ROUTER_API_KEY` as the key, or any text when the router has none, since some apps refuse an empty key. The field names are from each app's docs as of December 2026.
+
+- **Open WebUI:** **Settings > Connections** (admin section), click **+**, choose **OpenAI-Compatible (Chat Completions)**, fill in **URL** `http://127.0.0.1:8080/v1` and **API Key**, then **Save**. It reads the models from `/v1/models`. If Open WebUI runs in Docker, `127.0.0.1` is the container: use `http://host.docker.internal:8080/v1` (on Linux, also run the container with `--add-host=host.docker.internal:host-gateway`). If that is refused, start the router with `--bind 0.0.0.0:8080`, which needs `ROUTER_API_KEY` set.
+- **Continue** (`config.yaml`):
+
+  ```yaml
+  models:
+    - name: slm-router
+      provider: openai
+      model: slm-router/auto
+      apiBase: http://127.0.0.1:8080/v1
+      apiKey: unused-on-loopback
+  ```
+
+- **Aider:** it needs the `openai/` prefix in front of the model name.
+
+  ```sh
+  export OPENAI_API_BASE=http://127.0.0.1:8080/v1   # Windows: setx OPENAI_API_BASE ..., then a new shell
+  export OPENAI_API_KEY=unused-on-loopback
+  aider --model openai/slm-router/auto
+  ```
+
+- **Cline:** in its settings, set **API Provider** to "OpenAI Compatible", **Base URL** to `http://127.0.0.1:8080/v1`, **API Key**, and **Model** to `slm-router/auto`.
 
 **5. Read the log.**
 
@@ -445,8 +470,8 @@ slm-router serve [--config FILE] [--bind ADDR] [--warmup]   # run the proxy in t
 slm-router start [--config FILE] [--at-login]               # run it in the background (and at every login)
 slm-router stop [--config FILE] [--at-login]                # stop it (and stop starting it at login)
 slm-router status [--config FILE]                           # is it running, and does it start at login
-slm-router ask TEXT [--model auto|local|cloud|TIER] [--session ID] [--url URL]
-                                                            # one question; answers even with no router running
+slm-router ask [TEXT] [--model auto|local|cloud|TIER] [--session ID] [--url URL]
+                                                            # one question, plus any piped text; answers even with no router running
 slm-router stats [--config FILE] [--since 24h] [--watch [SECS]]
                                                             # counts, % local, tokens kept local, cloud spend, saved USD, p50/p95,
                                                             # routing reasons, errors, client disconnects, estimated tokens;
@@ -543,7 +568,7 @@ The shipped corpus has 1,808 synthetic prompts generated by `gemini-3.5-flash-li
 ```
 src/
   main.rs, cli.rs        serve, ask, start, stop, status, stats, report, label, calibrate, route, setup and init
-  serve.rs, ask.rs       the foreground server, and `ask` (streaming, or with a router of its own)
+  serve.rs, ask.rs       the foreground server, and `ask` (streaming, or with a router of its own; ask/shown.rs prints the answer)
   background/, login.rs  start/stop/status in the background; the file that starts it at login
   dotenv.rs              keys from the .env next to the config; the environment wins
   setup/                 the setup wizard: Ollama model list and pull, measuring the model, the config it writes

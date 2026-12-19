@@ -211,15 +211,15 @@ From a review of what the router lacks. Each done item is on `feat/routing-gaps`
 ### Follow-ups to those
 - [ ] **Ask about saving prompts in setup**, instead of a commented `prompts_path` line nobody reads.
 - [ ] **Hint after a local answer in `ask`** when prompts are saved: "Not good enough? slm-router label cloud".
-- [ ] **An `x-slm-router-request-id` reply header**, so an app can label the answer it got rather than "the newest".
+- [x] **An `x-slm-router-request-id` reply header**, so an app can label the answer it got rather than "the newest". In 1.4.0.
 - [ ] **Tell privacy narrowing apart from a `local-only` header in the log.** Both log `policy: local-only` today. A new reason value means log schema v2.
 - [x] **Detect personal data (emails, phone numbers), not only secrets.** `routing.detect_personal_data`, opt-in, in 1.2.0. Now only words listed in `private_cues` cover it.
 
 ### Small
 - [ ] **`slm-router restart`.** Changing the config means `stop` and then `start`, since there is no hot reload.
 - [ ] **Logs that stop growing.** A router started at every login never trims `slm-router.jsonl` or `slm-router.out.log`, and `stats` reads the whole file. SPEC rules out built-in rotation, so this needs a decision first.
-- [ ] **`GET /health`** with each tier's breaker state, for Docker, systemd and the dashboard.
-- [ ] **Client recipes in the README:** Open WebUI, Continue, Aider and Cline (base URL plus `slm-router/auto`). Docs only.
+- [x] **`GET /health`** with each tier's breaker state, for Docker, systemd and the dashboard. In 1.4.0.
+- [x] **Client recipes in the README:** Open WebUI, Continue, Aider and Cline (base URL plus `slm-router/auto`). Docs only. In 1.4.0.
 - [ ] **`/v1/embeddings`**, passed straight to the local tier, for apps that use one base URL for chat and embeddings. SPEC lists it as out of scope, so update SPEC too. Check first which apps really do this.
 
 ### Bigger bets (SPEC's post-1.0 list, opt-in)
@@ -228,7 +228,7 @@ From a review of what the router lacks. Each done item is on `feat/routing-gaps`
 - [ ] **A daily cloud spend cap.** After $X in a day, route as `local-only`. It needs measured spend first (see "Make money saved a real figure" above).
 
 ### Anything else we may want
-- [ ] **`ask` reads stdin**, so `cat notes.md | slm-router ask "summarise this"` works.
+- [x] **`ask` reads stdin**, so `cat notes.md | slm-router ask "summarise this"` works. In 1.4.0.
 - [ ] **`slm-router chat`**, a multi-turn prompt in the terminal on one session.
 - [ ] **Sign the Windows binary.** SmartScreen blocks a browser download today, which hurts "easy install".
 - [ ] **More release builds:** Linux arm64 and macOS x86_64.
