@@ -161,6 +161,7 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
   - Re-run while the router `start` launched is running, it stops that router and keeps its port if the old bind is on loopback (since v1.2.0), so apps keep their address.
   - Run with no arguments while no config can be found, the binary starts `setup` and waits for Enter before exiting, so a double-clicked executable stays open.
 - `ask TEXT [--model] [--session] [--url]` (since v1.1.0) sends one streamed chat request to a running router.
+  - Since v1.4.0, when stdin is not a terminal it is read to its end and sent after `TEXT` and a blank line, or alone when `TEXT` is left out (`cat notes.md | slm-router ask "summarise this"`). It is read as UTF-8, invalid bytes replaced and a byte-order mark dropped. Blank stdin is ignored; with neither, `ask` fails before contacting a router.
   - It reaches the router at the config's `server.bind` (an any-address bind is reached on loopback), or at `--url`. It sends `ROUTER_API_KEY` when that is set, and never uses an HTTP proxy.
   - `--model` is `auto` (default), `local`, `cloud` or a tier name, sent as `slm-router/<model>`. `--session` is sent as `X-Session-Id`.
   - It prints the answer as it streams in, then `tier=… reason=… failed_over=… <secs> s` from the route headers.

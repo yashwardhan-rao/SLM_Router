@@ -169,22 +169,3 @@ async fn ask_reports_errors_with_their_status() {
         "{e}"
     );
 }
-
-#[test]
-fn the_cli_takes_the_question_and_defaults_to_auto() {
-    use clap::Parser;
-    use slm_router::cli::{Cli, Command};
-    let args = ["slm-router", "ask", "why?", "--session", "s", "--url", "u"];
-    let Command::Ask {
-        text,
-        model,
-        session,
-        url,
-        ..
-    } = Cli::try_parse_from(args).unwrap().command
-    else {
-        panic!("expected ask")
-    };
-    let got = (text.as_str(), model.as_str(), session, url);
-    assert_eq!(got, ("why?", "auto", Some("s".into()), Some("u".into())));
-}

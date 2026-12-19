@@ -30,8 +30,9 @@ pub enum Command {
     },
     /// Ask the running router one question; prints the answer, then which tier answered and why.
     Ask {
-        /// The question.
-        text: String,
+        /// The question. Text piped in on stdin is added after it, or is the question when this
+        /// is left out.
+        text: Option<String>,
         /// `auto`, `local`, `cloud` or a tier name.
         #[arg(long, default_value = "auto")]
         model: String,
