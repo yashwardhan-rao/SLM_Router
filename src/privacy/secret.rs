@@ -59,21 +59,28 @@ fn assignment(before: &str, after: &str) -> bool {
     let before = before.trim_end();
     let upper = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
     let name = &before[before.trim_end_matches(upper).len()..];
+    let named = |words: &[&str]| name.split('_').any(|w| words.contains(&w));
+    if !named(&SECRET_NAMES) && !named(&KEY_NAMES) {
+        return false;
+    }
     let after = after.trim_start();
+    // Every scan stops at the next `=` (or the closing quote), so a body of many `=` stays linear.
     let value = match after.chars().next() {
         Some(q @ ('"' | '\'')) => after[1..].split(q).next().unwrap_or(""),
-        _ => after
-            .split_whitespace()
-            .next()
-            .unwrap_or("")
-            .trim_end_matches([';', ',']),
+        _ => {
+            let end = after
+                .find(|c: char| c.is_whitespace() || c == '=')
+                .unwrap_or(after.len());
+            if after[end..].starts_with('=') {
+                return false; // `A=B=C` or `==`: code, not a secret.
+            }
+            after[..end].trim_end_matches([';', ','])
+        }
     };
     let code = |c: char| "()[]{}<>$`=".contains(c);
-    let named = |words: &[&str]| name.split('_').any(|w| words.contains(&w));
     let random =
         value.bytes().any(|b| b.is_ascii_digit()) && value.bytes().any(|b| b.is_ascii_alphabetic());
-    !name.is_empty()
-        && (named(&SECRET_NAMES) || (named(&KEY_NAMES) && random))
+    (named(&SECRET_NAMES) || (named(&KEY_NAMES) && random))
         && value.len() >= 8
         && !value.contains(code)
         && !value.bytes().all(|b| b.is_ascii_digit())
@@ -127,5 +134,19 @@ mod tests {
         ] {
             assert!(!has_secret(s), "{s}");
         }
+    }
+
+    #[test]
+    fn many_equals_signs_stay_fast() {
+        // Each `=` used to scan to the end of the line: these took minutes.
+        let t = std::time::Instant::now();
+        assert!(!has_secret(&"=".repeat(1 << 20)));
+        assert!(!has_secret(&"TOKEN=".repeat(200_000)));
+        assert!(!has_secret(&"TOKEN= ".repeat(200_000)));
+        assert!(
+            t.elapsed() < std::time::Duration::from_secs(5),
+            "{:?}",
+            t.elapsed()
+        );
     }
 }
