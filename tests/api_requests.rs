@@ -17,6 +17,14 @@ async fn serves_logged_requests_newest_first_with_id_and_model() {
         .await
         .unwrap();
     assert_eq!(rows.len(), 1);
+    // Below 1 is clamped up, as SPEC says: 0 is one row, not an empty list.
+    let zero: Vec<serde_json::Value> = reqwest::get(format!("{}/api/requests?limit=0", r.base))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(zero.len(), 1);
     assert_eq!(rows[0]["id"], rows[0]["request_id"]);
     assert_eq!(rows[0]["model"], "llama-test");
 }

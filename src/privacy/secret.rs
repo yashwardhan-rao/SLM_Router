@@ -45,74 +45,76 @@ fn has_key(text: &str) -> bool {
     })
 }
 
-/// `[export ]NAME=value` with an upper-case NAME holding a secret word, and a value of at least
-/// 8 characters that is neither code nor a number: `API_KEY = os.getenv("API_KEY")`,
-/// `TOKEN=${TOKEN}`, `API_KEY=<your key>` and `MAX_TOKENS=100000000` are not secrets. A quoted
-/// value may hold spaces (a passphrase); `KEY` alone needs a value with letters and digits.
+/// `NAME=value` anywhere in the line, so also mid-sentence (`my config: AWS_SECRET_KEY=...`).
 fn env_secret(line: &str) -> bool {
-    let line = line.trim_start();
-    let line = line.strip_prefix("export ").unwrap_or(line);
-    let Some((name, value)) = line.split_once('=') else {
-        return false;
-    };
-    let name = name.trim_end();
-    let raw = value.trim().trim_end_matches([';', ',']);
-    let value = raw.trim_matches(|c| c == '"' || c == '\'');
-    let quoted = value.len() < raw.len();
-    let upper = |b: u8| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_';
-    let code = |c: char| (c.is_whitespace() && !quoted) || "()[]{}<>$`=".contains(c);
+    // Measured once: re-trimming a long indent for every `=` would be quadratic.
+    let indent = line.len() - line.trim_start().len();
+    line.match_indices('=')
+        .any(|(i, _)| assignment(&line[..i], &line[i + 1..], indent))
+}
+
+/// An upper-case NAME holding a secret word, then a value of at least 8 characters that is
+/// neither code nor a number: `API_KEY = os.getenv("API_KEY")`, `TOKEN=${TOKEN}`,
+/// `API_KEY=<your key>` and `MAX_TOKENS=100000000` are not secrets. An unquoted value ends at
+/// whitespace, less base64 `=` padding; a quoted one may hold spaces (a passphrase) and `\"`.
+/// `KEY` alone needs letters and digits, and so does any name that does not start the line
+/// (after an optional `export`), so code such as `const TOKEN = process.env.TOKEN;` is not one.
+fn assignment(before: &str, after: &str, indent: usize) -> bool {
+    let before = before.trim_end();
+    let upper = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
+    let start = before.trim_end_matches(upper).len();
+    let (prefix, name) = before.split_at(start);
     let named = |words: &[&str]| name.split('_').any(|w| words.contains(&w));
+    // `myPASS=` or `self.PASSWORD =`: part of a longer identifier, not an env-style name.
+    let glued = prefix
+        .chars()
+        .next_back()
+        .is_some_and(|c| c.is_alphanumeric() || c == '.');
+    if glued || (!named(&SECRET_NAMES) && !named(&KEY_NAMES)) {
+        return false;
+    }
+    let line_start = matches!(prefix.get(indent..).unwrap_or("").trim_end(), "" | "export");
+    let after = after.trim_start();
+    // Every scan stops at the next `=` or unescaped closing quote, so many `=` stay linear.
+    let value = match after.chars().next() {
+        Some(q @ ('"' | '\'')) => {
+            let body = &after[1..];
+            let mut escaped = false;
+            let end = body.char_indices().find(|&(_, c)| {
+                let close = !escaped && c == q;
+                escaped = !escaped && c == '\\';
+                close
+            });
+            &body[..end.map_or(body.len(), |(i, _)| i)]
+        }
+        _ => {
+            let end = after
+                .find(|c: char| c.is_whitespace() || c == '=')
+                .unwrap_or(after.len());
+            let pad = after[end..]
+                .bytes()
+                .take(3)
+                .take_while(|&b| b == b'=')
+                .count();
+            let ends = after[end + pad..]
+                .chars()
+                .next()
+                .is_none_or(char::is_whitespace);
+            if !(pad <= 2 && ends) {
+                return false; // `A=B=C`: code, not a secret.
+            }
+            after[..end].trim_end_matches([';', ','])
+        }
+    };
+    let code = |c: char| "()[]{}<>$`=".contains(c);
     let random =
         value.bytes().any(|b| b.is_ascii_digit()) && value.bytes().any(|b| b.is_ascii_alphabetic());
-    !name.is_empty()
-        && name.bytes().all(upper)
-        && (named(&SECRET_NAMES) || (named(&KEY_NAMES) && random))
+    (random || (line_start && named(&SECRET_NAMES)))
         && value.len() >= 8
         && !value.contains(code)
         && !value.bytes().all(|b| b.is_ascii_digit())
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn secrets_are_found() {
-        for s in [
-            "my key is sk-proj-4fT9xQ2mZ8bL1cV7nR3k",
-            "use gsk_8Hq2LmZ0pX4rT7vB1nC5yW3e please",
-            "(AKIAIOSFODNN7EXAMPLE)",
-            "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk=\n",
-            "export DB_PASSWORD='hunter2hunter2'",
-            "  GROQ_API_KEY = abcdefgh12",
-            "API_KEY = \"9f8e7d6c5b4a\";",
-            "DB_PASSWORD=\"correct horse battery staple\"",
-            "SLACK_BOT_TOKEN=abcdefghijklmnop",
-        ] {
-            assert!(has_secret(s), "{s}");
-        }
-    }
-
-    #[test]
-    fn ordinary_text_is_not_a_secret() {
-        for s in [
-            "what does sk-learn do?",
-            "call hf_model_name_for_testing_purposes()",
-            "set API_KEY=<your key> in the shell",
-            "MAX_TOKENS=4096",
-            "MAX_TOKENS=100000000",
-            "API_KEY = os.getenv(\"API_KEY\")",
-            "API_KEY = os.environ[\"API_KEY\"]",
-            "export GITHUB_TOKEN=${GITHUB_TOKEN}",
-            "if API_KEY == \"placeholder\":",
-            "PRIMARY_KEY = \"customer_id\"",
-            "CACHE_KEY=user_profile",
-            "TOKENIZER_PATH=/models/tokenizer.json",
-            "DB_PASSWORD=is required here",
-            "risk-free sk-",
-            "the public key is -----BEGIN PUBLIC KEY-----",
-        ] {
-            assert!(!has_secret(s), "{s}");
-        }
-    }
-}
+#[path = "secret_tests.rs"]
+mod tests;
