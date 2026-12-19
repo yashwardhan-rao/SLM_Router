@@ -205,7 +205,7 @@ tier=local reason=default failed_over=false 0.8 s
 - `--url` points it at a router other than the one in your config.
 - Pipe text in to ask about it (since 1.4.0): `cat notes.md | slm-router ask "summarise this"` sends the question, a blank line, then the file. Leave the question out to send only the piped text. `ask` reads piped input to its end, so a script that runs it with an open stdin it never closes must pass `< /dev/null` (`< NUL` on Windows). PowerShell 5.1 can turn non-ASCII characters in piped text into `?`; PowerShell 7 does not.
 
-Every reply the router relays also carries an `x-slm-router-tier` header and an `x-slm-router-reason` header, so your own apps can see the same thing. Since 1.4.0 it also carries `x-slm-router-request-id`, the request's id in the log, so an app can mark the answer it got with `slm-router label local|cloud --id <id>` instead of the newest one.
+Every reply the router relays also carries an `x-slm-router-tier` header and an `x-slm-router-reason` header, so your own apps can see the same thing. Since 1.4.0 it also carries `x-slm-router-request-id`, the request's id in the log, so an app can mark the answer it got with `slm-router label local|cloud --id <id>` (with `log.prompts_path` set) instead of the newest one.
 
 The same request with curl. In Windows PowerShell 5.1, `curl` means `Invoke-WebRequest`, so this example needs Git Bash or WSL there.
 
@@ -229,9 +229,9 @@ reply = client.chat.completions.create(
 print(reply.model, reply.choices[0].message.content)
 ```
 
-**Point your apps at it.** Each app below takes the router as an OpenAI-compatible server. Use the port in your `server.bind` (8080 here), the model `slm-router/auto` (or `slm-router/local`, `slm-router/cloud`), and your `ROUTER_API_KEY` as the key, or any text when the router has none, since these apps refuse an empty key. The field names are from each app's docs as of December 2026.
+**Point your apps at it.** Each app below takes the router as an OpenAI-compatible server. Use the port in your `server.bind` (8080 here), the model `slm-router/auto` (or `slm-router/local`, `slm-router/cloud`), and your `ROUTER_API_KEY` as the key, or any text when the router has none, since some apps refuse an empty key. The field names are from each app's docs as of December 2026.
 
-- **Open WebUI:** **Settings > Connections** (admin section), click **+**, choose **OpenAI-Compatible (Chat Completions)**, fill in **URL** `http://127.0.0.1:8080/v1` and **API Key**, then **Save**. It reads the models from `/v1/models`. If Open WebUI runs in Docker, `127.0.0.1` is the container: use `http://host.docker.internal:8080/v1`. If that is refused, start the router with `--bind 0.0.0.0:8080`, which needs `ROUTER_API_KEY` set.
+- **Open WebUI:** **Settings > Connections** (admin section), click **+**, choose **OpenAI-Compatible (Chat Completions)**, fill in **URL** `http://127.0.0.1:8080/v1` and **API Key**, then **Save**. It reads the models from `/v1/models`. If Open WebUI runs in Docker, `127.0.0.1` is the container: use `http://host.docker.internal:8080/v1` (on Linux, also run the container with `--add-host=host.docker.internal:host-gateway`). If that is refused, start the router with `--bind 0.0.0.0:8080`, which needs `ROUTER_API_KEY` set.
 - **Continue** (`config.yaml`):
 
   ```yaml
