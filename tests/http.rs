@@ -128,8 +128,10 @@ async fn nested_raw_values_are_a_400_and_the_router_stays_up() {
 #[tokio::test]
 async fn router_bearer_token_is_enforced_when_configured() {
     let r = rig(Mode::Ok, Mode::Ok, |c| c.server.api_key = Some("k".into())).await;
-    let models = format!("{}/v1/models", r.base);
-    assert_eq!(reqwest::get(&models).await.unwrap().status(), 401);
+    for path in ["/v1/models", "/health"] {
+        let url = format!("{}{path}", r.base);
+        assert_eq!(reqwest::get(&url).await.unwrap().status(), 401, "{path}");
+    }
     let (s, _) = post_chat(&r.base, &user("hi"), &[("authorization", "Bearer wrong")]).await;
     assert_eq!(s, 401);
     // Same length, prefix of the key, and key with a suffix must all be rejected.
