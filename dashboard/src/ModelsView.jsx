@@ -46,9 +46,9 @@ export default function ModelsView({ rows, stats, reasonCounts }) {
             <div className="mstat"><span>Tokens estimated</span>
               <b>{t.estimated}</b></div>
             <div className="mstat"><span>Spent USD (measured)</span>
-              <b>{fmtUsd(sumSpent(t.rows), 5)}</b></div>
+              <b>{fmtUsd(sumSpent(t.rows))}</b></div>
             <div className="mstat"><span>Saved USD (estimate)</span>
-              <b>{fmtUsd(sumSaved(t.rows), 5)}</b></div>
+              <b>{fmtUsd(sumSaved(t.rows))}</b></div>
           </Card>
         ))}
       </section>

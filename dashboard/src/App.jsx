@@ -25,7 +25,15 @@ export default function App() {
   const [sel, setSel]       = useState(null);
   const close = useCallback(() => setSel(null), []);
   const { rows, live, err, everLive } = useRequests(paused);
-  const backend = live ? "Live backend" : err ? `Router error: ${err}` : everLive ? "Router unreachable" : "Demo data";
+  const backend = live ? "Live backend" : err ? `Router error: ${err}` : everLive ? "Router unreachable"
+    : rows.length ? "Demo data" : "Connecting…";
+  // What the figures cover: /api/requests serves the newest 500 log rows, `stats` reads them all.
+  const scope = err && !rows.length ? "No requests to show: the router answered with an error"
+    : everLive ? `The newest ${rows.length} request${rows.length === 1 ? "" : "s"} in the router's log`
+      + (rows.length >= 500 ? " (all the dashboard reads; slm-router stats covers the whole log)" : "")
+      + (live ? "" : ", as last read")
+    : rows.length ? "Demo data: no router has answered yet" : "Connecting to the router…";
+  const go = (k) => { setView(k); window.scrollTo(0, 0); };
 
   // ── Derived stats (matches `slm-router stats` over the same rows) ───────────
   const stats = useMemo(() => {
@@ -67,13 +75,13 @@ export default function App() {
     <div className="shell">
       <aside className="side">
         <div className="brand">
-          SLM<br />Router
+          SLM{" "}<br />Router
           <em>v1</em>
           <span className="brand-accent" />
         </div>
         <nav>
           {NAV.map(([k, label, icon]) => (
-            <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>
+            <button key={k} className={view === k ? "on" : ""} onClick={() => go(k)}>
               {icon}{label}
             </button>
           ))}
@@ -88,7 +96,7 @@ export default function App() {
         <header className="top">
           <div>
             <h1>{NAV.find(([k]) => k === view)[1]}</h1>
-            <p>OpenAI-compatible proxy · local-first routing · zero cloud spend on easy requests</p>
+            <p>{scope}</p>
           </div>
           <button className="pill" onClick={() => setPaused((p) => !p)}>
             {paused ? "▶ Resume" : "⏸ Pause"}
