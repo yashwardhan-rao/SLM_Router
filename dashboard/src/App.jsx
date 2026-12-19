@@ -394,7 +394,8 @@ export default function App() {
                 onChange={(e) => setQ(e.target.value)}
               />
               <div className="seg">
-                {["all", "local", "cloud", ...tierNames].map((f) => (
+                {/* Setup names its tiers "local" and "cloud", the same as the targets: list each once. */}
+                {[...new Set(["all", "local", "cloud", ...tierNames])].map((f) => (
                   <button key={f} className={tierFilter === f ? "on" : ""}
                     onClick={() => setTierFilter(f)}>
                     {f === "all" ? "All" : f}
@@ -517,7 +518,7 @@ $env:ROUTER_URL = "http://localhost:8080"; $env:ROUTER_API_KEY = "..."; npm run 
               </p>
               {[
                 ["v",                 "Schema version (always 1)"],
-                ["ts",                "ISO-8601 timestamp"],
+                ["ts",                "Unix time in milliseconds"],
                 ["request_id",        "Unique request identifier"],
                 ["session_id",        "Session for pinning"],
                 ["session_source",    "header or fingerprint"],
@@ -551,8 +552,8 @@ $env:ROUTER_URL = "http://localhost:8080"; $env:ROUTER_API_KEY = "..."; npm run 
                 ["2. Policy",      "policy",      "Config policy forces a tier (local-only or cloud-only)"],
                 ["3. Stateful",    "stateful",    "/v1/responses with store/previous_response_id → cloud"],
                 ["4. Pinned",      "pinned",      "Session already pinned to a tier (pins only move up)"],
-                ["5. Capability",  "capability",  "Tools, images, or JSON-schema → cloud (unless local_supports_tools)"],
-                ["6. Context",     "context",     "Prompt exceeds local_max_context_tokens → cloud"],
+                ["5. Capability",  "capability",  "Tools, images, or JSON-schema → a tier that supports them (supports_tools, supports_vision)"],
+                ["6. Context",     "context",     "Prompt exceeds a tier's max_context_tokens → next tier up"],
                 ["7. Complexity",  "complexity",  "Keyword cues hit complexity_threshold"],
                 ["8. Classifier",  "classifier",  "Rule 5 ML score ≥ classifier_threshold (default 0.78)"],
                 ["9. Default",     "default",     "No rule fired → cheapest allowed tier (local)"],

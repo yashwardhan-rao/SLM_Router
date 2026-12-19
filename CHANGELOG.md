@@ -17,6 +17,8 @@ Measured cloud spend beside the `saved_usd` estimate, and dated prices.
 - `stats` and `report` label `saved_usd` an estimate, since it prices the local model's tokens, not what the cloud would have billed.
 
 ### Fixed
+- A `NAME=secret` assignment in the middle of a line, such as "analyze this config: AWS_SECRET_ACCESS_KEY=...", now keeps the request local. Before, the secret check only matched one at the start of a line, so that request went to the cloud. None of the 2,308 prompts in `data/rule5_prompts.jsonl` and the outcome-bench fixture is flagged.
+- The dashboard's request filter listed `local` and `cloud` twice when the tiers have those names, as setup names them, and React warned about duplicate keys on every refresh. Its Settings page now says `ts` is Unix milliseconds, not ISO-8601, and names the per-tier `supports_tools` and `max_context_tokens` keys instead of the old ones.
 - The dashboard's request detail shows `saved_usd` to six decimal places, like `spent_usd`, instead of the raw float, which printed a local request's saving as `$0.0000050999999999999995`. `report --json` and `GET /api/requests` still carry the unrounded numbers, as JSON numbers do.
 
 ## [1.2.0] - 2026-12-18
