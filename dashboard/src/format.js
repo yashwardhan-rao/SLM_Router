@@ -114,7 +114,8 @@ export function bucketSeries(rows, max = 48) {
 
 // What each breaker state means for requests, in words; the raw state goes in the tooltip.
 export const BREAKER = {
-  closed:    { text: "up",                       color: "#16a34a" },
+  // Closed says only that the breaker lets requests through: /health never contacts a tier.
+  closed:    { text: "not skipped",              color: "#16a34a" },
   half_open: { text: "one request tries it again", color: "#d97706" },
   open:      { text: "skipped: breaker open",    color: "#dc2626" },
 };
