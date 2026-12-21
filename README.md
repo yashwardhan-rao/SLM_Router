@@ -203,6 +203,7 @@ tier=local reason=default failed_over=false 0.8 s
 - `--model local`, `--model cloud` or `--model <tier name>` forces a tier.
 - `--session ID` keeps follow-up questions on one tier.
 - `--url` points it at a router other than the one in your config.
+- When your prompts are saved (`log.prompts_path`) and a cloud tier exists, a local answer ends with `Not good enough? Mark it:  slm-router label cloud --id <id>`, which labels that exact answer for `calibrate`.
 - Pipe text in to ask about it (since 1.4.0): `cat notes.md | slm-router ask "summarise this"` sends the question, a blank line, then the file. Leave the question out to send only the piped text. `ask` reads any stdin that is not a terminal to its end, so in a script whose stdin is not meant for `ask`, give it an empty one: `< /dev/null` in bash, `< NUL` in cmd, `$null | slm-router ask ...` in PowerShell. Without it, `while read -r q; do slm-router ask "$q"; done < questions.txt` asks once, with every remaining line added to the first question, and a stdin that is never closed makes `ask` wait. PowerShell 5.1 can turn non-ASCII characters in piped text into `?`; PowerShell 7 does not.
 
 Every reply the router relays also carries an `x-slm-router-tier` header and an `x-slm-router-reason` header, so your own apps can see the same thing. Since 1.4.0 it also carries `x-slm-router-request-id`, the request's id in the log, so an app can mark the answer it got with `slm-router label local|cloud --id <id>` (with `log.prompts_path` set) instead of the newest one.
