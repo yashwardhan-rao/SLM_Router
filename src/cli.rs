@@ -1,5 +1,5 @@
-//! Command line: `serve`, `ask`, `start`, `stop`, `status`, `stats`, `report`, `calibrate`,
-//! `route`, `setup` and `init`, nothing else.
+//! Command line: `serve`, `ask`, `start`, `stop`, `restart`, `status`, `stats`, `report`,
+//! `calibrate`, `route`, `setup` and `init`, nothing else.
 
 use clap::{Parser, Subcommand};
 
@@ -63,6 +63,12 @@ pub enum Command {
         /// Also stop starting it at login.
         #[arg(long)]
         at_login: bool,
+    },
+    /// Stop the router `start` launched and start it again, e.g. after editing the config.
+    Restart {
+        /// Default: ./slm-router.toml, else the one `slm-router setup` wrote.
+        #[arg(long, env = "ROUTER_CONFIG")]
+        config: Option<String>,
     },
     /// Say whether the router is running.
     Status {

@@ -4,6 +4,9 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Added
+- `slm-router restart` stops the background router and starts it again, to pick up a config edit (the router has no hot reload). It loads the config first, so a broken edit leaves the running router alone; with no router running it just starts one.
+
 ## [1.4.0] - 2026-12-21
 
 A request id on every reply, `GET /health`, piped input for `ask`, and client recipes.

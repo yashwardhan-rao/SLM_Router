@@ -1,5 +1,5 @@
-//! `slm-router start`, `stop` and `status`: the router as a background process that holds no
-//! window. `start` records the process id beside the config; `stop` checks it is still ours.
+//! `slm-router start`, `stop`, `restart` and `status`: the router as a background process that
+//! holds no window. `start` records the process id beside the config; `stop` checks it is ours.
 
 use crate::{ask, config::Config};
 use std::path::{Path, PathBuf};
@@ -131,6 +131,18 @@ pub async fn stop(config: &Path) -> Result<Option<u32>, String> {
     }
     let _ = std::fs::remove_file(pid_file(config));
     Ok(Some(pid))
+}
+
+/// `stop`, then `start`, to pick up a changed config: the router has no hot reload. The config is
+/// loaded first, so a broken edit leaves the running router alone.
+pub async fn restart(config: &Path) -> Result<Config, String> {
+    Config::load(config, None)
+        .map_err(|e| format!("{e}\nThe running router, if any, was left alone"))?;
+    match stop(config).await? {
+        Some(pid) => println!("Stopped the router (process {pid})."),
+        None => println!("The router was not running."),
+    }
+    start(config).await
 }
 
 /// One line on whether the router is running, and how it was started.
