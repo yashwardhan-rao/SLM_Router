@@ -28,12 +28,27 @@ export const Icons = {
   settings: <svg className="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="10" cy="10" r="2.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.2 4.2l1.4 1.4M14.4 14.4l1.4 1.4M4.2 15.8l1.4-1.4M14.4 5.6l1.4-1.4"/></svg>,
 };
 
-export const Kpi = ({ label, value, hero, small, accent }) => (
+// A digit is about 0.55em wide in this font, so a value of n characters fits the card's width
+// (100cqi) at 100 / (0.58 n) cqi; the CSS caps it at the card's normal size. `fitLen`, the
+// longest value in the row, keeps one size across a row.
+export const Kpi = ({ label, value, hero, small, accent, fitLen = String(value).length }) => (
   <div className={["kpi", hero ? "hero" : "", small ? "small" : "", accent ? `accent-${accent}` : ""].filter(Boolean).join(" ")}>
     <span>{label}</span>
-    <b className="kpi-val">{value}</b>
+    <b className="kpi-val" style={{ "--fit": `${(100 / (0.58 * fitLen)).toFixed(1)}cqi` }}>{value}</b>
   </div>
 );
+
+// A row of KPIs sharing one value size: each item is [label, value, props].
+export const KpiRow = ({ items, small, style }) => {
+  const fitLen = Math.max(...items.map(([, v]) => String(v).length));
+  return (
+    <section className="kpis" style={style}>
+      {items.map(([label, value, props]) => (
+        <Kpi key={label} label={label} value={value} small={small} fitLen={fitLen} {...props} />
+      ))}
+    </section>
+  );
+};
 
 export const Card = ({ title, wide, children, style }) => (
   <div className={"card" + (wide ? " wide" : "")} style={style}>
@@ -42,42 +57,46 @@ export const Card = ({ title, wide, children, style }) => (
   </div>
 );
 
-// Full table shows reason + tier; compact shows fewer columns
-export const Table = ({ rows, onPick, full }) => (
-  <div className="tw">
-    <table>
-      <thead>
-        <tr>
-          <th>Time</th>
-          <th>Prompt</th>
-          <th>Target</th>
-          <th>Tier</th>
-          <th>Reason</th>
-          {full && <th>TTFB</th>}
-          <th>Total</th>
-          <th>Outcome</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.id} onClick={() => onPick(r)} tabIndex={0}
-            onKeyDown={(e) => e.key === "Enter" && onPick(r)}>
-            <td>{fmtTime(r.ts)}</td>
-            <td className="p">{r.prompt}</td>
-            <td><span className={"tag " + r.target}>{r.target}</span></td>
-            <td><span className="tier-badge">{r.tier}</span></td>
-            <td>
-              <span className="reason-tag" style={reasonStyle(r.reason, "18", "30")}>
-                {r.reason}
-                {r.failed_over && " ⚡"}
-              </span>
-            </td>
-            {full && <td style={{ color: C.muted }}>{r.ttfb_ms ? r.ttfb_ms + " ms" : "—"}</td>}
-            <td>{r.total_ms} ms</td>
-            <td className={r.outcome === "ok" ? "ok" : "error"}>{r.outcome}</td>
+// Full table adds TTFB. The prompt column shows only when rows carry prompts (demo data does;
+// the router's log holds metadata only).
+export const Table = ({ rows, onPick, full }) => {
+  const prompts = rows.some((r) => r.prompt);
+  return (
+    <div className="tw">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            {prompts && <th>Prompt</th>}
+            <th>Target</th>
+            <th>Tier</th>
+            <th>Reason</th>
+            {full && <th>TTFB</th>}
+            <th>Total</th>
+            <th>Outcome</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
-);
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} onClick={() => onPick(r)} tabIndex={0}
+              onKeyDown={(e) => e.key === "Enter" && onPick(r)}>
+              <td>{fmtTime(r.ts)}</td>
+              {prompts && <td className="p">{r.prompt}</td>}
+              <td><span className={"tag " + r.target}>{r.target}</span></td>
+              <td><span className="tier-badge">{r.tier}</span></td>
+              <td>
+                <span className="reason-tag" style={reasonStyle(r.reason, "18", "30")}>
+                  {r.reason}
+                  {r.failed_over && " ⚡"}
+                </span>
+              </td>
+              {full && <td style={{ color: C.muted }}>{r.ttfb_ms ? r.ttfb_ms + " ms" : "—"}</td>}
+              <td>{r.total_ms} ms</td>
+              <td className={r.outcome === "ok" ? "ok" : "error"}>{r.outcome}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};

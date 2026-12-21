@@ -242,12 +242,13 @@ h1 {
 /* ── KPI CARDS ── */
 .kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
   margin-bottom: 14px;
 }
 
 .kpi {
+  container-type: inline-size;
   background: var(--card-bg);
   border: 1.5px solid var(--border);
   border-radius: 20px;
@@ -274,7 +275,8 @@ h1 {
 
 .kpi-val {
   display: block;
-  font-size: 38px;
+  /* --fit (set per value from its length, in cqi) shrinks a long value to fit a narrow card. */
+  font-size: min(38px, var(--fit, 38px));
   font-weight: 800;
   margin-top: 6px;
   letter-spacing: -1.5px;
@@ -646,7 +648,7 @@ pre code { background: none; border: none; padding: 0; }
 }
 
 /* ── KPI variants ── */
-.kpi.small .kpi-val { font-size: 24px; }
+.kpi.small .kpi-val { font-size: min(24px, var(--fit, 24px)); }
 .kpi.accent-warn { border-color: rgba(245,158,11,0.4); }
 .kpi.accent-warn .kpi-val { color: #d97706; }
 .kpi.accent-ok .kpi-val  { color: var(--green-dk); }
@@ -706,13 +708,13 @@ pre code { background: none; border: none; padding: 0; }
   .brand br, .brand-accent { display: none; }
   nav { flex-direction: row; flex-wrap: wrap; gap: 4px; }
   .vault { margin: 0; }
-  .card.wide { grid-column: auto; }
+  .card.wide { grid-column: 1 / -1; }
   h1 { font-size: 36px; letter-spacing: -2px; }
 }
 
 @media (max-width: 600px) {
   .kpis { grid-template-columns: 1fr 1fr; }
-  .kpi-val { font-size: 28px; }
+  .kpi-val { font-size: min(28px, var(--fit, 28px)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
