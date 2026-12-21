@@ -111,3 +111,16 @@ export function bucketSeries(rows, max = 48) {
   rows.forEach((r) => { points[key(r.ts, step) - k0][r.target === "local" ? "local" : "cloud"]++; });
   return { unit, points };
 }
+
+// What each breaker state means for requests, in words; the raw state goes in the tooltip.
+export const BREAKER = {
+  closed:    { text: "up",                       color: "#16a34a" },
+  half_open: { text: "one request tries it again", color: "#d97706" },
+  open:      { text: "skipped: breaker open",    color: "#dc2626" },
+};
+
+// The tiers when the body is /health's shape, else null: without a proxy entry, Vite answers
+// /health with the app's own index.html.
+export const healthTiers = (body) =>
+  Array.isArray(body?.tiers) && body.tiers.every((t) => typeof t?.name === "string" && BREAKER[t.circuit])
+    ? body.tiers : null;
