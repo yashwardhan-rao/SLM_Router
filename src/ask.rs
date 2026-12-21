@@ -7,6 +7,7 @@ use std::io::Write;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::{Duration, Instant};
 
+pub mod cli;
 mod shown;
 use shown::Shown;
 
