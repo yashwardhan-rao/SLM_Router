@@ -73,6 +73,8 @@ async fn a_checked_key_lands_in_the_env_file_and_serve_finds_it_there() {
 
     // No such variable is set here, so the key can only have come from the .env file.
     let cfg = Config::load(&path, None).unwrap();
+    // The input ended at "Save your prompts?", which must mean no.
+    assert!(out.contains("Save your prompts?") && cfg.log.prompts_path.is_none());
     let l = cfg.ladder();
     assert_eq!((l.len(), l[1].name.as_str()), (2, "cloud"));
     assert_eq!(l[1].base_url, format!("{base}/v1"));
@@ -94,7 +96,11 @@ async fn an_uncheckable_key_is_saved_only_when_the_user_says_so() {
     assert!(!path.with_file_name(".env").exists());
 
     let dir = TempDir::new();
-    let (out, path) = run(format!("1\n4\n{base}/v1\nm\nk\ny\n"), &dir).await;
+    // Save the unchecked key, then yes to saving prompts.
+    let (out, path) = run(format!("1\n4\n{base}/v1\nm\nk\ny\ny\n"), &dir).await;
     assert!(out.contains("Hard questions go to"), "{out}");
-    assert_eq!(Config::load(&path, None).unwrap().ladder().len(), 2);
+    let cfg = Config::load(&path, None).unwrap();
+    assert_eq!(cfg.ladder().len(), 2);
+    let saved = path.with_file_name("slm-router.prompts.jsonl");
+    assert_eq!(cfg.log.prompts_path.as_deref(), saved.to_str());
 }

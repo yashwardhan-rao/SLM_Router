@@ -6,6 +6,7 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ### Added
 - `slm-router restart` stops the background router and starts it again, to pick up a config edit (the router has no hot reload). It loads the config first, so a broken edit leaves the running router alone; with no router running it just starts one.
+- `setup` asks whether to save your prompts when you add a cloud model (default no), instead of leaving a commented `prompts_path` line nobody reads. Labels only tune the local/cloud split, so without a cloud model it does not ask.
 
 ## [1.4.0] - 2026-12-21
 

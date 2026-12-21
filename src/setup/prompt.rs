@@ -27,3 +27,14 @@ pub fn yes(a: Option<String>) -> bool {
 pub fn no(a: &str) -> bool {
     a.eq_ignore_ascii_case("n") || a.eq_ignore_ascii_case("no")
 }
+
+/// Whether to save prompts for `slm-router label`. Default no: it keeps prompt text on disk.
+pub fn save_prompts(inp: &mut impl BufRead, out: &mut impl Write) -> Result<bool, String> {
+    say!(
+        out,
+        "\nThe router can save your prompts in a file on this machine. Then, when a local \
+         answer falls short,  slm-router label cloud  marks it, and  slm-router calibrate  \
+         learns from those marks. Prompts holding a secret are never saved."
+    );
+    Ok(yes(ask(inp, out, "Save your prompts? [y/N] ")?))
+}
