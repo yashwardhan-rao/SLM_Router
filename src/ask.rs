@@ -68,6 +68,13 @@ pub fn read_question(arg: Option<String>) -> Result<String, String> {
     question(arg, &piped)
 }
 
+/// Which tier answered, and the router's id for the request (absent before 1.4.0).
+#[derive(Debug)]
+pub struct Answered {
+    pub tier: String,
+    pub id: Option<String>,
+}
+
 /// Ask the router at `url` one question. `model` is `auto`, `local`, `cloud` or a tier name.
 /// The answer goes to `out` as it streams in, then `tier=… reason=… failed_over=… <secs> s`.
 pub async fn ask(
@@ -77,7 +84,7 @@ pub async fn ask(
     model: &str,
     session: Option<&str>,
     out: &mut impl Write,
-) -> Result<(), String> {
+) -> Result<Answered, String> {
     let base = url.trim_end_matches('/').trim_end_matches("/v1");
     // The router is usually on this machine; a proxy setting must not send it elsewhere.
     // No overall timeout: a big local model can take minutes, and the router enforces its own.
@@ -106,6 +113,7 @@ pub async fn ask(
         v.unwrap_or("?").to_string()
     };
     let (tier, reason) = (header("x-slm-router-tier"), header("x-slm-router-reason"));
+    let id = Some(header("x-slm-router-request-id")).filter(|i| i != "?");
     let sse = header("content-type").starts_with("text/event-stream");
     let broke = |e: reqwest::Error| format!("the router's reply broke off: {e}");
     if status != 200 {
@@ -154,7 +162,7 @@ pub async fn ask(
         out,
         "tier={tier} reason={reason} failed_over={failed_over} {secs:.1} s"
     );
-    Ok(())
+    Ok(Answered { tier, id })
 }
 
 #[cfg(test)]
