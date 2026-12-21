@@ -30,17 +30,24 @@ export const REASON_META = {
 
 const reasonColor = (reason) => REASON_META[reason]?.color ?? "#64748b";
 
-// The tinted pill a reason is shown in; `bg` and `border` are hex alpha suffixes.
+// The tinted pill a reason is shown in; `bg` and `border` are hex alpha suffixes. The text stays
+// dark: the tint carries the identity, and pale hues such as lime are unreadable as text.
 export const reasonStyle = (reason, bg, border) => ({
   background: reasonColor(reason) + bg,
-  color: reasonColor(reason),
+  color: "#1f2937",
   border: `1px solid ${reasonColor(reason)}${border}`,
 });
 
 export const fmtMs  = (ms) => ms == null ? "n/a" : ms >= 1000 ? (ms / 1000).toFixed(1) + " s" : ms + " ms";
-export const fmtTime = (t) =>
-  new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-export const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+// The time of day, with the date in front when it is not today, so rows from two days stay apart.
+export const fmtTime = (t, now = Date.now()) => {
+  const d = new Date(t);
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const today = d.toDateString() === new Date(now).toDateString();
+  return today ? time : d.toLocaleDateString([], { month: "short", day: "numeric" }) + ", " + time;
+};
+// One decimal, as `slm-router stats` prints "routed local".
+export const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
 // Nearest-rank, as `slm-router stats` computes it; null (shown "n/a") when there is nothing to rank.
 const percentile = (arr, p) => {
   if (!arr.length) return null;
@@ -50,6 +57,10 @@ const percentile = (arr, p) => {
 export const p50 = (arr) => percentile(arr, 0.5);
 export const p95 = (arr) => percentile(arr, 0.95);
 // `slm-router stats` counts a client disconnect apart from errors.
+// A fixed tier order, local tiers first, then by name, so cards, bars and filters do not swap
+// places each time the newest request comes from another tier.
+export const byTier = (a, b) =>
+  (a.target === "local" ? 0 : 1) - (b.target === "local" ? 0 : 1) || a.tier.localeCompare(b.tier);
 export const isError = (r) => r.outcome !== "ok" && r.outcome !== "client_disconnect";
 // Null when no row carries a price-based saving (no cloud prices configured), as stats shows it.
 export const sumSaved = (rs) => {
@@ -61,4 +72,42 @@ export const sumSpent = (rs) => {
   const v = rs.map((r) => r.spent_usd).filter((x) => typeof x === "number");
   return v.length ? v.reduce((a, b) => a + b, 0) : null;
 };
-export const fmtUsd = (v, d) => (v == null ? "n/a" : "$" + v.toFixed(d));
+// Six decimals everywhere, as `stats` prints them: one local answer saves about $0.000005.
+export const fmtUsd = (v) => (v == null ? "n/a" : "$" + v.toFixed(6));
+
+// RFC 4180: a cell holding a comma, quote or newline is quoted, its quotes doubled.
+const csvCell = (v) => {
+  const s = v == null ? "" : String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+export const toCsv = (head, rows) => [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\n");
+
+const MIN = 60000;
+const STEPS = [
+  [MIN, "minute"], [5 * MIN, "5 minutes"], [15 * MIN, "15 minutes"],
+  [60 * MIN, "hour"], [360 * MIN, "6 hours"], [1440 * MIN, "day"],
+];
+// Requests per bucket, every bucket from the oldest row to the newest, empty ones included, so
+// the x-axis is real time. The bucket is the smallest step that keeps it to `max` buckets.
+// Buckets start on local clock boundaries (local midnight for days).
+export function bucketSeries(rows, max = 48) {
+  if (!rows.length) return { unit: "minute", points: [] };
+  const ts = rows.map((r) => r.ts);
+  const [lo, hi] = [Math.min(...ts), Math.max(...ts)];
+  // shortcut: one UTC offset for the whole span, so a DST change shifts buckets an hour that day.
+  const off = -new Date(hi).getTimezoneOffset() * MIN;
+  const key = (t, s) => Math.floor((t + off) / s);
+  const [step, unit] = STEPS.find(([s]) => key(hi, s) - key(lo, s) < max) ?? STEPS[STEPS.length - 1];
+  const [k0, k1] = [key(lo, step), key(hi, step)];
+  const days = new Date(lo).toDateString() !== new Date(hi).toDateString();
+  const label = (k) => {
+    const d = new Date(k * step - off);
+    const date = d.toLocaleDateString([], { month: "short", day: "numeric" });
+    if (step >= 1440 * MIN) return date;
+    const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return days ? `${date}, ${time}` : time;
+  };
+  const points = Array.from({ length: k1 - k0 + 1 }, (_, i) => ({ t: label(k0 + i), local: 0, cloud: 0 }));
+  rows.forEach((r) => { points[key(r.ts, step) - k0][r.target === "local" ? "local" : "cloud"]++; });
+  return { unit, points };
+}

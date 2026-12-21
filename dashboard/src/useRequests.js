@@ -1,11 +1,12 @@
-// Polls the router's /api/requests every 2.5 s, with demo rows until the router first answers.
+// Polls the router's /api/requests every 2.5 s, with demo rows while no router has ever answered.
 import { useEffect, useRef, useState } from "react";
 import { demoRequests, makeRequest, fetchRequests } from "./api.js";
 
 export const POLL_MS = 2500;
 
 export function useRequests(paused) {
-  const [rows, setRows] = useState(() => demoRequests(80));
+  // Empty until the first poll answers, so a live router's rows never follow a flash of demo rows.
+  const [rows, setRows] = useState([]);
   const [live, setLive] = useState(false);
   const [err, setErr]   = useState(null);
   // Set once the router has answered: from then on demo rows are never mixed into real ones.
@@ -25,7 +26,7 @@ export function useRequests(paused) {
         if (!everLive.current) setRows([]);
         everLive.current = true;
       } else if (!everLive.current) {
-        setRows((p) => [makeRequest(), ...p].slice(0, 300));
+        setRows((p) => (p.length ? [makeRequest(), ...p].slice(0, 300) : demoRequests(80)));
       }
     };
     tick();

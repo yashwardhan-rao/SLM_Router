@@ -147,10 +147,9 @@ async function get(path) {
 }
 
 export async function fetchRequests() {
-  // The log holds metadata only, so a row has no prompt text unless prompt logging was switched on.
+  // The log holds metadata only: live rows have no prompt text (prompts_path is a separate file).
   try {
-    const rows = await get("/api/requests");
-    return { data: rows.map((r) => ({ prompt: "(prompt not logged)", ...r })), live: true };
+    return { data: await get("/api/requests"), live: true };
   }
   catch (e) { return { data: null, live: false, error: e.routerError || null }; }
 }

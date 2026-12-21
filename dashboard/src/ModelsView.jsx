@@ -1,6 +1,6 @@
 // Models: one card per tier, then the routing reasons table.
 import React, { useMemo } from "react";
-import { C, fmtMs, fmtUsd, isError, p50, p95, pct, reasonStyle, sumSaved, sumSpent } from "./format.js";
+import { C, byTier, fmtMs, fmtUsd, isError, p50, p95, pct, reasonStyle, sumSaved, sumSpent } from "./format.js";
 import { Card } from "./components.jsx";
 
 export default function ModelsView({ rows, stats, reasonCounts }) {
@@ -20,7 +20,7 @@ export default function ModelsView({ rows, stats, reasonCounts }) {
       m[k].compTok   += r.completion_tokens || 0;
       if (r.tokens_estimated) m[k].estimated++;
     });
-    return Object.values(m);
+    return Object.values(m).sort(byTier);
   }, [rows]);
 
   return (
@@ -46,9 +46,9 @@ export default function ModelsView({ rows, stats, reasonCounts }) {
             <div className="mstat"><span>Tokens estimated</span>
               <b>{t.estimated}</b></div>
             <div className="mstat"><span>Spent USD (measured)</span>
-              <b>{fmtUsd(sumSpent(t.rows), 5)}</b></div>
+              <b>{fmtUsd(sumSpent(t.rows))}</b></div>
             <div className="mstat"><span>Saved USD (estimate)</span>
-              <b>{fmtUsd(sumSaved(t.rows), 5)}</b></div>
+              <b>{fmtUsd(sumSaved(t.rows))}</b></div>
           </Card>
         ))}
       </section>
