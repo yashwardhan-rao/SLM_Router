@@ -209,7 +209,7 @@ From a review of what the router lacks. Each done item is on `feat/routing-gaps`
 - [x] **Learn from real traffic.** Opt-in `log.prompts_path`, `slm-router label local|cloud`, and `calibrate` reading the labels file by default.
 
 ### Follow-ups to those
-- [ ] **Ask about saving prompts in setup**, instead of a commented `prompts_path` line nobody reads.
+- [x] **Ask about saving prompts in setup**, instead of a commented `prompts_path` line nobody reads. Asked only with a cloud tier, default no. For 1.5.0.
 - [ ] **Hint after a local answer in `ask`** when prompts are saved: "Not good enough? slm-router label cloud".
 - [x] **An `x-slm-router-request-id` reply header**, so an app can label the answer it got rather than "the newest". In 1.4.0.
 - [ ] **Tell privacy narrowing apart from a `local-only` header in the log.** Both log `policy: local-only` today. A new reason value means log schema v2.

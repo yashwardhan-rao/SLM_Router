@@ -112,7 +112,17 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
         .filter(|d| !d.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let log = std::path::absolute(dir.join("slm-router.jsonl")).map_err(|e| e.to_string())?;
-    let text = render::render(&o.ollama, &model, &m, cloud.as_ref(), &bind, &log);
+    // Labels only tune the local/cloud split, so with no cloud there is nothing to ask.
+    let save_prompts = cloud.is_some() && prompt::save_prompts(inp, out)?;
+    let text = render::render(
+        &o.ollama,
+        &model,
+        &m,
+        cloud.as_ref(),
+        &bind,
+        &log,
+        save_prompts,
+    );
     Config::from_toml(&text)
         .and_then(|c| c.validate())
         .map_err(|e| format!("setup made a config that does not load, which is a bug: {e}"))?;
