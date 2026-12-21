@@ -28,7 +28,15 @@ pub fn is_private(r: &ChatRequest, cfg: &RoutingConfig) -> bool {
     })
 }
 
-fn private_text(text: &str, cfg: &RoutingConfig) -> bool {
+/// Whether `log.prompts_path` keeps a request's last user message: not private, not empty, and
+/// within `complex_prompt_tokens`. One rule for the router that saves and `ask`, which offers a
+/// label only for a prompt that was saved.
+pub fn prompt_kept(text: &str, private: bool, cfg: &RoutingConfig) -> bool {
+    let too_long = crate::tokens::estimate(text) + 4 > cfg.complex_prompt_tokens;
+    !private && !text.is_empty() && !too_long
+}
+
+pub fn private_text(text: &str, cfg: &RoutingConfig) -> bool {
     // Cue matching lowercases a copy of the text, so it runs only when cues are configured.
     (cfg.detect_secrets && has_secret(text))
         || (cfg.detect_personal_data && has_personal_data(text))
