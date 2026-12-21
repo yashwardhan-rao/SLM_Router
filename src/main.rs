@@ -121,6 +121,10 @@ async fn run(cli: Cli) -> Result<(), String> {
             }
             Ok(())
         }
+        Command::Restart { config } => {
+            background::restart(&locate::find(config.as_deref())?).await?;
+            Ok(())
+        }
         Command::Status { config } => {
             println!("{}", background::status(&locate::find(config.as_deref())?)?);
             if let Some(f) = login::this_file().filter(|f| f.exists()) {

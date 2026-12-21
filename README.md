@@ -176,7 +176,7 @@ To configure by hand instead, `slm-router init` writes the documented example co
 slm-router start      # then: slm-router status, slm-router stop
 ```
 
-It runs until you stop it, even after you close the window. Its startup messages go to `slm-router.out.log`, next to the config.
+It runs until you stop it, even after you close the window. Its startup messages go to `slm-router.out.log`, next to the config. After you edit the config, run `slm-router restart`: the router reads its config only when it starts.
 
 To have it start every time you log in, use `slm-router start --at-login`; `slm-router stop --at-login` undoes that. It writes one small file that runs `slm-router start` at login:
 - Windows: `slm-router.cmd` in your Startup folder. At login it shows a minimised window for a moment.
@@ -469,6 +469,7 @@ One run of `python scripts/bench.py --skip-complex` against a release build (`se
 slm-router serve [--config FILE] [--bind ADDR] [--warmup]   # run the proxy in this window
 slm-router start [--config FILE] [--at-login]               # run it in the background (and at every login)
 slm-router stop [--config FILE] [--at-login]                # stop it (and stop starting it at login)
+slm-router restart [--config FILE]                          # stop it and start it again, e.g. after a config edit
 slm-router status [--config FILE]                           # is it running, and does it start at login
 slm-router ask [TEXT] [--model auto|local|cloud|TIER] [--session ID] [--url URL]
                                                             # one question, plus any piped text; answers even with no router running
@@ -502,7 +503,7 @@ strict (keep all)           0.945      100.0%        41.1%     80.1%
 
 Paste the value into `[routing]`; the config is never rewritten. Build the file from prompts you actually send, labelling each by whether your local model's answer was good enough. Retraining the model itself still uses the Python pipeline below.
 
-**Labelling as you go (since 1.2.0).** The request log holds metadata only, so it cannot supply prompts. To collect them, set `prompts_path` under `[log]` (setup leaves a commented line for it) and restart the router. It then saves each request's last user message there. It never saves requests that hold a secret or a private cue, or prompts longer than `complex_prompt_tokens`. When an answer is not good enough, run `slm-router label cloud`; when an answer the cloud gave would have been fine locally, run `slm-router label local`. Both label the newest saved prompt, or the one given with `--id`, and print it so you can check it is yours. The labels go to `slm-router.labels.jsonl` beside the config, which `slm-router calibrate` reads when you give no `--labels`.
+**Labelling as you go (since 1.2.0).** The request log holds metadata only, so it cannot supply prompts. To collect them, set `prompts_path` under `[log]` (setup leaves a commented line for it) and run `slm-router restart`. It then saves each request's last user message there. It never saves requests that hold a secret or a private cue, or prompts longer than `complex_prompt_tokens`. When an answer is not good enough, run `slm-router label cloud`; when an answer the cloud gave would have been fine locally, run `slm-router label local`. Both label the newest saved prompt, or the one given with `--id`, and print it so you can check it is yours. The labels go to `slm-router.labels.jsonl` beside the config, which `slm-router calibrate` reads when you give no `--labels`.
 
 **Request headers:** `X-Session-Id` (explicit session for pinning), `X-Router-Policy` (narrow an `auto` config for one request; naming the other policy under `local-only` or `cloud-only` is a 400 `policy_conflict`), `Authorization: Bearer $ROUTER_API_KEY` (when set). The client's `Authorization` header is never forwarded upstream.
 

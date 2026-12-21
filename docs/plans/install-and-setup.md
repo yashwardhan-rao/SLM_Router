@@ -216,7 +216,7 @@ From a review of what the router lacks. Each done item is on `feat/routing-gaps`
 - [x] **Detect personal data (emails, phone numbers), not only secrets.** `routing.detect_personal_data`, opt-in, in 1.2.0. Now only words listed in `private_cues` cover it.
 
 ### Small
-- [ ] **`slm-router restart`.** Changing the config means `stop` and then `start`, since there is no hot reload.
+- [x] **`slm-router restart`.** Changing the config meant `stop` and then `start`, since there is no hot reload. It loads the config before stopping anything. For 1.5.0.
 - [ ] **Logs that stop growing.** A router started at every login never trims `slm-router.jsonl` or `slm-router.out.log`, and `stats` reads the whole file. SPEC rules out built-in rotation, so this needs a decision first.
 - [x] **`GET /health`** with each tier's breaker state, for Docker, systemd and monitoring scripts (the dashboard does not read it yet). In 1.4.0.
 - [x] **Client recipes in the README:** Open WebUI, Continue, Aider and Cline (base URL plus `slm-router/auto`). Docs only. In 1.4.0.
