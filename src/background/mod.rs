@@ -151,10 +151,11 @@ pub async fn restart(config: &Path) -> Result<Config, String> {
     start(config).await
 }
 
-/// One line on whether the router is running, and how it was started.
-pub fn status(config: &Path) -> Result<String, String> {
+/// One line on whether the router is running, and how it was started; false when nothing runs.
+pub fn status(config: &Path) -> Result<(String, bool), String> {
     let bind = bind_of(config)?;
-    Ok(match (ask::reachable(&bind), our_pid(config)) {
+    let found = (ask::reachable(&bind), our_pid(config));
+    let line = match found {
         (true, Some(pid)) => format!("Running in the background at http://{bind} (process {pid})."),
         (true, None) => format!(
             "Something is answering at http://{bind}: a router started in a window, or another program."
@@ -164,7 +165,8 @@ pub fn status(config: &Path) -> Result<String, String> {
             out_log(config).display()
         ),
         (false, None) => "Not running. Start it with: slm-router start".into(),
-    })
+    };
+    Ok((line, found != (false, None)))
 }
 
 fn tail(log: &Path) -> String {

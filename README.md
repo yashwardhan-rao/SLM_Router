@@ -471,7 +471,7 @@ slm-router serve [--config FILE] [--bind ADDR] [--warmup]   # run the proxy in t
 slm-router start [--config FILE] [--at-login]               # run it in the background (and at every login)
 slm-router stop [--config FILE] [--at-login]                # stop it (and stop starting it at login)
 slm-router restart [--config FILE]                          # stop it and start it again, e.g. after a config edit
-slm-router status [--config FILE]                           # is it running, and does it start at login
+slm-router status [--config FILE]                           # is it running (exit 3 if not), and does it start at login
 slm-router ask [TEXT] [--model auto|local|cloud|TIER] [--session ID] [--url URL]
                                                             # one question, plus any piped text; answers even with no router running
 slm-router stats [--config FILE] [--since 24h] [--watch [SECS]]
