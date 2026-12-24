@@ -5,6 +5,7 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Changed
+- `slm-router status` exits 3 when the router is not running, the code LSB init scripts use, so a script can test it; running, starting or something else answering still exit 0. It always exited 0. `stop` with nothing running still exits 0.
 - An unknown `slm-router/<name>` model is a 404 `model_not_found`, the status OpenAI returns for a model that does not exist; it was a 400 with the same code and body.
 
 ## [1.5.0] - 2026-12-24
