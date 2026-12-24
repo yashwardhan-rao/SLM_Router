@@ -40,6 +40,7 @@ impl ApiError {
             "authentication_error",
             "invalid or missing bearer token",
         )
+        .code("invalid_api_key")
     }
 
     pub fn upstream(status: StatusCode, message: impl Into<String>) -> Self {

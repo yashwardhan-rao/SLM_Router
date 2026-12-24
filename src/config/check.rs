@@ -118,6 +118,12 @@ pub(super) fn shape(cfg: &Config) -> Result<(), String> {
         }
     }
     for t in cfg.ladder() {
+        if !(t.base_url.starts_with("http://") || t.base_url.starts_with("https://")) {
+            return Err(format!(
+                "tier {:?}: base_url {:?} must start with http:// or https://",
+                t.name, t.base_url
+            ));
+        }
         if t.first_byte_timeout_ms == Some(0) || t.read_timeout_ms == Some(0) {
             return Err(format!(
                 "tier {:?}: first_byte_timeout_ms and read_timeout_ms must be > 0",

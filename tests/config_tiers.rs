@@ -51,8 +51,8 @@ fn a_tier_ladder_parses_with_defaults() {
 
 #[test]
 fn the_legacy_form_becomes_a_two_tier_ladder() {
-    let legacy = "[local]\nbase_url = \"l\"\nmodel = \"m\"\n\
-                  [cloud]\nbase_url = \"c\"\nmodel = \"n\"\napi_key_env = \"K\"\n";
+    let legacy = "[local]\nbase_url = \"http://l\"\nmodel = \"m\"\n\
+                  [cloud]\nbase_url = \"http://c\"\nmodel = \"n\"\napi_key_env = \"K\"\n";
     let l = Config::from_toml(legacy).unwrap().ladder();
     assert_eq!((l[0].name.as_str(), l[0].local), ("local", true));
     assert_eq!(
@@ -67,7 +67,7 @@ fn the_legacy_form_becomes_a_two_tier_ladder() {
 
 #[test]
 fn mixed_empty_or_ambiguous_ladders_are_rejected() {
-    let legacy = "[local]\nbase_url = \"l\"\nmodel = \"m\"\n";
+    let legacy = "[local]\nbase_url = \"http://l\"\nmodel = \"m\"\n";
     assert!(err(&format!("{TWO}{legacy}")).contains("not both"));
     assert!(err("[log]\npath = \"x\"\n").contains("needs [[tier]]"));
     let dup = TWO.replace("name = \"big\"", "name = \"small\"");
@@ -84,8 +84,8 @@ fn prices_must_be_non_negative_and_set_in_pairs() {
     assert!(err(&neg).contains(">= 0"));
     let half = TWO.replace("output_per_mtok = 10.0\n", "");
     assert!(err(&half).contains("both"));
-    let legacy_neg = "[local]\nbase_url = \"l\"\nmodel = \"m\"\n\
-                      [cloud]\nbase_url = \"c\"\nmodel = \"n\"\napi_key_env = \"K\"\n\
+    let legacy_neg = "[local]\nbase_url = \"http://l\"\nmodel = \"m\"\n\
+                      [cloud]\nbase_url = \"http://c\"\nmodel = \"n\"\napi_key_env = \"K\"\n\
                       [pricing]\ninput_per_mtok = 1.0\noutput_per_mtok = -2.0\n";
     assert!(err(legacy_neg).contains(">= 0"));
 }
@@ -123,6 +123,9 @@ fn zero_timeouts_are_rejected_and_read_timeout_defaults_to_120s() {
     assert!(err(&zero_fb).contains("must be > 0"));
     let zero_read = TWO.replace("local = true", "local = true\nread_timeout_ms = 0");
     assert!(err(&zero_read).contains("must be > 0"));
+    // A URL without its scheme would only fail on every request, each one failing over.
+    let bare = TWO.replace("http://127.0.0.1:11434/v1", "127.0.0.1:11434/v1");
+    assert!(err(&bare).contains("must start with http://"));
     let set = TWO.replace("local = true", "local = true\nread_timeout_ms = 500");
     let l = Config::from_toml(&set).unwrap().ladder();
     assert_eq!(l[0].read_timeout(), Duration::from_millis(500));

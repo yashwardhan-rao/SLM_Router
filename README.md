@@ -176,7 +176,7 @@ To configure by hand instead, `slm-router init` writes the documented example co
 slm-router start      # then: slm-router status, slm-router stop
 ```
 
-It runs until you stop it, even after you close the window. Its startup messages go to `slm-router.out.log`, next to the config. After you edit the config, run `slm-router restart`: the router reads its config only when it starts.
+It runs until you stop it, even after you close the window. Its startup messages go to `slm-router.out.log`, next to the config, and `start` repeats any warning from them, such as a local model that is not pulled or not answering. Its request log, `slm-router.jsonl`, is there too unless `log.path` says otherwise. After you edit the config, run `slm-router restart`: the router reads its config only when it starts.
 
 To have it start every time you log in, use `slm-router start --at-login`; `slm-router stop --at-login` undoes that. It writes one small file that runs `slm-router start` at login:
 - Windows: `slm-router.cmd` in your Startup folder. At login it shows a minimised window for a moment.
@@ -508,7 +508,7 @@ Paste the value into `[routing]`; the config is never rewritten. Build the file 
 
 **Request headers:** `X-Session-Id` (explicit session for pinning), `X-Router-Policy` (narrow an `auto` config for one request; naming the other policy under `local-only` or `cloud-only` is a 400 `policy_conflict`), `Authorization: Bearer $ROUTER_API_KEY` (when set). The client's `Authorization` header is never forwarded upstream.
 
-**Endpoints:** `POST /v1/chat/completions`, `POST /v1/responses` (streaming and non-streaming), `GET /v1/models` (lists `slm-router/auto`, the `slm-router/local` and `slm-router/cloud` aliases that resolve, and every tier name).
+**Endpoints:** `POST /v1/chat/completions`, `POST /v1/responses` (streaming and non-streaming), `GET /v1/models` (lists `slm-router/auto`, the `slm-router/local` and `slm-router/cloud` aliases that resolve, and every tier name). Any other path is a 404 `unknown_url`, and a wrong method a 405 `method_not_allowed`, both with an OpenAI error body. A missing or wrong bearer token is a 401 `invalid_api_key`. The router speaks to servers and CLIs, not browsers: it sends no CORS headers, so a web page cannot call it directly.
 
 ### `/v1/responses` details
 

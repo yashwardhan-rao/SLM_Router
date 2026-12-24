@@ -28,6 +28,41 @@ async fn models_endpoint_lists_the_three_router_ids() {
 }
 
 #[tokio::test]
+async fn unknown_routes_and_methods_get_openai_error_bodies() {
+    let r = default_rig().await;
+    let c = reqwest::Client::new();
+    for (req, status, code) in [
+        (
+            c.get(format!("{}/v1/embeddings", r.base)),
+            404,
+            "unknown_url",
+        ),
+        (
+            c.get(format!("{}/v1/chat/completions", r.base)),
+            405,
+            "method_not_allowed",
+        ),
+    ] {
+        let resp = req.send().await.unwrap();
+        assert_eq!(resp.status(), status);
+        let v: Value = resp.json().await.unwrap();
+        assert_eq!(v["error"]["code"], code);
+    }
+    let v: Value = c
+        .get(format!("{}/v1/models", r.base))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(
+        v["data"][0]["created"].is_i64(),
+        "typed SDKs require `created`"
+    );
+}
+
+#[tokio::test]
 async fn simple_request_goes_local_with_model_rewritten_and_response_relayed() {
     let r = default_rig().await;
     let (status, body) = post_chat(&r.base, &user("hi"), &[]).await;
@@ -132,8 +167,8 @@ async fn router_bearer_token_is_enforced_when_configured() {
         let url = format!("{}{path}", r.base);
         assert_eq!(reqwest::get(&url).await.unwrap().status(), 401, "{path}");
     }
-    let (s, _) = post_chat(&r.base, &user("hi"), &[("authorization", "Bearer wrong")]).await;
-    assert_eq!(s, 401);
+    let (s, b) = post_chat(&r.base, &user("hi"), &[("authorization", "Bearer wrong")]).await;
+    assert_eq!((s, &b["error"]["code"]), (401, &json!("invalid_api_key")));
     // Same length, prefix of the key, and key with a suffix must all be rejected.
     for bad in ["Bearer j", "Bearer ", "Bearer kk", "k"] {
         let (s, _) = post_chat(&r.base, &user("hi"), &[("authorization", bad)]).await;
