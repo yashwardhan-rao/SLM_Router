@@ -9,6 +9,7 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ### Changed
 - `slm-router status` exits 3 when the router is not running, the code LSB init scripts use, so a script can test it; running, starting or something else answering still exit 0. It always exited 0. `stop` with nothing running still exits 0.
+- A chat message with a role OpenAI does not have (anything but `system`, `developer`, `user`, `assistant`, `tool` and `function`) is a 400 `invalid_value` before routing, as OpenAI answers. It used to be forwarded, and Ollama answered it while other tiers rejected it.
 - An unknown `slm-router/<name>` model is a 404 `model_not_found`, the status OpenAI returns for a model that does not exist; it was a 400 with the same code and body.
 
 ## [1.5.0] - 2026-12-24
