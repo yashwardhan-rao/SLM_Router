@@ -22,18 +22,25 @@ pub async fn warm_up(cfg: &Config) {
             let wait = Some(t.read_timeout());
             let r = post_json(&client(&t), &t.base_url, Api::Chat, key, &body, wait).await;
             let took = started.elapsed();
+            let secs = took.as_secs_f64();
             match r {
+                Ok(reply) if reply.status == 404 => eprintln!(
+                    "slm-router: warning: warm-up of {}: HTTP 404 from {}. Either the model {:?} is \
+                     not there (run  ollama pull {} ) or base_url is not the /v1 endpoint",
+                    t.name, t.base_url, t.model, t.model
+                ),
+                Ok(reply) if reply.status >= 400 => eprintln!(
+                    "slm-router: warning: warm-up of {} answered with HTTP {} in {secs:.1} s",
+                    t.name, reply.status
+                ),
                 Ok(reply) => eprintln!(
-                    "slm-router: warm-up of {} answered with HTTP {} in {:.1} s",
-                    t.name,
-                    reply.status,
-                    took.as_secs_f64()
+                    "slm-router: warm-up of {} answered with HTTP {} in {secs:.1} s",
+                    t.name, reply.status
                 ),
                 Err(e) => eprintln!(
-                    "slm-router: warm-up of {} failed after {:.1} s: {}",
-                    t.name,
-                    took.as_secs_f64(),
-                    e.0
+                    "slm-router: warning: warm-up of {} failed after {secs:.1} s: {}. Is it \
+                     running at {}? Until it answers, its requests fail or go to another tier",
+                    t.name, e.0, t.base_url
                 ),
             }
             if let Some(w) = slow_load_warning(&t.name, took, t.first_byte_timeout()) {

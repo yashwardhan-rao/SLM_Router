@@ -10,6 +10,13 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 - `ask` follows a local answer with the command that labels it, `slm-router label cloud --id <id>`, on stderr, when prompts are saved, a cloud tier exists, and the router saved this prompt (not private, not too long). It uses the request id from 1.4.0's header, so it labels that answer even when other apps use the router.
 - The dashboard shows each tier's circuit breaker under the page title, from `GET /health`: not skipped (breaker closed; `/health` never contacts a tier, so this is not a reachability check), skipped (breaker open), or one request tries it again (half open). It shows nothing in demo mode or for a router without `/health`, rather than a state no router reported.
 
+### Fixed
+- `start` repeats the background router's warnings. A local model that is not pulled, or a local tier that does not answer, used to show only in `slm-router.out.log`, while `start` said "Started" and every request quietly went to the cloud. A failed or 4xx/5xx warm-up is now a warning, and a 404 names `ollama pull <model>`.
+- A `base_url` without `http://` or `https://` is rejected when the config loads; it used to start fine and fail every request as unreachable.
+- Unknown paths and wrong methods get an OpenAI error body (404 `unknown_url`, 405 `method_not_allowed`) instead of an empty one, so SDKs show a message. A 401 carries code `invalid_api_key`, `/v1/models` entries carry `created`, which strict typed clients require, and `model_not_found` points at `GET /v1/models`.
+- A bad `bind` says what it needs (an IP address and port), and `init` points at `slm-router start` and says that commands run in that folder now use the file it wrote.
+- The dashboard says when its figures are not the router's: a demo-data banner naming why no router answered, an error panel in place of the KPIs (with the `ROUTER_API_KEY` hint on a 401), an empty-log message, "Paused" while paused, and dimmed figures once the router stops answering. The request drawer is a dialog that takes and returns focus, controls have accessible names and state, muted text meets 4.5:1 contrast, durations use one format, and the CSV has no float noise in money columns.
+
 ## [1.4.0] - 2026-12-21
 
 A request id on every reply, `GET /health`, piped input for `ask`, and client recipes.

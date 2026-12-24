@@ -142,7 +142,8 @@ async fn run(cli: Cli) -> Result<(), String> {
         Command::Init { path, force } => {
             slm_router::init::write(std::path::Path::new(&path), force)?;
             println!(
-                "wrote {path}: set your models and api_key_env, then run `slm-router serve --config {path}`"
+                "wrote {path}: set your models and api_key_env, then run `slm-router start --config {path}`.\n\
+                 Commands run in this folder now use this file, not the one `slm-router setup` writes."
             );
             Ok(())
         }
