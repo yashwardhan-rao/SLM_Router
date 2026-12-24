@@ -21,6 +21,17 @@ fn secrets_are_found() {
         "JWT_SECRET=dGhpc2lzYXNlY3JldGtleTEyMw==",
         "my env: JWT_SECRET=dGhpc2lzYXNlY3JldGtleTEyMw= and more",
         r#"DB_PASSWORD="p\"ss12345678""#,
+        // Since v1.5.0: no provider prefix, or a name that is not upper case.
+        "-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQOYBF0=\n",
+        "curl -H 'Authorization: Bearer abcDEF1234567890ghijKLM' https://api.x.io",
+        "token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abc_DEF-123",
+        "connect to postgres://admin:Sup3rS3cret@db.internal:5432/app",
+        "password=hunter2hunter2",
+        "  password: hunter2hunter2",
+        r#"{"client_secret":"abcd1234efgh5678ijkl"}"#,
+        "Api_Key=abcdef0123456789abcdef",
+        "DefaultEndpointsProtocol=https;AccountName=x;AccountKey=a1B2c3D4e5F6g7H8==;",
+        "const apiKey = 'q9w8e7r6t5y4u3i2';",
     ] {
         assert!(has_secret(s), "{s}");
     }
@@ -55,6 +66,27 @@ fn ordinary_text_is_not_a_secret() {
         "set myPASS=changeme123 first",
         "the exam PASS = conditional_approval counts",
         "eos is TOKEN = tokenizer.eos_token here",
+        // Not secrets for the v1.5.0 checks either: identifiers, placeholders, numbers, paths.
+        "password: hashedPassword,",
+        "return { token: newToken, password: user.password };",
+        "Authorization: Bearer $TOKEN",
+        "Authorization: Bearer <your-token-here-please>",
+        "postgres://user:password@localhost/db",
+        "ssh://git@github.com/org/repo.git",
+        "max_tokens: 4096",
+        "token_count = 512",
+        "tokenizer: bert-base-uncased-v2",
+        "secret_path: /etc/app/secret1.txt",
+        "use std::token::Token2022;",
+        "a JWT looks like header.payload.signature",
+        "csrf_token: {{ csrf_token }}",
+        "the bearer of bad news was 2nd in line",
+        // A name that describes a secret rather than holding one.
+        "secretName: web-tls-2024",
+        "token_id: 550e8400-e29b-41d4-a716-446655440000",
+        "secret_ref: vault-path-v2",
+        "token_type: access2024",
+        "api_key_name: prod-key-01",
     ] {
         assert!(!has_secret(s), "{s}");
     }
@@ -69,6 +101,10 @@ fn many_equals_signs_stay_fast() {
     assert!(!has_secret(&"TOKEN= ".repeat(200_000)));
     assert!(!has_secret(&"TOKEN=\"".repeat(200_000)));
     assert!(!has_secret(&"TOKEN=\"\\\"".repeat(100_000)));
+    for s in ["token:", "token: '", "Bearer x", "a://b:c@", "eyJ."] {
+        assert!(!has_secret(&s.repeat(200_000)), "{s}");
+    }
+    assert!(!has_secret(&format!("token: '{}", "a1".repeat(1 << 19))));
     // A long indent was re-trimmed for every `=`.
     assert!(!has_secret(
         &(" ".repeat(1 << 19) + &"TOKEN=".repeat(100_000))

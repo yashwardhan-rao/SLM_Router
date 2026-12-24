@@ -23,7 +23,7 @@ fn cloud_rows_are_priced_with_their_tier_and_local_rows_cost_nothing() {
             "client_disconnect",
         ), // 1.5
         row(Some("top"), "cloud", (100_000, 0), true, "ok"), // 0.3, estimated
-        // A 429 or 5xx reply is a cloud request that used no tokens.
+        // A 429 or 5xx reply used no tokens and is not billed, so it is not a spent request.
         row(Some("top"), "cloud", (0, 0), false, "upstream_error"),
     ]
     .join("\n");
@@ -39,7 +39,7 @@ fn cloud_rows_are_priced_with_their_tier_and_local_rows_cost_nothing() {
             s.spend.spent_estimated,
             s.spend.spent_unpriced
         ),
-        (5, 1, 0)
+        (4, 1, 0)
     );
 }
 
@@ -160,7 +160,9 @@ fn the_oldest_price_date_is_shown_and_a_stale_one_is_flagged() {
         &text(&stale),
         &["prices: as of 2026-06-20, 181 days ago; check them and update prices_as_of"],
     );
-    assert!(markdown(&stale, None).contains("| Prices as of | 2026-06-20 |"));
+    assert!(
+        markdown(&stale, None).contains("| Prices as of | 2026-06-20 (181 days ago: check them")
+    );
 
     // Prices without a date ask for one; a config with no prices says nothing about dates.
     let undated = summarize(log.as_bytes(), 100, None).priced(&ladder(), DEC_18);
@@ -180,7 +182,10 @@ fn a_price_date_that_is_not_a_real_date_is_a_config_error() {
     );
     let e = Config::from_toml(&toml).unwrap_err();
     assert!(
-        e.contains("prices_as_of \"2026-02-30\" must be a date"),
+        e.contains("prices_as_of \"2026-02-30\" must be a past date"),
         "{e}"
     );
+    // A date ahead would hide the stale-price warning for years.
+    let ahead = toml.replace("2026-02-30", "2999-01-01");
+    assert!(Config::from_toml(&ahead).is_err());
 }

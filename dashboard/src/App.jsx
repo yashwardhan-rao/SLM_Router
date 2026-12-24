@@ -1,6 +1,6 @@
 // The shell: sidebar, header, the four views, and the request drawer.
-import React, { useCallback, useMemo, useState } from "react";
-import { BREAKER, REASON_META, isError, p50, p95, sumSaved, sumSpent } from "./format.js";
+import React, { useCallback, useMemo, useRef, useState } from "react";
+import { BREAKER, REASON_META, backendStatus, isError, p50, p95, sumSaved, sumSpent } from "./format.js";
 import { Icons } from "./components.jsx";
 import { useRequests } from "./useRequests.js";
 import { useHealth } from "./useHealth.js";
@@ -9,6 +9,8 @@ import RequestsView from "./RequestsView.jsx";
 import ModelsView from "./ModelsView.jsx";
 import SettingsView from "./SettingsView.jsx";
 import Drawer from "./Drawer.jsx";
+import { DemoBanner, EmptyLog, ErrorPanel } from "./Notices.jsx";
+import version from "./version.js";
 import "./styles.css";
 
 const NAV = [
@@ -24,11 +26,14 @@ export default function App() {
   const [q, setQ]           = useState("");
   const [tierFilter, setTierFilter] = useState("all");
   const [sel, setSel]       = useState(null);
+  const opener = useRef(null);
+  const pick = (r, el) => { opener.current = el; setSel(r); };
   const close = useCallback(() => setSel(null), []);
-  const { rows, live, err, everLive } = useRequests(paused);
+  const { rows, live, err, status, down, everLive } = useRequests(paused);
   const health = useHealth(paused);
-  const backend = live ? "Live backend" : err ? `Router error: ${err}` : everLive ? "Router unreachable"
-    : rows.length ? "Demo data" : "Connecting…";
+  const [backend, dotKind] = backendStatus({ paused, live, err, everLive, hasRows: rows.length > 0 });
+  const demo = !everLive && rows.length > 0;
+  const stale = everLive && !live && !err; // router gone: the figures are the last read
   // What the figures cover: /api/requests serves the newest 500 log rows, `stats` reads them all.
   const scope = err && !rows.length ? "No requests to show: the router answered with an error"
     : everLive ? `The newest ${rows.length} request${rows.length === 1 ? "" : "s"} in the router's log`
@@ -78,18 +83,18 @@ export default function App() {
       <aside className="side">
         <div className="brand">
           SLM{" "}<br />Router
-          <em>v1</em>
+          <em>v{version}</em>
           <span className="brand-accent" />
         </div>
-        <nav>
+        <nav aria-label="Views">
           {NAV.map(([k, label, icon]) => (
-            <button key={k} className={view === k ? "on" : ""} onClick={() => go(k)}>
+            <button key={k} className={view === k ? "on" : ""} aria-current={view === k ? "page" : undefined} onClick={() => go(k)}>
               {icon}{label}
             </button>
           ))}
         </nav>
         <div className="vault">
-          <span className={"dot " + (live ? "live" : "demo")} />
+          <span className={"dot " + dotKind} />
           {backend}
         </div>
       </aside>
@@ -100,7 +105,7 @@ export default function App() {
             <h1>{NAV.find(([k]) => k === view)[1]}</h1>
             <p>{scope}</p>
             {health && (
-              <ul className="health" aria-label="Each tier now">
+              <ul className="health" aria-label="Each tier now" aria-live="polite">
                 {health.map((t) => (
                   <li key={t.name} title={`circuit breaker: ${t.circuit}`}>
                     <span className="hdot" style={{ background: BREAKER[t.circuit].color }} />
@@ -115,20 +120,25 @@ export default function App() {
           </button>
         </header>
 
-        {view === "overview" && (
-          <OverviewView rows={rows} stats={stats} reasonCounts={reasonCounts} onPick={setSel} />
-        )}
-        {view === "requests" && (
-          <RequestsView rows={rows} onPick={setSel}
-            q={q} setQ={setQ} tierFilter={tierFilter} setTierFilter={setTierFilter} />
-        )}
-        {view === "models" && <ModelsView rows={rows} stats={stats} reasonCounts={reasonCounts} />}
-        {view === "settings" && (
-          <SettingsView live={live} err={err} everLive={everLive} paused={paused} />
+        {demo && <DemoBanner down={down} />}
+        {err && view !== "settings" ? <ErrorPanel err={err} status={status} /> : (
+          <div className={stale && view !== "settings" ? "stale" : undefined}>
+            {view === "overview" && (rows.length || !live ? (
+              <OverviewView rows={rows} stats={stats} reasonCounts={reasonCounts} onPick={pick} />
+            ) : <EmptyLog />)}
+            {view === "requests" && (
+              <RequestsView rows={rows} onPick={pick}
+                q={q} setQ={setQ} tierFilter={tierFilter} setTierFilter={setTierFilter} />
+            )}
+            {view === "models" && <ModelsView rows={rows} stats={stats} reasonCounts={reasonCounts} />}
+            {view === "settings" && (
+              <SettingsView live={live} err={err} everLive={everLive} paused={paused} />
+            )}
+          </div>
         )}
       </main>
 
-      {sel && <Drawer sel={sel} onClose={close} />}
+      {sel && <Drawer sel={sel} onClose={close} opener={opener} />}
     </div>
   );
 }

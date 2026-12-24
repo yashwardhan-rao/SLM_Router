@@ -8,7 +8,7 @@ export const C = {
   amber:   "#f59e0b",
   sky:     "#38bdf8",
   purple:  "#a78bfa",
-  muted:   "#9ca3af",
+  muted:   "#4b5563",
   grid:    "rgba(0,0,0,0.05)",
 };
 
@@ -46,6 +46,15 @@ export const fmtTime = (t, now = Date.now()) => {
   const today = d.toDateString() === new Date(now).toDateString();
   return today ? time : d.toLocaleDateString([], { month: "short", day: "numeric" }) + ", " + time;
 };
+// Money without float noise (0.0000032999999999999997 -> 0.0000033), keeping 12 significant digits.
+export const cleanNum = (x) => (typeof x === "number" ? Number(x.toPrecision(12)) : x);
+// The sidebar's status: its words, and the dot's kind (live, demo, or paused/neutral).
+export const backendStatus = ({ paused, live, err, everLive, hasRows }) =>
+  paused ? ["Paused", "paused"]
+    : live ? ["Live backend", "live"]
+    : err ? [`Router error: ${err}`, "demo"]
+    : everLive ? ["Router unreachable", "demo"]
+    : hasRows ? ["Demo data", "demo"] : ["Connecting…", "demo"];
 // One decimal, as `slm-router stats` prints "routed local".
 export const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
 // Nearest-rank, as `slm-router stats` computes it; null (shown "n/a") when there is nothing to rank.

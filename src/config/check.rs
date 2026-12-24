@@ -109,15 +109,22 @@ pub(super) fn shape(cfg: &Config) -> Result<(), String> {
         if t.max_completion_tokens == Some(0) {
             return Err(format!("tier {n:?}: max_completion_tokens must be > 0"));
         }
+        let today = (crate::logging::now_ms() / 86_400_000) as i64;
         if let Some(d) = &t.prices_as_of
-            && days(d).is_none()
+            && days(d).is_none_or(|d| d > today + 1)
         {
             return Err(format!(
-                "tier {n:?}: prices_as_of {d:?} must be a date like 2026-11-28"
+                "tier {n:?}: prices_as_of {d:?} must be a past date like 2026-11-28"
             ));
         }
     }
     for t in cfg.ladder() {
+        if !(t.base_url.starts_with("http://") || t.base_url.starts_with("https://")) {
+            return Err(format!(
+                "tier {:?}: base_url {:?} must start with http:// or https://",
+                t.name, t.base_url
+            ));
+        }
         if t.first_byte_timeout_ms == Some(0) || t.read_timeout_ms == Some(0) {
             return Err(format!(
                 "tier {:?}: first_byte_timeout_ms and read_timeout_ms must be > 0",

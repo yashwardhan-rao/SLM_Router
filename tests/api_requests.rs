@@ -89,3 +89,20 @@ async fn a_cloud_row_carries_its_measured_cost_and_a_local_row_none() {
     assert!((c["spent_usd"].as_f64().unwrap() - (p * 3.0 + o * 15.0) / 1e6).abs() < 1e-15);
     assert!(l["spent_usd"].is_null());
 }
+
+#[tokio::test]
+async fn a_failed_cloud_row_has_no_spend() {
+    let r = rig(Mode::Ok, Mode::Status(500, "{}"), |_| {}).await;
+    let mut cloud = user("hi");
+    cloud["model"] = serde_json::json!("slm-router/cloud");
+    post_chat(&r.base, &cloud, &[]).await;
+    log_lines_wait(&r.dir.log(), 1).await;
+    let rows: Vec<serde_json::Value> = reqwest::get(format!("{}/api/requests", r.base))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(rows[0]["outcome"], "upstream_error");
+    assert!(rows[0]["spent_usd"].is_null(), "{}", rows[0]);
+}

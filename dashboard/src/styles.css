@@ -16,7 +16,7 @@
   --charcoal:  #1c1c1c;
   --ink:       #222222;
   --muted:     #6b7280;
-  --subtle:    #9ca3af;
+  --subtle:    #4b5563;
   --white:     #ffffff;
   --offwhite:  #fafafa;
   --card-bg:   #ffffff;
@@ -169,6 +169,11 @@ nav button.on .nav-icon { opacity: 1; }
 .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .dot.live  { background: var(--lime); box-shadow: 0 0 8px var(--lime); animation: blink 2s ease infinite; }
 .dot.demo  { background: #f59e0b; }
+.dot.paused { background: #9ca3af; }
+.stale { opacity: 0.5; }
+.notice { background: #fff7ed; border: 1.5px solid #f59e0b; border-radius: 14px; padding: 14px 18px; margin-bottom: 14px; font-size: 14px; line-height: 1.6; }
+.notice.err { background: #fef2f2; border-color: #ef4444; }
+.notice b { display: block; margin-bottom: 4px; }
 
 @keyframes blink {
   0%, 100% { opacity: 1; }
@@ -329,7 +334,7 @@ h1 {
 .card:hover { box-shadow: var(--shadow-md); }
 .card.wide { grid-column: span 2; }
 
-.card h3 {
+.card h2 {
   margin: 0 0 18px;
   font-size: 12px;
   font-weight: 700;

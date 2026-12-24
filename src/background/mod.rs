@@ -97,6 +97,12 @@ pub async fn start(config: &Path) -> Result<Config, String> {
             println!(
                 "Started: the router runs in the background at http://{bind}. Stop it with: slm-router stop"
             );
+            // `serve` warms up before it binds, so its warm-up warnings are already in the log.
+            // Config warnings showed above when the config loaded here, so they are not repeated.
+            let text = std::fs::read_to_string(&log).unwrap_or_default();
+            for w in (text.lines()).filter(|l| l.contains("warning:") && l.contains("warm")) {
+                println!("{w}");
+            }
             return Ok(cfg);
         }
         if Instant::now() > deadline {
