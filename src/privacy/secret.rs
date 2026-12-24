@@ -28,9 +28,14 @@ const SECRET_NAMES: [&str; 5] = ["SECRET", "TOKEN", "PASSWORD", "PASSWD", "PASS"
 /// Words that name a secret only when the value also looks random: `PRIMARY_KEY=customer_id`.
 const KEY_NAMES: [&str; 2] = ["KEY", "APIKEY"];
 
-/// A PEM private key, a provider key, or a `NAME=value` line whose name says it is a secret.
+/// A PEM or PGP private key, a provider key, a `NAME=value` line whose name says it is a secret,
+/// or a token, URL password or `key: value` pair (`keyed.rs`).
 pub fn has_secret(text: &str) -> bool {
-    text.contains("PRIVATE KEY-----") || has_key(text) || text.lines().any(env_secret)
+    text.contains("PRIVATE KEY-----")
+        || text.contains("PRIVATE KEY BLOCK-----")
+        || has_key(text)
+        || text.lines().any(env_secret)
+        || super::keyed::has_token(text)
 }
 
 /// A known prefix followed by at least 16 key characters, one of them a digit. Real keys are

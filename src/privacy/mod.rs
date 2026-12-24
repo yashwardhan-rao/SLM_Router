@@ -2,6 +2,7 @@
 //! in a request. Such an auto-routed request is kept on local tiers (`routing::narrowed`).
 //! Pure, no I/O.
 
+mod keyed;
 mod personal;
 mod secret;
 

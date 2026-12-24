@@ -1,4 +1,5 @@
-//! Personal data: email addresses and phone numbers. Names are not detected.
+//! Personal data: email addresses, phone numbers and payment card numbers. Names, addresses and
+//! national ID numbers are not detected.
 
 /// What follows `@` in asset names such as `icon@2x.png`, never an email's top-level domain here.
 const FILE_EXTS: [&str; 12] = [
@@ -8,7 +9,7 @@ const FILE_EXTS: [&str; 12] = [
 const EXAMPLE_DOMAINS: [&str; 3] = ["example.com", "example.org", "example.net"];
 
 pub fn has_personal_data(text: &str) -> bool {
-    has_email(text) || has_phone(text)
+    has_email(text) || has_phone(text) || has_card(text)
 }
 
 /// `local@domain.tld`: a non-empty local part right before the `@`, so `@app.route` and
@@ -101,62 +102,50 @@ fn phone_like(s: &str) -> bool {
         && !list
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn emails_and_phone_numbers_are_found() {
-        for s in [
-            "mail jane.doe+work@acme-corp.co.uk about it",
-            "Contact: priya@gmail.com.",
-            "call me at +1 (555) 123-4567",
-            "+44 20 7946 0958",
-            "my number is +919876543210",
-            "555-123-4567",
-            "(555) 123-4567.",
-            "phone: 020 7946 0958 after six",
-            "98765-43210",
-            "+91 98765 43210",
-            "my cell 415 555 0134",
-            "555.123.4567",
-        ] {
-            assert!(has_personal_data(s), "{s}");
+/// A payment card number: 13 to 19 digits, as one run or in groups of 3 to 6 split by one space
+/// or dash, starting 2 to 6 (the card networks) and passing the Luhn check. So a millisecond
+/// timestamp (it starts with 1), a version or a list of small numbers does not count.
+fn has_card(text: &str) -> bool {
+    let b = text.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if !b[i].is_ascii_digit() || (i > 0 && b[i - 1].is_ascii_alphanumeric()) {
+            i += 1;
+            continue;
         }
-    }
-
-    #[test]
-    fn code_numbers_and_identifiers_are_not_personal_data() {
-        for s in [
-            "@app.route('/users')",
-            "npm i @types/node",
-            "ping @maintainer about it",
-            "git clone git@github.com:org/repo.git",
-            "use icon@2x.png here",
-            "npm install lodash@4.17.21",
-            "validate user@example.com with a regex",
-            "user@localhost",
-            "ts 1797449222",
-            "ts 1797449222829",
-            "192.168.100.200",
-            "2026-12-17 10:30:00",
-            "2026-12-17T10:30:00Z",
-            "550e8400-e29b-41d4-a716-446655440000",
-            "version 10.20.30.40 and v1.2.3",
-            "sha 3f786850e387550fdab836ed7e6dc881de23001b",
-            "1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10",
-            "1 2 3 4 5 6 7 8 9 10",
-            "pi is 3.14159265358979",
-            "12345.67890",
-            "card 4111 1111 1111 1111",
-            "buffer sizes 1024 2048 4096",
-            "sort 100 200 300 400",
-            "years 1990 2000 2010",
-            "zip codes 94103 10001",
-            "order #4711 0815 2231",
-            "98765 43210",
-        ] {
-            assert!(!has_personal_data(s), "{s}");
+        let (mut digits, mut groups) = (Vec::new(), vec![0usize]);
+        let mut j = i;
+        while j < b.len() && digits.len() <= 19 {
+            let next_digit = b.get(j + 1).is_some_and(u8::is_ascii_digit);
+            if b[j].is_ascii_digit() {
+                digits.push(u32::from(b[j] - b'0'));
+                *groups.last_mut().unwrap() += 1;
+            } else if b" -".contains(&b[j]) && next_digit {
+                groups.push(0);
+            } else {
+                break;
+            }
+            j += 1;
         }
+        let ends = b
+            .get(j)
+            .is_none_or(|c| !c.is_ascii_alphanumeric() && *c != b'-');
+        let grouped = groups.len() == 1 || groups.iter().all(|g| (3..=6).contains(g));
+        if ends && grouped && (13..=19).contains(&digits.len()) && (2..=6).contains(&digits[0]) {
+            // Luhn: double every second digit from the right, less 9 when that passes 9.
+            let doubled = |d: u32| if d * 2 > 9 { d * 2 - 9 } else { d * 2 };
+            let sum: u32 = (digits.iter().rev().enumerate())
+                .map(|(n, &d)| if n % 2 == 1 { doubled(d) } else { d })
+                .sum();
+            if sum.is_multiple_of(10) {
+                return true;
+            }
+        }
+        i = j.max(i + 1);
     }
+    false
 }
+
+#[cfg(test)]
+#[path = "personal_tests.rs"]
+mod tests;
