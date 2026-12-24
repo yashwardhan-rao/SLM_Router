@@ -1,6 +1,6 @@
 // Small building blocks shared by the views.
 import React from "react";
-import { C, fmtTime, reasonStyle } from "./format.js";
+import { C, fmtMs, fmtTime, reasonStyle } from "./format.js";
 
 export const LightTooltip = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null;
@@ -10,7 +10,7 @@ export const LightTooltip = ({ active, payload, label }) => {
       borderRadius: 12, padding: "10px 14px", fontSize: 13,
       boxShadow: "0 4px 20px rgba(0,0,0,0.1)",
     }}>
-      {label && <p style={{ marginBottom: 6, color: "#9ca3af", fontSize: 11, fontWeight: 700, textTransform: "uppercase" }}>{label}</p>}
+      {label && <p style={{ marginBottom: 6, color: C.muted, fontSize: 11, fontWeight: 700, textTransform: "uppercase" }}>{label}</p>}
       {payload.map((p) => (
         <p key={p.dataKey ?? p.name} style={{ margin: "2px 0", fontWeight: 600 }}>
           <span style={{ color: C.muted }}>{p.name ?? p.dataKey}: </span>
@@ -52,7 +52,7 @@ export const KpiRow = ({ items, small, style }) => {
 
 export const Card = ({ title, wide, children, style }) => (
   <div className={"card" + (wide ? " wide" : "")} style={style}>
-    {title && <h3>{title}</h3>}
+    {title && <h2>{title}</h2>}
     {children}
   </div>
 );
@@ -78,8 +78,8 @@ export const Table = ({ rows, onPick, full }) => {
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.id} onClick={() => onPick(r)} tabIndex={0}
-              onKeyDown={(e) => e.key === "Enter" && onPick(r)}>
+            <tr key={r.id} onClick={(e) => onPick(r, e.currentTarget)} tabIndex={0} aria-haspopup="dialog"
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(r, e.currentTarget); } }}>
               <td>{fmtTime(r.ts)}</td>
               {prompts && <td className="p">{r.prompt}</td>}
               <td><span className={"tag " + r.target}>{r.target}</span></td>
@@ -90,8 +90,8 @@ export const Table = ({ rows, onPick, full }) => {
                   {r.failed_over && " ⚡"}
                 </span>
               </td>
-              {full && <td style={{ color: C.muted }}>{r.ttfb_ms ? r.ttfb_ms + " ms" : "—"}</td>}
-              <td>{r.total_ms} ms</td>
+              {full && <td style={{ color: C.muted }}>{r.ttfb_ms ? fmtMs(r.ttfb_ms) : "—"}</td>}
+              <td>{fmtMs(r.total_ms)}</td>
               <td className={r.outcome === "ok" ? "ok" : "error"}>{r.outcome}</td>
             </tr>
           ))}

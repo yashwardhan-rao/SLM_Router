@@ -1,8 +1,24 @@
 // The detail panel for one request. Closes on the ×, a click outside it, or Escape.
-import React, { useEffect } from "react";
-import { C, fmtTime } from "./format.js";
+import React, { useEffect, useRef } from "react";
+import { C, fmtMs, fmtTime } from "./format.js";
 
-export default function Drawer({ sel, onClose }) {
+const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
+// `opener` is a ref to the row that opened it: focus goes back there on close.
+export default function Drawer({ sel, onClose, opener }) {
+  const box = useRef(null);
+  useEffect(() => {
+    box.current.focus();
+    return () => opener?.current?.isConnected && opener.current.focus();
+  }, [opener]);
+  // Tab cycles inside the dialog.
+  const trap = (e) => {
+    if (e.key !== "Tab") return;
+    const f = [...box.current.querySelectorAll(FOCUSABLE)];
+    const [first, last] = [f[0], f[f.length - 1]];
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === box.current)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -11,9 +27,10 @@ export default function Drawer({ sel, onClose }) {
 
   return (
     <div className="scrim" onClick={onClose}>
-      <aside className="drawer" onClick={(e) => e.stopPropagation()}>
+      <aside className="drawer" ref={box} tabIndex={-1} role="dialog" aria-modal="true"
+        aria-labelledby="drawer-title" onKeyDown={trap} onClick={(e) => e.stopPropagation()}>
         <button className="x" onClick={onClose} aria-label="Close">×</button>
-        <h2>{sel.id}</h2>
+        <h2 id="drawer-title">{sel.id}</h2>
         {sel.prompt && <p className="prompt">{sel.prompt}</p>}
 
         <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
@@ -31,8 +48,8 @@ export default function Drawer({ sel, onClose }) {
           ["Policy",           sel.policy],
           ["Session",          sel.session_id],
           ["Session source",   sel.session_source],
-          ["TTFB",             sel.ttfb_ms ? sel.ttfb_ms + " ms" : "—"],
-          ["Total latency",    sel.total_ms + " ms"],
+          ["TTFB",             sel.ttfb_ms ? fmtMs(sel.ttfb_ms) : "—"],
+          ["Total latency",    fmtMs(sel.total_ms)],
           ["Prompt tokens",    sel.prompt_tokens ?? "—"],
           ["Completion tokens",sel.completion_tokens ?? "—"],
           ["Tokens estimated", sel.tokens_estimated ? "yes ⚠" : "no (exact)"],
