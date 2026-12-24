@@ -1,7 +1,7 @@
 // Requests: search, filter by target or tier, export CSV.
 import React from "react";
 import { Card, Table } from "./components.jsx";
-import { byTier, toCsv } from "./format.js";
+import { byTier, cleanNum, toCsv } from "./format.js";
 
 const CSV_HEAD = ["id", "time", "target", "tier", "model", "reason", "failed_over", "latency_ms",
   "ttfb_ms", "prompt_tokens", "completion_tokens", "tokens_estimated", "saved_usd", "spent_usd",
@@ -12,7 +12,7 @@ const CSV_HEAD = ["id", "time", "target", "tier", "model", "reason", "failed_ove
 const csvFor = (rows) => toCsv(CSV_HEAD, rows.map((r) =>
   [r.id, new Date(r.ts).toISOString(), r.target, r.tier, r.model, r.reason,
    r.failed_over, r.total_ms, r.ttfb_ms, r.prompt_tokens, r.completion_tokens,
-   r.tokens_estimated, r.saved_usd, r.spent_usd, r.classifier_score, r.outcome, r.status]));
+   r.tokens_estimated, cleanNum(r.saved_usd), cleanNum(r.spent_usd), r.classifier_score, r.outcome, r.status]));
 
 const exportCsv = (rows) => {
   const url = URL.createObjectURL(new Blob([csvFor(rows)], { type: "text/csv" }));
@@ -37,6 +37,7 @@ export default function RequestsView({ rows, onPick, q, setQ, tierFilter, setTie
     <Card>
       <div className="tools">
         <input
+          aria-label="Search requests"
           placeholder={rows.some((r) => r.prompt) ? "Search prompt, ID, tier, reason, model…" : "Search ID, tier, reason, model…"}
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -44,7 +45,7 @@ export default function RequestsView({ rows, onPick, q, setQ, tierFilter, setTie
         <div className="seg">
           {/* Setup names its tiers "local" and "cloud", the same as the targets: list each once. */}
           {[...new Set(["all", "local", "cloud", ...tierNames])].map((f) => (
-            <button key={f} className={tierFilter === f ? "on" : ""}
+            <button key={f} className={tierFilter === f ? "on" : ""} aria-pressed={tierFilter === f}
               onClick={() => setTierFilter(f)}>
               {f === "all" ? "All" : f}
             </button>

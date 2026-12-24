@@ -2,6 +2,7 @@
 import React from "react";
 import { C, reasonStyle } from "./format.js";
 import { Card } from "./components.jsx";
+import version from "./version.js";
 import { POLL_MS } from "./useRequests.js";
 
 const FIELDS = [
@@ -65,7 +66,7 @@ $env:ROUTER_URL = "http://localhost:8080"; $env:ROUTER_API_KEY = "..."; npm run 
           <div className="mstat"><span>Feed</span>
             <b>{paused ? "Paused ⏸" : "Live ▶"}</b></div>
           <div className="mstat"><span>Poll interval</span><b>{POLL_MS / 1000} s</b></div>
-          <div className="mstat"><span>Dashboard version</span><b>0.1.0</b></div>
+          <div className="mstat"><span>Dashboard version</span><b>{version}</b></div>
         </div>
       </Card>
 

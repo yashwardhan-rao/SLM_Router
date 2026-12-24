@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  bucketSeries, byTier, healthTiers, fmtMs, fmtTime, fmtUsd, isError, p50, p95, pct, sumSaved, sumSpent, toCsv,
+  backendStatus, bucketSeries, byTier, cleanNum, healthTiers, fmtMs, fmtTime, fmtUsd, isError, p50, p95, pct, sumSaved, sumSpent, toCsv,
 } from "./format.js";
 
 test("percentiles are nearest-rank, as `slm-router stats` computes them", () => {
@@ -81,4 +81,21 @@ test("only a real /health body gives breaker states", () => {
   assert.equal(healthTiers(null), null);
   assert.equal(healthTiers({ error: { message: "not found" } }), null);
   assert.equal(healthTiers({ tiers: [{ name: "local", circuit: "melted" }] }), null);
+});
+
+test("money loses its float noise but not its digits", () => {
+  assert.equal(cleanNum(0.0000032999999999999997), 0.0000033);
+  assert.equal(cleanNum(0.123456789012345), 0.123456789012);
+  assert.equal(cleanNum(null), null);
+  assert.equal(toCsv(["a"], [[cleanNum(0.0000032999999999999997)]]), "a\n0.0000033");
+});
+
+test("the status says paused over live, and names demo and error states", () => {
+  const s = (o) => backendStatus({ hasRows: false, ...o });
+  assert.deepEqual(s({ paused: true, live: true }), ["Paused", "paused"]);
+  assert.deepEqual(s({ live: true }), ["Live backend", "live"]);
+  assert.equal(s({ err: "bad key" })[0], "Router error: bad key");
+  assert.equal(s({ everLive: true })[0], "Router unreachable");
+  assert.equal(s({ hasRows: true })[0], "Demo data");
+  assert.equal(s({})[0], "Connecting…");
 });

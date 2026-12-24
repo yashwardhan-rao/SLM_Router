@@ -9,6 +9,8 @@ export function useRequests(paused) {
   const [rows, setRows] = useState([]);
   const [live, setLive] = useState(false);
   const [err, setErr]   = useState(null);
+  const [status, setStatus] = useState(null);
+  const [down, setDown] = useState(null);
   // Set once the router has answered: from then on demo rows are never mixed into real ones.
   const everLive = useRef(false);
 
@@ -18,6 +20,8 @@ export function useRequests(paused) {
       const r = await fetchRequests();
       setLive(r.live);
       setErr(r.error);
+      setStatus(r.status ?? null);
+      setDown(r.down);
       if (r.live) {
         everLive.current = true;
         setRows(r.data);
@@ -34,5 +38,5 @@ export function useRequests(paused) {
     return () => clearInterval(timer);
   }, [paused]);
 
-  return { rows, live, err, everLive: everLive.current };
+  return { rows, live, err, status, down, everLive: everLive.current };
 }
