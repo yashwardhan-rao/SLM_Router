@@ -109,11 +109,12 @@ pub(super) fn shape(cfg: &Config) -> Result<(), String> {
         if t.max_completion_tokens == Some(0) {
             return Err(format!("tier {n:?}: max_completion_tokens must be > 0"));
         }
+        let today = (crate::logging::now_ms() / 86_400_000) as i64;
         if let Some(d) = &t.prices_as_of
-            && days(d).is_none()
+            && days(d).is_none_or(|d| d > today + 1)
         {
             return Err(format!(
-                "tier {n:?}: prices_as_of {d:?} must be a date like 2026-11-28"
+                "tier {n:?}: prices_as_of {d:?} must be a past date like 2026-11-28"
             ));
         }
     }

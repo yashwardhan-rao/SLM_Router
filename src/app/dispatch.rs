@@ -97,8 +97,6 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
 
     let (result, skipped, tier) =
         call_up(&s, &mut body, api, &mut rec, decision, &feats, policy).await;
-    // After failover, so `label` names the tier that answered.
-    save_prompt(&s, &rec, &feats);
     let local = s.ladder[tier].local;
     if failed(&result, false) && (skipped || local) {
         // A remote tier's own 5xx or 502 is relayed below; a dead local or open circuit is a 503.
@@ -137,6 +135,10 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
     let pin = policy == Policy::Auto && !(rec.failed_over || rec.reason == Reason::Forced);
     if served && pin {
         s.pins.set(&sid, tier);
+    }
+    // Only an answered prompt can be labelled; after failover, so `label` names the tier that answered.
+    if served {
+        save_prompt(&s, &rec, &feats);
     }
     match result {
         Ok(Opened::Full(reply)) => Ok(full(&s, rec, tier, reply, feats.est_prompt_tokens)),

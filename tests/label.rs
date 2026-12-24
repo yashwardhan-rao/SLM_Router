@@ -31,7 +31,10 @@ async fn saved_prompts_can_be_labelled_for_calibrate() {
     label(&prompts, &labels, Some(&first), "cloud").unwrap();
     // Labelled again: only the new label stays.
     let out = label(&prompts, &labels, Some(&first), "local").unwrap();
-    assert!(out.contains("1 local and 1 cloud"), "{out}");
+    assert!(
+        out.contains("Labelled local (was cloud)") && out.contains("1 local and 1 cloud"),
+        "{out}"
+    );
     let rows = calibrate::parse(&std::fs::read_to_string(&labels).unwrap()).unwrap();
     let got: Vec<(&str, bool)> = rows.iter().map(|r| (r.prompt.as_str(), r.cloud)).collect();
     assert_eq!(
@@ -55,6 +58,17 @@ async fn a_saved_prompt_names_the_tier_that_answered() {
     let saved = std::fs::read_to_string(&prompts).unwrap();
     let row: serde_json::Value = serde_json::from_str(saved.trim()).unwrap();
     assert_eq!(row["tier"], "cloud", "local failed over: {saved}");
+
+    // With no tier answering there is no answer to label, so nothing is saved.
+    let files = TempDir::new();
+    let prompts = files.0.join("prompts.jsonl");
+    let p = prompts.to_str().unwrap().to_string();
+    let r = rig(Mode::Status(503, "{}"), Mode::Status(503, "{}"), move |c| {
+        c.log.prompts_path = Some(p)
+    })
+    .await;
+    post_chat(&r.base, &user("hi"), &[]).await;
+    assert!(!prompts.exists(), "an unanswered prompt was saved");
 }
 
 #[test]
