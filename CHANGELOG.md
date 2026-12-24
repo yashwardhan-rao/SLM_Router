@@ -4,6 +4,10 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-24
+
+`restart`, clearer failures for new users and API clients, more secrets kept local, and a dashboard that says when its figures are not the router's.
+
 ### Added
 - `slm-router restart` stops the background router and starts it again, to pick up a config edit (the router has no hot reload). It loads the config first, so a broken edit leaves the running router alone; with no router running it just starts one.
 - `setup` asks whether to save your prompts when you add a cloud model (default no), instead of leaving a commented `prompts_path` line nobody reads. Labels only tune the local/cloud split, so without a cloud model it does not ask.
@@ -318,7 +322,8 @@ Release candidate for 1.0.0. It replaces the 0.7.0, 0.8.0 and 1.0.0 version numb
 - One metadata-only JSONL log line per request, and `slm-router stats [--since]`.
 - `slm-router.example.toml`, CI (fmt, clippy, tests) and `scripts/bench.py`.
 
-[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.2.0-rc.1...v1.2.0
