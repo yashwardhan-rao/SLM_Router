@@ -55,7 +55,9 @@ pub fn route_error(e: RouteError) -> ApiError {
         RouteError::NeedsCloud => {
             "previous_response_id, conversation, store and background need a stateful tier"
         }
-        RouteError::NoSuchTier => "no tier is configured for the requested model",
+        RouteError::NoSuchTier => {
+            "no tier is configured for the requested model; GET /v1/models lists the ones that are"
+        }
     };
     ApiError::bad_request(msg).code(e.code())
 }

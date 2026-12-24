@@ -23,7 +23,7 @@ use crate::{
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Request, State},
-    http::header::AUTHORIZATION,
+    http::{StatusCode, header::AUTHORIZATION},
     middleware::{Next, from_fn_with_state},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -84,6 +84,8 @@ pub fn router(mut cfg: Config) -> Router {
         .route("/v1/models", get(models))
         .route("/v1/chat/completions", post(chat::chat))
         .route("/v1/responses", post(responses::responses))
+        .fallback(not_found)
+        .method_not_allowed_fallback(wrong_method)
         .layer(DefaultBodyLimit::max(body_limit))
         .layer(from_fn_with_state(state.clone(), limit::reserve))
         .layer(from_fn_with_state(state.clone(), auth))
@@ -111,6 +113,25 @@ async fn auth(State(s): State<Arc<AppState>>, req: Request, next: Next) -> Respo
     next.run(req).await
 }
 
+// OpenAI SDKs read `error.message`, so even unknown routes get the error body, not an empty 404.
+async fn not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "invalid_request_error",
+        "no such endpoint",
+    )
+    .code("unknown_url")
+}
+
+async fn wrong_method() -> ApiError {
+    ApiError::new(
+        StatusCode::METHOD_NOT_ALLOWED,
+        "invalid_request_error",
+        "method not allowed on this endpoint",
+    )
+    .code("method_not_allowed")
+}
+
 /// Each tier's circuit breaker, from memory: no upstream is called, so it answers while one is down.
 async fn health(State(s): State<Arc<AppState>>) -> Json<Value> {
     let now = std::time::Instant::now();
@@ -132,7 +153,7 @@ async fn models(State(s): State<Arc<AppState>>) -> Json<Value> {
     }
     let data: Vec<Value> = names
         .iter()
-        .map(|m| json!({"id": format!("slm-router/{m}"), "object": "model", "owned_by": "slm-router"}))
+        .map(|m| json!({"id": format!("slm-router/{m}"), "object": "model", "created": 0, "owned_by": "slm-router"}))
         .collect();
     Json(json!({"object": "list", "data": data}))
 }

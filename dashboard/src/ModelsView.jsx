@@ -26,7 +26,7 @@ export default function ModelsView({ rows, stats, reasonCounts }) {
   return (
     <>
       <section className="grid">
-        {tiers.map((t) => (
+        {tiers.map((t) => { const local = t.target === "local"; return (
           <Card key={t.tier}>
             <span className="model-name-tag">{t.tier}</span>
             <div className="tier-model-name">{t.model}</div>
@@ -36,7 +36,7 @@ export default function ModelsView({ rows, stats, reasonCounts }) {
             <div className="mstat"><span>p50 / p95 latency</span>
               <b>{fmtMs(p50(t.lat))} / {fmtMs(p95(t.lat))}</b></div>
             <div className="mstat"><span>TTFB p50</span>
-              <b>{t.ttfb.length ? p50(t.ttfb) + " ms" : "—"}</b></div>
+              <b>{t.ttfb.length ? fmtMs(p50(t.ttfb)) : "—"}</b></div>
             <div className="mstat"><span>Error rate</span>
               <b style={{ color: t.errors / t.calls > 0.05 ? C.red : C.green }}>
                 {pct(t.errors, t.calls)}%
@@ -46,11 +46,11 @@ export default function ModelsView({ rows, stats, reasonCounts }) {
             <div className="mstat"><span>Tokens estimated</span>
               <b>{t.estimated}</b></div>
             <div className="mstat"><span>Spent USD (measured)</span>
-              <b>{fmtUsd(sumSpent(t.rows))}</b></div>
+              <b>{local ? "n/a" : fmtUsd(sumSpent(t.rows))}</b></div>
             <div className="mstat"><span>Saved USD (estimate)</span>
-              <b>{fmtUsd(sumSaved(t.rows))}</b></div>
+              <b>{local ? fmtUsd(sumSaved(t.rows)) : "n/a"}</b></div>
           </Card>
-        ))}
+        ); })}
       </section>
 
       <Card title="Routing reasons breakdown" style={{ marginTop: 14 }}>

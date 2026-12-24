@@ -141,7 +141,9 @@ async function get(path) {
   if (!r.ok) {
     // The router's own errors carry an OpenAI-style body; a dev proxy that cannot reach it sends none.
     const body = await r.json().catch(() => null);
-    throw Object.assign(new Error(`${path} ${r.status}`), { routerError: body?.error?.message });
+    const proxyDown = body?.error?.code === "router_unreachable";
+    throw Object.assign(new Error(`${path} ${r.status}`),
+      { status: r.status, routerError: proxyDown ? null : body?.error?.message, down: proxyDown ? body.error.message : null });
   }
   return r.json();
 }
@@ -151,5 +153,5 @@ export async function fetchRequests() {
   try {
     return { data: await get("/api/requests"), live: true };
   }
-  catch (e) { return { data: null, live: false, error: e.routerError || null }; }
+  catch (e) { return { data: null, live: false, error: e.routerError || (e.status && !e.down ? `The router answered HTTP ${e.status}` : null), status: e.status, down: e.down || null }; }
 }

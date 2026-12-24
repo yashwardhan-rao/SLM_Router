@@ -147,10 +147,14 @@ pub fn render(o: &Outcome) -> String {
             "", "threshold", "local kept", "false local", "accuracy"
         ),
         row(&name, s),
-        row("current", &o.current),
+        row("current (config)", &o.current),
         row("strict (keep all)", &o.strict),
         String::new(),
         format!("classifier_threshold = {:.3}", s.threshold),
+        "Paste it under [routing] in the config, then run: slm-router restart".into(),
+        "local kept: prompts you labelled local that stay local. false local: prompts you \
+         labelled cloud that stay local anyway. A lower threshold sends more to the cloud."
+            .into(),
         format!(
             "rows: {} local, {} cloud ({} over complex_prompt_tokens skipped)",
             s.local, s.cloud, o.excluded

@@ -34,7 +34,8 @@ pub fn save_prompts(inp: &mut impl BufRead, out: &mut impl Write) -> Result<bool
         out,
         "\nThe router can save your prompts in a file on this machine. Then, when a local \
          answer falls short,  slm-router label cloud  marks it, and  slm-router calibrate  \
-         learns from those marks. Prompts holding a secret are never saved."
+         learns from those marks. Prompts holding a secret are never saved; other personal \
+         data, such as addresses or ID numbers, can be."
     );
     Ok(yes(ask(inp, out, "Save your prompts? [y/N] ")?))
 }

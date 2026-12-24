@@ -8,7 +8,15 @@ use std::time::Duration;
 pub fn print(
     read: impl Fn() -> Result<Option<Summary>, String>,
     watch: Option<u64>,
+    log_path: &str,
 ) -> Result<(), String> {
+    // Names the file, so a typo in `log.path` does not look like a fresh install.
+    let render = |s: Option<Summary>| {
+        s.map_or_else(
+            || format!("no requests logged yet ({log_path} does not exist)"),
+            |s| text(&s),
+        )
+    };
     let Some(secs) = watch else {
         println!("{}", render(read()?));
         return Ok(());
@@ -16,11 +24,18 @@ pub fn print(
     if secs == 0 {
         return Err("--watch takes a whole number of seconds, at least 1".into());
     }
-    enable_ansi();
+    use std::io::IsTerminal;
+    // Into a file or pipe, frames are appended plainly: escape codes there are just noise.
+    let clear = if std::io::stdout().is_terminal() {
+        enable_ansi();
+        "\x1b[2J\x1b[H"
+    } else {
+        ""
+    };
     loop {
         let body = render(read()?);
         // Clear the screen and go home before each frame, so the summary updates in place.
-        let frame = format!("\x1b[2J\x1b[H{body}\n\nevery {secs}s, Ctrl+C to stop\n");
+        let frame = format!("{clear}{body}\n\nevery {secs}s, Ctrl+C to stop\n");
         let mut out = std::io::stdout().lock();
         // A closed stdout (the reader went away) ends the watch instead of looping forever.
         out.write_all(frame.as_bytes())
@@ -29,10 +44,6 @@ pub fn print(
         drop(out);
         std::thread::sleep(Duration::from_secs(secs));
     }
-}
-
-fn render(s: Option<Summary>) -> String {
-    s.map_or_else(|| "no requests logged yet".into(), |s| text(&s))
 }
 
 /// Windows consoles need VT processing switched on to obey the clear-screen sequence.
@@ -60,8 +71,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn zero_seconds_is_an_error_and_an_empty_log_says_so() {
-        assert!(print(|| Ok(None), Some(0)).is_err());
-        assert_eq!(render(None), "no requests logged yet");
+    fn zero_seconds_is_an_error() {
+        assert!(print(|| Ok(None), Some(0), "x.jsonl").is_err());
     }
 }

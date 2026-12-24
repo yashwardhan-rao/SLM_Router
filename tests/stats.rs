@@ -58,7 +58,11 @@ fn saved_usd_is_na_when_no_pricing_was_configured() {
 fn missing_log_is_not_an_error() {
     let out = run_stats(None, &[]);
     assert!(out.status.success());
-    assert!(stdout(&out).contains("no requests logged yet"));
+    let text = stdout(&out);
+    assert!(
+        text.contains("no requests logged yet") && text.contains("does not exist"),
+        "{text}"
+    );
 }
 
 #[test]

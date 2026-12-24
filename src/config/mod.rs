@@ -183,11 +183,12 @@ impl Config {
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        let addr: SocketAddr = self
-            .server
-            .bind
-            .parse()
-            .map_err(|_| format!("bad bind address {:?}", self.server.bind))?;
+        let addr: SocketAddr = self.server.bind.parse().map_err(|_| {
+            format!(
+                "bad bind address {:?}: use an IP address and port, such as 127.0.0.1:8080",
+                self.server.bind
+            )
+        })?;
         if !addr.ip().is_loopback() && self.server.api_key.is_none() {
             return Err("non-loopback bind requires ROUTER_API_KEY".into());
         }

@@ -55,7 +55,11 @@ pub async fn requests(
         // Measured spend, priced as `stats` prices it: a cloud row's own tokens at its tier's price.
         let (p, c) = (r["prompt_tokens"].as_u64(), r["completion_tokens"].as_u64());
         let spent = match (tier, p, c) {
-            (Some(t), Some(p), Some(c)) if r["target"] != "local" => t.cost(p, c),
+            (Some(t), Some(p), Some(c))
+                if r["target"] != "local" && r["outcome"] != "upstream_error" =>
+            {
+                t.cost(p, c)
+            }
             _ => None,
         };
         r["id"] = r["request_id"].clone();

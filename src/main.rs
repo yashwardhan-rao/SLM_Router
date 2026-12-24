@@ -44,7 +44,14 @@ async fn run(cli: Cli) -> Result<(), String> {
             config,
             since,
             watch,
-        } => stats::print(|| read_log(config.as_deref(), since.as_deref()), watch),
+        } => {
+            let path = offline_config(config.as_deref())?.log.path;
+            stats::print(
+                || read_log(config.as_deref(), since.as_deref()),
+                watch,
+                &path,
+            )
+        }
         Command::Report {
             config,
             since,
@@ -142,7 +149,8 @@ async fn run(cli: Cli) -> Result<(), String> {
         Command::Init { path, force } => {
             slm_router::init::write(std::path::Path::new(&path), force)?;
             println!(
-                "wrote {path}: set your models and api_key_env, then run `slm-router serve --config {path}`"
+                "wrote {path}: set your models and api_key_env, then run `slm-router start --config {path}`.\n\
+                 Commands run in this folder now use this file, not the one `slm-router setup` writes."
             );
             Ok(())
         }
