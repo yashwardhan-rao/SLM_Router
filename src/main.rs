@@ -144,8 +144,8 @@ async fn run(cli: Cli) -> Result<(), String> {
             }
             Ok(())
         }
-        Command::Setup { path, force } => {
-            let o = setup::Opts::new(path, force)?;
+        Command::Setup { path, force, bind } => {
+            let o = setup::Opts::new(path, force, bind)?;
             match setup::run(&mut std::io::stdin().lock(), &mut std::io::stdout(), &o).await? {
                 true => setup::start(&o.path).await,
                 false => Ok(()),

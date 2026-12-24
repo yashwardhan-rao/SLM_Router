@@ -28,6 +28,7 @@ async fn only_a_yes_writes_the_login_file() {
             force: false,
             hide_key: false,
             login: Some(login.clone()),
+            bind: None,
         };
         let mut out = Vec::new();
         let started = setup::run(&mut answers.as_bytes(), &mut out, &o).await;

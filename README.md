@@ -157,7 +157,7 @@ What it does:
 2. Lists your installed models, or helps you download one, and you choose the one that answers locally.
 3. Measures that model on your machine: how long it takes to load, how much of it fits in GPU memory, and how fast it answers. If the model will feel slow, it says so and offers to pick another.
 4. Optionally adds a cloud model for hard questions: Groq, OpenAI, or any OpenAI-compatible provider. You paste the key once, and setup checks it with the provider. Press Enter to skip this and keep everything on your machine. With a cloud model, it also asks whether to save your prompts (default no), so you can mark the local answers that fall short with `slm-router label cloud`.
-5. Sets the timeouts from those measurements, and picks a free port: 8080, or the next free one if another program has 8080.
+5. Sets the timeouts from those measurements, and picks a free port: 8080, or the next free one if another program has 8080. To choose it yourself, run `slm-router setup --bind 127.0.0.1:8090` (since 1.6.0).
 6. Writes the config to your user config folder, where every command finds it from any directory: `%APPDATA%\slm-router\slm-router.toml` on Windows, `~/.config/slm-router/slm-router.toml` elsewhere. A cloud key goes in a `.env` file next to it, so there is no environment variable to set.
 7. Offers to start the router now. Press Enter and it starts in the background, warms up the model and asks it one test question, so you see it work. Your prompt comes back, and the router keeps running until `slm-router stop`.
 8. Offers to start it automatically every time you log in (default no).
