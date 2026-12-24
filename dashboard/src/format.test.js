@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  bucketSeries, byTier, fmtMs, fmtTime, fmtUsd, isError, p50, p95, pct, sumSaved, sumSpent, toCsv,
+  bucketSeries, byTier, healthTiers, fmtMs, fmtTime, fmtUsd, isError, p50, p95, pct, sumSaved, sumSpent, toCsv,
 } from "./format.js";
 
 test("percentiles are nearest-rank, as `slm-router stats` computes them", () => {
@@ -72,4 +72,13 @@ test("tiers keep one order: local first, then by name", () => {
   const t = (tier, target) => ({ tier, target });
   const order = [t("top", "cloud"), t("small", "local"), t("mid", "cloud")].sort(byTier).map((x) => x.tier);
   assert.deepEqual(order, ["small", "mid", "top"]);
+});
+
+test("only a real /health body gives breaker states", () => {
+  const tiers = [{ name: "local", circuit: "open" }, { name: "cloud", circuit: "half_open" }];
+  assert.deepEqual(healthTiers({ status: "ok", tiers }), tiers);
+  // Vite's own index.html fallback, a pre-1.4.0 error body, or a state this dashboard cannot name.
+  assert.equal(healthTiers(null), null);
+  assert.equal(healthTiers({ error: { message: "not found" } }), null);
+  assert.equal(healthTiers({ tiers: [{ name: "local", circuit: "melted" }] }), null);
 });

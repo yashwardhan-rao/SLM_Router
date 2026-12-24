@@ -72,8 +72,7 @@ pub fn route_headers(h: &mut HeaderMap, rec: &Record) {
 pub fn save_prompt(s: &AppState, rec: &Record, f: &Features) {
     let Some(prompts) = &s.prompts else { return };
     let text = &f.last_user_text;
-    let too_long = crate::tokens::estimate(text) + 4 > s.cfg.routing.complex_prompt_tokens;
-    if f.private || text.is_empty() || too_long {
+    if !crate::privacy::prompt_kept(text, f.private, &s.cfg.routing) {
         return;
     }
     let (ts, id, tier) = (rec.ts, &rec.request_id, &rec.tier);

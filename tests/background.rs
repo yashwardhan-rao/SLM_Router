@@ -109,6 +109,42 @@ async fn start_status_ask_and_stop_run_the_router_in_the_background() {
 }
 
 #[tokio::test]
+async fn restart_starts_a_stopped_router_replaces_a_running_one_and_keeps_it_on_a_bad_config() {
+    let up = fake(Mode::Ok, "local").await;
+    let dir = TempDir::new();
+    let cfg = config_file(&dir, &up.url);
+    let _stopper = Stopper(cfg.clone());
+    let cmd = |c: &str| vec![c.into(), "--config".into(), cfg.clone().into_os_string()];
+    let pid = || std::fs::read_to_string(dir.0.join("slm-router.pid")).unwrap();
+
+    let first = said(&run(cmd("restart")).await);
+    assert!(
+        first.contains("was not running") && first.contains("Started"),
+        "{first}"
+    );
+    let old = pid();
+    let second = said(&run(cmd("restart")).await);
+    assert!(
+        second.contains(&format!("Stopped the router (process {old})")),
+        "{second}"
+    );
+    assert!(second.contains("Started") && pid() != old, "{second}");
+
+    // A broken edit: restart refuses before stopping anything.
+    let good = std::fs::read_to_string(&cfg).unwrap();
+    std::fs::write(&cfg, good.replace("[[tier]]", "[[tier]]\nbogus = 1")).unwrap();
+    let bad = run(cmd("restart")).await;
+    assert!(
+        !bad.status.success() && said(&bad).contains("left alone"),
+        "{}",
+        said(&bad)
+    );
+    std::fs::write(&cfg, good).unwrap();
+    let status = said(&run(cmd("status")).await);
+    assert!(status.contains(&format!("process {}", pid())), "{status}");
+}
+
+#[tokio::test]
 async fn start_fails_when_another_program_has_the_port_or_a_router_is_still_starting() {
     let up = fake(Mode::Hang, "local").await;
     let dir = TempDir::new();

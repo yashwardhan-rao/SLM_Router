@@ -39,37 +39,7 @@ async fn run(cli: Cli) -> Result<(), String> {
             session,
             url,
             config,
-        } => {
-            let text = ask::read_question(text)?;
-            // From the config, the key is found the way `serve` finds it: environment, then `.env`.
-            let (url, key) = match url {
-                Some(u) => (u, std::env::var("ROUTER_API_KEY").ok()),
-                None => {
-                    let path = locate::find(config.as_deref())?;
-                    let cfg = offline_config(Some(&path.to_string_lossy()))?;
-                    let key = slm_router::dotenv::lookup(&path)?("ROUTER_API_KEY");
-                    let url = match ask::reachable(&cfg.server.bind) {
-                        true => ask::url_from_bind(&cfg.server.bind),
-                        false => {
-                            eprintln!("slm-router: {}", ask::NO_ROUTER);
-                            serve::in_process(&path).await?
-                        }
-                    };
-                    (url, key)
-                }
-            };
-            let key = key.filter(|k| !k.is_empty());
-            let mut out = std::io::stdout();
-            ask::ask(
-                &url,
-                key.as_deref(),
-                &text,
-                &model,
-                session.as_deref(),
-                &mut out,
-            )
-            .await
-        }
+        } => ask::cli::run(text, &model, session.as_deref(), url, config.as_deref()).await,
         Command::Stats {
             config,
             since,
@@ -149,6 +119,10 @@ async fn run(cli: Cli) -> Result<(), String> {
                 Some(pid) => println!("Stopped the router (process {pid})."),
                 None => println!("The router is not running."),
             }
+            Ok(())
+        }
+        Command::Restart { config } => {
+            background::restart(&locate::find(config.as_deref())?).await?;
             Ok(())
         }
         Command::Status { config } => {
