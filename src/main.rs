@@ -44,7 +44,14 @@ async fn run(cli: Cli) -> Result<(), String> {
             config,
             since,
             watch,
-        } => stats::print(|| read_log(config.as_deref(), since.as_deref()), watch),
+        } => {
+            let path = offline_config(config.as_deref())?.log.path;
+            stats::print(
+                || read_log(config.as_deref(), since.as_deref()),
+                watch,
+                &path,
+            )
+        }
         Command::Report {
             config,
             since,

@@ -160,7 +160,9 @@ fn the_oldest_price_date_is_shown_and_a_stale_one_is_flagged() {
         &text(&stale),
         &["prices: as of 2026-06-20, 181 days ago; check them and update prices_as_of"],
     );
-    assert!(markdown(&stale, None).contains("| Prices as of | 2026-06-20 |"));
+    assert!(
+        markdown(&stale, None).contains("| Prices as of | 2026-06-20 (181 days ago: check them")
+    );
 
     // Prices without a date ask for one; a config with no prices says nothing about dates.
     let undated = summarize(log.as_bytes(), 100, None).priced(&ladder(), DEC_18);
@@ -180,7 +182,10 @@ fn a_price_date_that_is_not_a_real_date_is_a_config_error() {
     );
     let e = Config::from_toml(&toml).unwrap_err();
     assert!(
-        e.contains("prices_as_of \"2026-02-30\" must be a date"),
+        e.contains("prices_as_of \"2026-02-30\" must be a past date"),
         "{e}"
     );
+    // A date ahead would hide the stale-price warning for years.
+    let ahead = toml.replace("2026-02-30", "2999-01-01");
+    assert!(Config::from_toml(&ahead).is_err());
 }

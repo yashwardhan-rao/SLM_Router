@@ -65,7 +65,12 @@ pub fn markdown(s: &Summary, since: Option<&str>) -> String {
         ("Cloud spend USD (measured)", spent(s)),
         (
             "Prices as of",
-            s.spend.prices_as_of.clone().unwrap_or("n/a".into()),
+            match (&s.spend.prices_as_of, s.spend.prices_age_days) {
+                (Some(d), Some(age)) if age > super::spend::STALE_DAYS => {
+                    format!("{d} ({age} days ago: check them and update prices_as_of)")
+                }
+                (d, _) => d.clone().unwrap_or("n/a".into()),
+            },
         ),
         (
             "Tokens estimated",

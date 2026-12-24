@@ -34,12 +34,20 @@ pub fn label(
     let prompt = row["prompt"].as_str().filter(|p| !p.is_empty());
     let prompt = prompt.ok_or("that saved row has no prompt text")?;
     // Replaces an earlier label for this request id; a row without one (written by hand) stays.
-    let same = |v: Value| rid.is_string() && v["request_id"] == *rid;
-    let mut lines: Vec<String> = read(labels)?
-        .unwrap_or_default()
+    let same = |v: &Value| rid.is_string() && v["request_id"] == *rid;
+    let old = read(labels)?.unwrap_or_default();
+    let was = old
+        .lines()
+        .rev()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .find(same)
+        .and_then(|v| v["label"].as_str().map(String::from))
+        .filter(|w| w != label)
+        .map_or(String::new(), |w| format!(" (was {w})"));
+    let mut lines: Vec<String> = old
         .lines()
         .filter(|l| !l.trim().is_empty())
-        .filter(|l| !serde_json::from_str::<Value>(l).is_ok_and(same))
+        .filter(|l| !serde_json::from_str::<Value>(l).is_ok_and(|v| same(&v)))
         .map(String::from)
         .collect();
     lines.push(json!({"prompt": prompt, "label": label, "request_id": rid}).to_string());
@@ -61,7 +69,7 @@ pub fn label(
     }
     let tier = row["tier"].as_str().unwrap_or("?");
     Ok(format!(
-        "Labelled {label}: \"{short}\" (request {}, routed to {tier}).\n\
+        "Labelled {label}{was}: \"{short}\" (request {}, routed to {tier}).\n\
          {} local and {} cloud labels in {}. Tune the classifier on them with: slm-router calibrate",
         rid.as_str().unwrap_or("?"),
         count("local"),
