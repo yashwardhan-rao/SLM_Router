@@ -4,6 +4,9 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Changed
+- An unknown `slm-router/<name>` model is a 404 `model_not_found`, the status OpenAI returns for a model that does not exist; it was a 400 with the same code and body.
+
 ## [1.5.0] - 2026-12-24
 
 `restart`, clearer failures for new users and API clients, more secrets kept local, and a dashboard that says when its figures are not the router's.
