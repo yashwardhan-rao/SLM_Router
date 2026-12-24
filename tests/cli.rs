@@ -45,16 +45,25 @@ fn serve_leaves_the_config_to_lookup_and_runs_without_warmup() {
 }
 
 #[test]
-fn setup_takes_an_optional_path_and_force() {
-    let Command::Setup { path, force } = parse(&["setup"]).unwrap().command else {
+fn setup_takes_an_optional_path_force_and_bind() {
+    let Command::Setup { path, force, bind } = parse(&["setup"]).unwrap().command else {
         panic!("expected setup")
     };
-    assert_eq!((path, force), (None, false));
-    let cli = parse(&["setup", "--path", "x.toml", "--force"]).unwrap();
-    let Command::Setup { path, force } = cli.command else {
+    assert_eq!((path, force, bind), (None, false, None));
+    let cli = parse(&[
+        "setup",
+        "--path",
+        "x.toml",
+        "--force",
+        "--bind",
+        "127.0.0.1:8090",
+    ])
+    .unwrap();
+    let Command::Setup { path, force, bind } = cli.command else {
         panic!("expected setup")
     };
     assert_eq!((path.as_deref(), force), (Some("x.toml"), true));
+    assert_eq!(bind.as_deref(), Some("127.0.0.1:8090"));
 }
 
 #[test]
