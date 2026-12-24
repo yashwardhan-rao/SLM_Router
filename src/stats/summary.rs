@@ -150,7 +150,9 @@ pub fn summarize(log: impl BufRead, now_ms: u64, since: Option<Duration>) -> Sum
         .map(|r| r.tier.clone().unwrap_or_else(|| r.target.clone()))
         .collect();
     let mut cloud_tokens = Vec::new();
-    for (r, t) in recs.iter().zip(&tiers).filter(|(r, _)| !is_local(r)) {
+    // A failed request is not billed: it has no tokens, and counting it made "N requests" wrong.
+    let billed = |r: &Rec| !is_local(&r) && r.outcome != "upstream_error";
+    for (r, t) in recs.iter().zip(&tiers).filter(|(r, _)| billed(r)) {
         let tokens = (r.prompt_tokens, r.completion_tokens);
         tally(&mut cloud_tokens, t, tokens, r.tokens_estimated);
     }

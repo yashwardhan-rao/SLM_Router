@@ -23,7 +23,7 @@ fn cloud_rows_are_priced_with_their_tier_and_local_rows_cost_nothing() {
             "client_disconnect",
         ), // 1.5
         row(Some("top"), "cloud", (100_000, 0), true, "ok"), // 0.3, estimated
-        // A 429 or 5xx reply is a cloud request that used no tokens.
+        // A 429 or 5xx reply used no tokens and is not billed, so it is not a spent request.
         row(Some("top"), "cloud", (0, 0), false, "upstream_error"),
     ]
     .join("\n");
@@ -39,7 +39,7 @@ fn cloud_rows_are_priced_with_their_tier_and_local_rows_cost_nothing() {
             s.spend.spent_estimated,
             s.spend.spent_unpriced
         ),
-        (5, 1, 0)
+        (4, 1, 0)
     );
 }
 
