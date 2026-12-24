@@ -81,6 +81,12 @@ fn ordinary_text_is_not_a_secret() {
         "a JWT looks like header.payload.signature",
         "csrf_token: {{ csrf_token }}",
         "the bearer of bad news was 2nd in line",
+        // A name that describes a secret rather than holding one.
+        "secretName: web-tls-2024",
+        "token_id: 550e8400-e29b-41d4-a716-446655440000",
+        "secret_ref: vault-path-v2",
+        "token_type: access2024",
+        "api_key_name: prod-key-01",
     ] {
         assert!(!has_secret(s), "{s}");
     }

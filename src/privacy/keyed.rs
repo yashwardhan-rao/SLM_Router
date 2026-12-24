@@ -7,6 +7,10 @@
 const WORDS: [&str; 4] = ["secret", "token", "password", "passwd"];
 /// `key` marks one only after these: `api_key`, `accessKey`, `AccountKey`, `private_key`.
 const KEY_AFTER: [&str; 5] = ["api", "access", "account", "private", "secret"];
+/// A name ending in one of these describes a secret without holding it: `secretName`, `token_id`.
+const DESCRIBES: [&str; 12] = [
+    "name", "id", "ref", "path", "file", "type", "url", "arn", "version", "count", "len", "size",
+];
 /// The most bytes looked at around each match. Real names and values are shorter, and the cap
 /// keeps every scan linear however many separators a prompt holds.
 const CAP: usize = 256;
@@ -93,6 +97,12 @@ fn secret_name(name: &str) -> bool {
         }
         prev_lower = c.is_ascii_lowercase() || c.is_ascii_digit();
         words.last_mut().unwrap().push(c.to_ascii_lowercase());
+    }
+    if words
+        .last()
+        .is_some_and(|w| DESCRIBES.contains(&w.as_str()))
+    {
+        return false;
     }
     words.iter().enumerate().any(|(n, w)| {
         WORDS.contains(&w.as_str())
