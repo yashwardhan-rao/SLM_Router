@@ -1,8 +1,9 @@
 // The shell: sidebar, header, the four views, and the request drawer.
 import React, { useCallback, useMemo, useState } from "react";
-import { REASON_META, isError, p50, p95, sumSaved, sumSpent } from "./format.js";
+import { BREAKER, REASON_META, isError, p50, p95, sumSaved, sumSpent } from "./format.js";
 import { Icons } from "./components.jsx";
 import { useRequests } from "./useRequests.js";
+import { useHealth } from "./useHealth.js";
 import OverviewView from "./OverviewView.jsx";
 import RequestsView from "./RequestsView.jsx";
 import ModelsView from "./ModelsView.jsx";
@@ -25,6 +26,7 @@ export default function App() {
   const [sel, setSel]       = useState(null);
   const close = useCallback(() => setSel(null), []);
   const { rows, live, err, everLive } = useRequests(paused);
+  const health = useHealth(paused);
   const backend = live ? "Live backend" : err ? `Router error: ${err}` : everLive ? "Router unreachable"
     : rows.length ? "Demo data" : "Connecting…";
   // What the figures cover: /api/requests serves the newest 500 log rows, `stats` reads them all.
@@ -97,6 +99,16 @@ export default function App() {
           <div>
             <h1>{NAV.find(([k]) => k === view)[1]}</h1>
             <p>{scope}</p>
+            {health && (
+              <ul className="health" aria-label="Each tier now">
+                {health.map((t) => (
+                  <li key={t.name} title={`circuit breaker: ${t.circuit}`}>
+                    <span className="hdot" style={{ background: BREAKER[t.circuit].color }} />
+                    <b>{t.name}</b> {BREAKER[t.circuit].text}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           <button className="pill" onClick={() => setPaused((p) => !p)}>
             {paused ? "▶ Resume" : "⏸ Pause"}

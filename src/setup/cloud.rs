@@ -175,6 +175,7 @@ mod tests {
                 Some(&c),
                 "127.0.0.1:8080",
                 Path::new("l"),
+                false,
             );
             let cfg =
                 crate::config::Config::from_toml(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));

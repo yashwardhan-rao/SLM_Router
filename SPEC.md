@@ -165,15 +165,17 @@ SLM_Router v1 is a headless, single-binary, OpenAI-compatible proxy. A client po
   - It reaches the router at the config's `server.bind` (an any-address bind is reached on loopback), or at `--url`. It sends `ROUTER_API_KEY` when that is set, and never uses an HTTP proxy.
   - `--model` is `auto` (default), `local`, `cloud` or a tier name, sent as `slm-router/<model>`. `--session` is sent as `X-Session-Id`.
   - It prints the answer as it streams in, then `tier=… reason=… failed_over=… <secs> s` from the route headers.
+  - Since v1.5.0, after a local answer it prints `Not good enough? Mark it:  slm-router label cloud --id <id>` on stderr, when the config it read sets `log.prompts_path`, has a non-local tier, and the router would have saved the prompt (not private, not over `complex_prompt_tokens`; one shared rule), and the reply carries `x-slm-router-request-id`. Not with `--url`.
   - A thinking model's hidden reasoning (`delta.reasoning` or `delta.reasoning_content`) is not printed. Instead it shows one `(thinking...)` line.
   - A stream that ends in an error event exits non-zero, after the text that arrived. An upstream that answers with one JSON body is shown as it is.
   - A non-200 reply prints `HTTP <code>: <message>` and exits non-zero.
   - When the config's address does not answer and no `--url` is given (since v1.2.0), it serves the request with a router of its own on a free loopback port, loaded as `serve` loads the config, then exits. A note on stderr says so. Each such run pays the model load, and session pins do not carry over.
-- `start`, `stop` and `status` (since v1.2.0) run the router in the background, holding no window.
+- `start`, `stop` and `status` (since v1.2.0), and `restart` (since v1.5.0), run the router in the background, holding no window.
   - `start` loads the config in the foreground first, so key errors and warnings show there. It then runs `serve --warmup --config <absolute path>` detached: no console and its own process group on Windows, its own process group on Unix, working folder set to the config's folder.
   - The router's stdout and stderr go to `slm-router.out.log`, and its process id to `slm-router.pid`, both beside the config. On Windows, this process's own stdio is made non-inheritable first, so a caller capturing `start`'s output is not held open by the router.
   - `start` returns once the router answers, or fails with the tail of its output if it exits first. If the router it launched already answers, it changes nothing. It fails, starting nothing, when something else answers at the address, or when the router it launched is still loading its model (`serve` warms up before it binds, so a second router would orphan the first).
   - `stop` ends the recorded process only after checking that it is still an slm-router, because process ids get reused. On Unix that is SIGTERM, with the usual graceful shutdown; on Windows it is a hard kill. It refuses when something it did not start is answering.
+  - `restart` loads the config first and fails, stopping nothing, when it does not load. It then runs `stop` (refusing, as `stop` does, when something it did not start is answering) and `start`; with nothing running it only starts.
   - `status` reports one of: running in the background, something else answering, starting, or not running. It also says when the router starts at login.
   - `start --at-login` also writes a login file that runs `<this exe> start --config <absolute path>`, and `stop --at-login` removes it. Setup offers the same, defaulting to no.
     - Windows: `slm-router.cmd` in the Startup folder, which uses `start /min`.

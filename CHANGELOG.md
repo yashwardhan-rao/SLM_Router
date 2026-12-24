@@ -4,6 +4,12 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Added
+- `slm-router restart` stops the background router and starts it again, to pick up a config edit (the router has no hot reload). It loads the config first, so a broken edit leaves the running router alone; with no router running it just starts one.
+- `setup` asks whether to save your prompts when you add a cloud model (default no), instead of leaving a commented `prompts_path` line nobody reads. Labels only tune the local/cloud split, so without a cloud model it does not ask.
+- `ask` follows a local answer with the command that labels it, `slm-router label cloud --id <id>`, on stderr, when prompts are saved, a cloud tier exists, and the router saved this prompt (not private, not too long). It uses the request id from 1.4.0's header, so it labels that answer even when other apps use the router.
+- The dashboard shows each tier's circuit breaker under the page title, from `GET /health`: not skipped (breaker closed; `/health` never contacts a tier, so this is not a reachability check), skipped (breaker open), or one request tries it again (half open). It shows nothing in demo mode or for a router without `/health`, rather than a state no router reported.
+
 ## [1.4.0] - 2026-12-21
 
 A request id on every reply, `GET /health`, piped input for `ask`, and client recipes.
