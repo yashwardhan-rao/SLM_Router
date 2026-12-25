@@ -4,6 +4,9 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Added
+- `answer_check = "log"` under `[routing]` (off by default) asks the local model, after it has answered, whether its answer is right, and logs the result as `check_score`, 0 to 1, higher meaning more likely wrong. Routing, requests and replies do not change; it is there to show how often local answers fall short on your own traffic. Only single-message chat requests without a system prompt, tools or images are checked. While it is on, log lines are schema version 2 (version 1 plus `check_score`), which `stats` and `report` from 1.6.0 and earlier skip.
+
 ## [1.6.0] - 2026-12-25
 
 Errors that match OpenAI for unknown models and roles, a `status` that scripts can test, and a `setup` that takes the port.

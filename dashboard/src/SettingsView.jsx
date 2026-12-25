@@ -6,7 +6,7 @@ import version from "./version.js";
 import { POLL_MS } from "./useRequests.js";
 
 const FIELDS = [
-  ["v",                 "Schema version (always 1)"],
+  ["v",                 "Schema version (2 when answer_check is on, else 1)"],
   ["ts",                "Unix time in milliseconds"],
   ["request_id",        "Unique request identifier"],
   ["session_id",        "Session for pinning"],
@@ -27,6 +27,7 @@ const FIELDS = [
   ["tokens_estimated",  "true if count is estimated"],
   ["saved_usd",         "Estimate: local tokens at the top tier's price"],
   ["classifier_score",  "Rule 5 ML score (null if not run)"],
+  ["check_score",       "Version 2 only: chance the local answer is wrong, by the model's own check (null if not checked)"],
 ];
 
 // In the order the router applies them: routing::decide, then failover when the tier fails.

@@ -1,4 +1,5 @@
-//! The v1 log schema is frozen for 1.0.0: any added, removed or renamed field fails here.
+//! The v1 log schema is frozen for 1.0.0: any added, removed or renamed field fails here. Version 2
+//! (`routing.answer_check = "log"`) is the same fields plus `check_score`.
 
 mod common;
 use common::*;
@@ -73,4 +74,19 @@ async fn an_error_line_carries_the_same_fields() {
     let lines = log_lines(&r.dir.log());
     assert_eq!(keys(&lines[0]), want());
     assert_eq!(lines[0]["outcome"], "upstream_error");
+}
+
+#[tokio::test]
+async fn a_version_2_line_adds_only_check_score() {
+    let r = rig(Mode::Ok, Mode::Ok, |c| {
+        c.routing.answer_check = slm_router::routing::AnswerCheck::Log;
+    })
+    .await;
+    post_chat(&r.base, &user("hi"), &[]).await;
+    let l = &log_lines_wait(&r.dir.log(), 1).await[0];
+    let mut fields = want();
+    fields.push("check_score".into());
+    fields.sort();
+    assert_eq!(keys(l), fields);
+    assert_eq!(l["v"], 2);
 }

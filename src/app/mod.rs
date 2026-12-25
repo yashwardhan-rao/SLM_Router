@@ -2,6 +2,7 @@
 
 mod api;
 mod chat;
+mod check;
 mod defaults;
 mod dispatch;
 mod guard;
@@ -46,6 +47,8 @@ pub struct AppState {
     /// The opt-in prompts file (`log.prompts_path`).
     pub prompts: Option<Logger>,
     pub seq: AtomicU64,
+    /// Cloned by every request in progress; see `check::Turn`.
+    pub busy: Arc<()>,
     /// The tiers, cheapest first; `cfg.routing.tiers` holds the matching specs.
     pub ladder: Vec<TierCfg>,
     /// One per tier, same order as `ladder`.
@@ -65,6 +68,7 @@ pub fn router(mut cfg: Config) -> Router {
         logger: Logger::new(&cfg.log.path),
         prompts: cfg.log.prompts_path.as_deref().map(Logger::private),
         seq: AtomicU64::new(0),
+        busy: Arc::new(()),
         breakers: ladder
             .iter()
             .map(|t| {

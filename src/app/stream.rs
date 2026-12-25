@@ -2,6 +2,7 @@
 
 use super::{
     AppState,
+    check::Turn,
     sse::SseScan,
     telemetry::{route_headers, saved_usd},
 };
@@ -48,6 +49,7 @@ pub fn relay(
     est_prompt: usize,
     api: Api,
     hide_usage: bool,
+    turn: Turn,
 ) -> Response {
     let (status, ctype) = (head.status, head.content_type.clone());
     let mut route = axum::http::HeaderMap::new();
@@ -75,7 +77,7 @@ pub fn relay(
         ) = (p, c, est);
         rec.saved_usd = saved_usd(&s.ladder, tier, p, c);
         rec.total_ms = started.elapsed().as_millis() as u64;
-        s.logger.write(&rec);
+        turn.log(&s, rec, tier, || scan.answer());
     });
     let mut resp = Response::new(Body::from_stream(ReceiverStream::new(rx)));
     *resp.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::OK);

@@ -459,6 +459,7 @@ One run of `python scripts/bench.py --skip-complex` against a release build (`se
 | `routing.detect_personal_data` | `false` | Also keep an auto-routed request that holds an email address or a phone number on local tiers (since 1.2.0). Addresses at `example.com`, timestamps, IP addresses, dates and same-width number lists such as `1024 2048 4096` do not count. A list shaped like a phone number, such as `256 512 1024`, still does. Since 1.5.0 payment card numbers count too (13 to 19 digits that pass the Luhn check). National ID numbers such as US SSNs, IBANs, street addresses, names, and a 10-digit phone number written without separators (it reads as a timestamp) are not detected. |
 | `routing.private_cues` | `[]` | Words that keep an auto-routed request on local tiers, matched like the cues. |
 | `routing.context_turns` | `0` | Rule 5 also scores this many earlier user messages, each on its own, so a follow-up like "why?" in a hard conversation stays hard without a session pin (since 1.2.0). The logged `classifier_score` is the highest score among them. |
+| `routing.answer_check` | `off` | `log` asks the local model, after it has answered, whether its answer is right, and logs the result as `check_score`; see [Checking local answers](#checking-local-answers). |
 | `pricing.input_per_mtok`, `pricing.output_per_mtok` | unset (example: 0.15, 0.60 for Groq) | Cloud prices for `saved_usd`; without them it is `null`. |
 | `session.ttl_secs`, `session.max_pins` | 300, 10000 | Pin idle TTL (match `OLLAMA_KEEP_ALIVE`) and LRU bound. |
 | `log.prompts_path` | unset (off) | Save each request's last user message here for `slm-router label`; see [Labelling as you go](#configuration-and-cli). Never requests holding a secret or private cue. |
@@ -503,6 +504,12 @@ strict (keep all)           0.945      100.0%        41.1%     80.1%
 ```
 
 Paste the value into `[routing]`; the config is never rewritten. Build the file from prompts you actually send, labelling each by whether your local model's answer was good enough. Retraining the model itself still uses the Python pipeline below.
+
+<a id="checking-local-answers"></a>**Checking local answers.** With `answer_check = "log"` under `[routing]`, the router asks the local model, once it has answered, whether that answer is correct and complete, and logs `check_score`: the model's own probability, 0 to 1, that it is not. It only measures: routing, the client's request and the reply stay the same, and streams are covered. (One side effect on timing is under Cost.) The check goes to the tier that answered, never to the cloud. In our test `qwen3.5:4b` ranked a wrong answer above a right one 77% of the time (200 everyday prompts, 46 answered wrongly; 95% interval 69% to 84%), so read the score as a hint, not a verdict. `llama3.2:1b` could not judge its own answers at all (50% is guessing; it scored 49% to 56%).
+
+- Checked: `/v1/chat/completions` requests with a single user message, answered by a local tier, that ended by themselves. Not checked (`check_score` is `null`): follow-ups, requests with a system prompt, tools, images, a JSON schema or `n` above 1, cut-off answers, `/v1/responses`, checks over about 1,000 tokens, and anything that finishes while another request or check is running. Many chat apps send a system prompt, so theirs are never checked.
+- Cost: the model reads the question and answer again, about 3 s on 4 threads of a desktop CPU, more on a basic laptop. If you send another request meanwhile, it can wait for the check, and that wait counts toward its own `first_byte_timeout_ms`: a slow local answer sent then can time out and go to the cloud, and counts as a failure for the circuit breaker. The log line is written after the check, so `slm-router stop` or `restart` on Windows, which ends the router at once, loses the line of an answer still being checked. A failed check is only a missing score.
+- The log lines are version 2: version 1 plus `check_score`. `stats` and `report` from before this release skip them.
 
 **Labelling as you go (since 1.2.0).** The request log holds metadata only, so it cannot supply prompts. To collect them, answer yes when setup asks, or set `prompts_path` under `[log]` (setup leaves a commented line for it) and run `slm-router restart`. It then saves each request's last user message there. It never saves requests that hold a secret or a private cue, requests no tier answered, or prompts longer than `complex_prompt_tokens`. Personal data the checks do not catch (addresses and ID numbers, and email addresses, phone numbers or card numbers unless `detect_personal_data` is on) is saved like any other prompt. When an answer is not good enough, run `slm-router label cloud`; when an answer the cloud gave would have been fine locally, run `slm-router label local`. Both label the newest saved prompt, or the one given with `--id`, and print it so you can check it is yours. The labels go to `slm-router.labels.jsonl` beside the config, which `slm-router calibrate` reads when you give no `--labels`.
 
@@ -582,7 +589,7 @@ src/
   schema.rs, errors.rs   request types and OpenAI-style errors
   routing/               pure decide(): tier ladder, policy, rules, complexity cues, classifier
   session/               in-memory pin table with TTL and LRU eviction
-  app/                   axum handlers: chat, responses, dispatch (route, pin, relay), target (upstream calls and failover), SSE relay, log guard, telemetry
+  app/                   axum handlers: chat, responses, dispatch (route, pin, relay), target (upstream calls and failover), check (the answer check), SSE relay, log guard, telemetry
   upstream.rs, circuit.rs  per-tier upstream HTTP clients and circuit breakers
   warmup.rs              serve --warmup, and its warning when a cold load outlasts first_byte_timeout_ms
   tokens.rs              symbol-density token estimate

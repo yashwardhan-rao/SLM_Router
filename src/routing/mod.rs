@@ -10,7 +10,7 @@ mod ladder;
 #[cfg(test)]
 mod tests;
 
-pub use complexity::RoutingConfig;
+pub use complexity::{AnswerCheck, RoutingConfig};
 pub use ladder::{TierSpec, next_up};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

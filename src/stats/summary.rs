@@ -9,7 +9,8 @@ use std::time::Duration;
 /// The log fields stats reads; extra fields in a line are ignored.
 #[derive(Deserialize)]
 struct Rec {
-    /// Log schema version; absent in hand-written lines, which are read as version 1.
+    /// Log schema version; absent in hand-written lines, which are read as version 1. Version 2
+    /// only adds `check_score`.
     #[serde(default = "one")]
     v: u8,
     ts: u64,
@@ -136,7 +137,7 @@ pub fn summarize(log: impl BufRead, now_ms: u64, since: Option<Duration>) -> Sum
             continue;
         }
         match serde_json::from_slice::<Rec>(&line) {
-            Ok(r) if r.v != 1 => skipped += 1,
+            Ok(r) if !matches!(r.v, 1 | 2) => skipped += 1,
             Ok(r) if r.ts >= cutoff => recs.push(r),
             Ok(_) => {}
             Err(_) => skipped += 1,

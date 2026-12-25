@@ -2,6 +2,7 @@
 
 use super::super::{
     AppState,
+    check::{self, Turn},
     guard::Guard,
     telemetry::{route_headers, saved_usd, usage},
 };
@@ -10,6 +11,7 @@ use axum::{
     http::{HeaderValue, StatusCode, header::CONTENT_TYPE},
     response::{IntoResponse, Response},
 };
+use std::sync::Arc;
 
 /// Status, body and the allowlisted headers as the upstream sent them.
 fn relay(mut r: Reply) -> Response {
@@ -22,8 +24,9 @@ fn relay(mut r: Reply) -> Response {
 
 /// Logs a full (non-stream) reply of tier `tier`, then relays it.
 pub(super) fn full(
-    s: &AppState,
+    s: &Arc<AppState>,
     mut rec: Guard,
+    turn: Turn,
     tier: usize,
     mut reply: Reply,
     est_prompt: usize,
@@ -46,7 +49,7 @@ pub(super) fn full(
     ) = (p, c, est);
     rec.saved_usd = saved_usd(&s.ladder, tier, p, c);
     route_headers(&mut reply.headers, &rec);
-    rec.log();
+    turn.log(s, rec.finish(), tier, || check::answer(&reply.body));
     relay(reply)
 }
 

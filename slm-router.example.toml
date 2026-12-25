@@ -174,6 +174,14 @@ cue_min_chars = 0
 # also scores the N user messages before it, each on its own, and calls the request hard if
 # any of them is. 0 (the default) scores the last message only.
 context_turns = 0
+# "log": after a local tier has answered, ask the same model whether its answer is right, and add the
+# result to the log as check_score (0 to 1, higher means more likely wrong). Routing, the request and
+# the reply do not change. Log lines are then version 2, and one waits for its check to be written.
+# Only single-message chat requests (no system prompt, tools or images) whose answer ended by itself
+# are checked, up to about 1000 tokens in all, and only when nothing else is running. Each check
+# makes the model read the question and answer again: about 3 s on 4 desktop CPU threads. A request
+# sent meanwhile can wait for it, and the wait counts toward first_byte_timeout_ms. Default: "off".
+answer_check = "off"
 # reasoning_cues = ["prove", "show that", "derive", "justify", "step by step", "analyze", "refactor", "trade off"]
 # hint_cues = ["bug", "debug", "fix", "compile", "race condition", "deadlock", "design", "why", "compare"]
 

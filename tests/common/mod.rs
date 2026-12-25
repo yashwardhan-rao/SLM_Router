@@ -1,4 +1,5 @@
 #![allow(dead_code)]
+mod checked;
 mod fake;
 mod fake_more;
 mod fake_ollama;
@@ -6,6 +7,8 @@ mod spend;
 mod stats;
 mod stream;
 mod tiers;
+#[allow(unused_imports)] // only the answer-check test binary uses these helpers
+pub use checked::*;
 pub use fake::*;
 #[allow(unused_imports)] // only the setup test binary uses these helpers
 pub use fake_ollama::*;

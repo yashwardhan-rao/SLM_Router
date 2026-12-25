@@ -26,11 +26,15 @@ impl Guard {
     }
 
     /// Write the finished record now.
-    pub fn log(mut self) {
-        if let Some(mut rec) = self.rec.take() {
-            rec.total_ms = self.started.elapsed().as_millis() as u64;
-            self.s.logger.write(&rec);
-        }
+    pub fn log(self) {
+        let s = self.s.clone();
+        s.logger.write(&self.finish());
+    }
+
+    /// The finished record, for a caller that writes it later.
+    pub fn finish(mut self) -> Record {
+        self.total_ms = self.started.elapsed().as_millis() as u64;
+        self.into_record()
     }
 
     /// Hand the record to the stream relay, which logs it when the stream ends.
