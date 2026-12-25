@@ -149,6 +149,10 @@ pub enum Command {
         /// Replace an existing config without asking.
         #[arg(long)]
         force: bool,
+        /// The address to serve on, such as 127.0.0.1:8090. Default: the current config's, else
+        /// the first free port from 8080.
+        #[arg(long)]
+        bind: Option<String>,
     },
     /// Write the documented example config to start from.
     Init {

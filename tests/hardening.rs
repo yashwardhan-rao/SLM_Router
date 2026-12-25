@@ -169,3 +169,27 @@ async fn an_upstream_redirect_is_relayed_never_followed() {
         "the prompt must not follow a redirect"
     );
 }
+
+#[tokio::test]
+async fn an_unknown_message_role_is_a_400_before_any_tier_is_called() {
+    let r = rig(Mode::Ok, Mode::Ok, |_| {}).await;
+    let mut req = user("hi");
+    req["messages"][0]["role"] = json!("wizard");
+    let (status, body) = post_chat(&r.base, &req, &[]).await;
+    assert_eq!(
+        (status, body["error"]["code"].as_str()),
+        (400, Some("invalid_value"))
+    );
+    assert_eq!(r.local.count() + r.cloud.count(), 0);
+    for role in [
+        "system",
+        "developer",
+        "user",
+        "assistant",
+        "tool",
+        "function",
+    ] {
+        req["messages"][0]["role"] = json!(role);
+        assert_eq!(post_chat(&r.base, &req, &[]).await.0, 200, "{role}");
+    }
+}

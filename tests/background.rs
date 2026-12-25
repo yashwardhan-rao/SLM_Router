@@ -104,7 +104,13 @@ async fn start_status_ask_and_stop_run_the_router_in_the_background() {
 
     let stopped = said(&run(cmd("stop")).await);
     assert!(stopped.contains("Stopped the router"), "{stopped}");
-    assert!(said(&run(cmd("status")).await).contains("Not running"));
+    let gone = run(cmd("status")).await;
+    assert!(said(&gone).contains("Not running"), "{}", said(&gone));
+    assert_eq!(
+        gone.status.code(),
+        Some(3),
+        "scripts test for not running with exit 3"
+    );
     assert!(said(&run(cmd("stop")).await).contains("not running"));
 }
 

@@ -59,5 +59,10 @@ pub fn route_error(e: RouteError) -> ApiError {
             "no tier is configured for the requested model; GET /v1/models lists the ones that are"
         }
     };
-    ApiError::bad_request(msg).code(e.code())
+    // OpenAI answers an unknown model with 404 `model_not_found`; the other route errors are 400s.
+    let status = match e {
+        RouteError::NoSuchTier => StatusCode::NOT_FOUND,
+        _ => StatusCode::BAD_REQUEST,
+    };
+    ApiError::new(status, "invalid_request_error", msg).code(e.code())
 }

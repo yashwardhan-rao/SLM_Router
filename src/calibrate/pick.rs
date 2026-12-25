@@ -44,7 +44,7 @@ impl Metrics {
 }
 
 fn ratio(n: usize, d: usize) -> Option<f64> {
-    (d > 0).then(|| n as f64 / d as f64)
+    (d > 0).then_some(n as f64 / d as f64)
 }
 
 /// What the suggested threshold optimises.

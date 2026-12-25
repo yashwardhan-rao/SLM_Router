@@ -157,7 +157,7 @@ What it does:
 2. Lists your installed models, or helps you download one, and you choose the one that answers locally.
 3. Measures that model on your machine: how long it takes to load, how much of it fits in GPU memory, and how fast it answers. If the model will feel slow, it says so and offers to pick another.
 4. Optionally adds a cloud model for hard questions: Groq, OpenAI, or any OpenAI-compatible provider. You paste the key once, and setup checks it with the provider. Press Enter to skip this and keep everything on your machine. With a cloud model, it also asks whether to save your prompts (default no), so you can mark the local answers that fall short with `slm-router label cloud`.
-5. Sets the timeouts from those measurements, and picks a free port: 8080, or the next free one if another program has 8080.
+5. Sets the timeouts from those measurements, and picks a free port: 8080, or the next free one if another program has 8080. To choose it yourself, run `slm-router setup --bind 127.0.0.1:8090` (since 1.6.0).
 6. Writes the config to your user config folder, where every command finds it from any directory: `%APPDATA%\slm-router\slm-router.toml` on Windows, `~/.config/slm-router/slm-router.toml` elsewhere. A cloud key goes in a `.env` file next to it, so there is no environment variable to set.
 7. Offers to start the router now. Press Enter and it starts in the background, warms up the model and asks it one test question, so you see it work. Your prompt comes back, and the router keeps running until `slm-router stop`.
 8. Offers to start it automatically every time you log in (default no).
@@ -471,7 +471,7 @@ slm-router serve [--config FILE] [--bind ADDR] [--warmup]   # run the proxy in t
 slm-router start [--config FILE] [--at-login]               # run it in the background (and at every login)
 slm-router stop [--config FILE] [--at-login]                # stop it (and stop starting it at login)
 slm-router restart [--config FILE]                          # stop it and start it again, e.g. after a config edit
-slm-router status [--config FILE]                           # is it running, and does it start at login
+slm-router status [--config FILE]                           # is it running (exit 3 if not), and does it start at login
 slm-router ask [TEXT] [--model auto|local|cloud|TIER] [--session ID] [--url URL]
                                                             # one question, plus any piped text; answers even with no router running
 slm-router stats [--config FILE] [--since 24h] [--watch [SECS]]
@@ -508,7 +508,7 @@ Paste the value into `[routing]`; the config is never rewritten. Build the file 
 
 **Request headers:** `X-Session-Id` (explicit session for pinning), `X-Router-Policy` (narrow an `auto` config for one request; naming the other policy under `local-only` or `cloud-only` is a 400 `policy_conflict`), `Authorization: Bearer $ROUTER_API_KEY` (when set). The client's `Authorization` header is never forwarded upstream.
 
-**Endpoints:** `POST /v1/chat/completions`, `POST /v1/responses` (streaming and non-streaming), `GET /v1/models` (lists `slm-router/auto`, the `slm-router/local` and `slm-router/cloud` aliases that resolve, and every tier name). Any other path is a 404 `unknown_url`, and a wrong method a 405 `method_not_allowed`, both with an OpenAI error body. A missing or wrong bearer token is a 401 `invalid_api_key`. Ollama ignores `n` and returns one choice, so `n` > 1 works only on a cloud tier. The router speaks to servers and CLIs, not browsers: it sends no CORS headers, so a web page cannot call it directly.
+**Endpoints:** `POST /v1/chat/completions`, `POST /v1/responses` (streaming and non-streaming), `GET /v1/models` (lists `slm-router/auto`, the `slm-router/local` and `slm-router/cloud` aliases that resolve, and every tier name). Any other path is a 404 `unknown_url`, and a wrong method a 405 `method_not_allowed`, both with an OpenAI error body. A missing or wrong bearer token is a 401 `invalid_api_key`, and a chat message whose role is not `system`, `developer`, `user`, `assistant`, `tool` or `function` is a 400 `invalid_value` (since 1.6.0; it used to be forwarded). Ollama ignores `n` and returns one choice, so `n` > 1 works only on a cloud tier. The router speaks to servers and CLIs, not browsers: it sends no CORS headers, so a web page cannot call it directly.
 
 ### `/v1/responses` details
 
