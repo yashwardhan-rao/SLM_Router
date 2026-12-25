@@ -2,9 +2,9 @@
 
 **Goal.** Fewer hard questions answered badly by the local model, on a basic laptop: CPU only, 8–16 GB of RAM.
 
-**Recommendation.** Stop trying to guess difficulty from the question alone. Let the local model answer, then ask the *same* model whether that answer is correct, and send the request to the cloud when it doubts itself. In our tests qwen3.5:4b separated its own right and wrong answers at AUC 0.89 on exam questions and 0.83 on maths. No method that reads only the question passed 0.60 on our everyday prompts. The check needs no new model, no download and no new dependency.
+**Recommendation.** Stop trying to guess difficulty from the question alone. Let the local model answer, then check the *answer*, and send the request to the cloud when the check doubts it. When qwen3.5:4b checked its own complete answers it scored AUC 0.78 on exam questions and 0.83 on maths. Its token confidence did about as well (0.83 and 0.79). Neither needs a new model, a download or a dependency.
 
-**Not proven yet.** The self-check has not been tested on everyday chat answers written by qwen3.5:4b. That test comes before the router acts on it (step 0 below).
+**Not proven yet.** Neither signal has been tested on everyday chat answers written by qwen3.5:4b. That test comes before the router acts on one (step 0 below).
 
 AUC is the chance that a wrong answer gets a higher "this is wrong" score than a right one: 0.50 is a coin flip, 1.00 is perfect.
 
@@ -31,9 +31,9 @@ Published numbers use different tasks and metrics, so compare them only loosely.
 | Item response theory, Elo | Score questions by who gets them right | Tiny | Needs about 100 people, or many models, per question ([8], [9]) | No: every prompt is new |
 | School-style scales (Bloom, Webb), exam-difficulty contests | People or a model rate the thinking level | Varies | The best BEA 2024 entry beat "guess the average" by about 4% ([10]) | No |
 | Hidden-state probes | Read the model's internal activations | Tiny | 0.75–0.78 on 1B/3B maths ([11]) | We found no way to reach them through Ollama |
-| **Token confidence of the answer** | Average probability of the words it wrote | About 0 | Ours: 0.57 to 0.83. Published: 0.63–0.73 ([11]) | Backup signal |
+| **Token confidence of the answer** | Average probability of the words it wrote | About 0 | Ours: 0.57 to 0.83. Published: 0.63–0.73 ([11]) | About as good as the check; test both |
 | Ask several times and compare | Disagreement means doubt | 2–10 extra answers | 0.75–0.79 with 5 samples ([12]) | Too slow on a CPU |
-| **Check the answer** (cascade; compare FrugalGPT [13], AutoMix [14]) | Answer first, then "is this correct?" | About 3 s after a 10 s answer | Ours: 0.78–0.89, same model | **Recommended** |
+| **Check the answer** (cascade; compare FrugalGPT [13], AutoMix [14]) | Answer first, then "is this correct?" | About 3 s after a 10 s answer | Ours: 0.78–0.89 for qwen3.5:4b checking itself; 0.49–0.56 for llama3.2:1b | **Recommended**, with a 4B model |
 | Bandits (learn from feedback) | Try a model, learn from the reward | Tiny | Studies use thousands of queries ([15]) | One user has too few |
 
 ## What we measured
@@ -61,21 +61,25 @@ The method learns the traffic it is trained on and does not carry over. Within O
 | **qwen3.5:4b** | **itself** | **not tested** | **0.83 (0.70–0.94)** | **0.89 (0.84–0.93)** |
 | qwen3.5:4b | phi4-mini | – | 0.67 | 0.69 |
 
-- 46 of the 200 MMLU-Pro answers hit our 1,500-token limit and nearly all count as wrong, which flatters the 0.89. Without them the self-check scores **0.78 (0.69–0.87)**.
+- **Read the 0.89 as 0.78.** 44 of the 82 wrong MMLU-Pro answers were simply cut off at our 1,500-token limit, which `finish_reason: "length"` reveals for free. Without cut-off answers the self-check scores **0.78 (0.69–0.87)**.
 - A 1B model cannot check itself. A checker from another family was worse than self-checking.
 - GSM8K had only 15 wrong answers, so its interval is wide.
 
-### 3. Token confidence is a free backup
+### 3. Token confidence is about as good, and free
 
 | Signal, qwen3.5:4b's answers | MMLU-Pro | MMLU-Pro, uncut | GSM8K |
 | :--- | ---: | ---: | ---: |
 | First 32 tokens | 0.62 | 0.71 | 0.69 |
 | Whole answer | 0.70 | 0.83 | 0.79 |
+| Least confident 10% of tokens | 0.71 | 0.84 | 0.78 |
+| Self-check, for comparison | 0.89 | 0.78 | 0.83 |
 | Answer length (control) | 0.73 | 0.44 | 0.63 |
+
+The intervals overlap, so this data does not show that either one is better.
 
 On llama3.2:1b's Dolly answers the first 32 tokens scored 0.62 and the whole answer 0.57: both miss the mark. Holding back the start of a stream is therefore not a reliable way to decide early.
 
-### 4. What a cut-off does (qwen3.5:4b checking itself)
+### 4. What a cut-off does
 
 | Cut-off on P("NO") | Set | Sent to the cloud | Wrong answers caught | Right answers sent up | Wrong among answers kept local |
 | ---: | :--- | ---: | ---: | ---: | ---: |
@@ -88,7 +92,16 @@ On llama3.2:1b's Dolly answers the first 32 tokens scored 0.62 and the whole ans
 | 0.2 | GSM8K | 21 of 100 | 10 of 15 | 11 of 85 | 6% |
 | 0.5 | GSM8K | 9 of 100 | 6 of 15 | 3 of 85 | 10% |
 
-These cut-offs were read off the same data, so expect a little less on new prompts.
+In the table above, qwen3.5:4b checks itself. Everyday prompts, where llama3.2:1b answers and qwen3.5:4b checks:
+
+| Cut-off | Sent to the cloud | Wrong answers caught | Right answers sent up | Wrong among answers kept local |
+| ---: | ---: | ---: | ---: | ---: |
+| none (today) | 0 of 368 | 0 of 142 | 0 of 226 | 39% |
+| 0.2 | 266 of 368 | 134 of 142 | 132 of 226 | 8% |
+| 0.5 | 195 of 368 | 114 of 142 | 81 of 226 | 16% |
+| 0.8 | 131 of 368 | 98 of 142 | 33 of 226 | 19% |
+
+**A cut-off does not carry over between kinds of prompt.** At 0.5 the check sends up 4% of the right exam answers but 36% of the right everyday ones. The cut-offs were also read off the same data they are scored on.
 
 ### 5. Time without a GPU
 
@@ -102,13 +115,13 @@ These cut-offs were read off the same data, so expect a little less on new promp
 | Judges the question before answering | 1.2–1.4 s |
 | nomic-embed-text embeds the question | 25 ms p50, 43 ms p95 |
 
-The check adds about 30% to a 150-token answer, and grows with the length of the answer. The earlier write-up's 20 ms and 128 ms came from a GPU. Two 4B models loaded at once took about 12.5 GB of RAM here, so on 8–16 GB the checker has to be the model that answered.
+The check adds about 30% to a 150-token answer when the prompt is short, as these were (17–34 tokens). It re-reads the prompt as well as the answer, at very roughly 75 tokens a second here, so a 2,000-token prompt could add 25 s or more. It needs a size cap. The earlier write-up's 20 ms and 128 ms came from a GPU.
 
 ## Integration plan
 
 `decide()` stays pure and unchanged. The check is a second stage, after a local tier answers and before the client sees anything.
 
-**Step 0. Test it on everyday prompts (no router change).** Have qwen3.5:4b answer the 400 Dolly prompts and grade them with `outcome_bench`, preferably with a judge from another family than the cloud tier. Go on only if the self-check reaches AUC 0.65 with its interval above 0.50.
+**Step 0. Test it on everyday prompts (no router change).** Have qwen3.5:4b answer the 400 Dolly prompts and grade them with `outcome_bench`, preferably with a judge from another family than the cloud tier. Compare the self-check, whole-answer token confidence and `finish_reason`. Go on only if a signal reaches AUC 0.65 with its interval above 0.50. If token confidence wins clearly, the plan changes: it is free, but needs `logprobs` added to the client's request and stripped from the reply, which bends the byte-for-byte rule. At a tie, prefer the self-check because it touches neither.
 
 **Step 1. `answer_check = "log"`, off by default.** After a local answer has been delivered, run the check in the background and log `check_score`. Nothing the user sees changes, and it covers streaming. The next request may wait about 3 s behind a running check, so skip the check when another request is in flight.
 
@@ -119,22 +132,23 @@ The check adds about 30% to a 150-token answer, and grows with the length of the
 **Step 2. `answer_check = "escalate"`, for non-streamed replies.** In `src/app/dispatch.rs`, after `call_up` returns and before the session is pinned: if the reply is a 200 from a local tier and the score is over the threshold, call `next_up` and relay the higher tier's reply, logged with a new reason `answer_check`.
 
 - **Privacy.** Only when `next_up` allows it. It takes the narrowed policy, so `local-only` and private or secret requests never reach a cloud tier. Forced requests must be excluded explicitly, as `call_up` does.
-- **Skip** replies with tool calls, images in the request, empty content, `/v1/responses`, and answers cut off by the client's own `max_tokens`: the cloud would be cut off too.
+- **Single-turn requests only, at first.** Every test here was one question and one answer. A follow-up such as "why?" cannot be judged without its history, and checking with history is untested.
+- **Skip** replies with tool calls, images in the request, empty content, `/v1/responses`, and answers cut off by the client's own `max_tokens`: the cloud would be cut off too. Also skip when prompt plus answer is over a size cap (say 1,000 tokens) or would not fit the tier's context, because a truncated check means nothing.
 - **Fail safe.** If the check errors, times out, or says neither YES nor NO, relay the local answer. If the cloud call then fails, relay the local answer as well.
 - **Bytes stay untouched.** The check is a separate request, so neither the client's request nor the relayed reply changes. Asking for `logprobs` on the client's own request would change both, which is another reason to prefer the self-check.
 - **Pins.** An escalated turn pins the session to the cloud, like any hard turn.
 - **Streaming** cannot be taken back once bytes are sent. Streams stay log-only; buffering the whole answer first would be a separate opt-in.
 - **Thinking off.** Send `reasoning_effort: "none"` and `max_tokens: 1`, as tested.
 
-**Step 3. Tune the cut-off on your own labels.** `label` and `calibrate` already exist. Teach `calibrate` to pick `answer_check_threshold` the way it picks `classifier_threshold`. Start at 0.2 if accuracy matters most, 0.5 to save cloud calls.
+**Step 3. Tune the cut-off on your own labels.** `label` and `calibrate` already exist. Teach `calibrate` to pick `answer_check_threshold` the way it picks `classifier_threshold`. Ship no default cut-off until step 0 or step 1 has scores on everyday prompts (see section 4).
 
-**Step 4, optional. Retrain Rule 5 on your own traffic.** Once step 1 has scored a few hundred of your prompts, those scores can serve as labels. Swap in the retrained weights only if they beat the shipped ones on held-out prompts of yours. This is the only route to a 30 µs decision before the answer.
+**Step 4, optional. Retrain Rule 5 on your own traffic.** Once step 1 has scored a few hundred of your prompts, those scores can serve as noisy training labels, though only for prompts that stayed local. Swap in the retrained weights only if they beat the shipped ones on held-out prompts that you, not the check, have labelled. This is the only route to a 30 µs decision before the answer.
 
-**Not worth building:** a bigger embedding model, a trained router model, a ready-made complexity classifier, sampling several answers, a second checker model.
+**Not worth building:** a bigger embedding model, a trained router model, a ready-made complexity classifier, sampling several answers, a second checker model (phi4-mini was worse than self-checking and is one more model to load).
 
 ## Limits
 
-- The self-check was tested on exam and maths questions only, with one model. Exams have clear answers; "write me an email" does not.
+- The self-check was tested on single exam and maths questions only, with one model that passed. Exams have clear answers; "write me an email" does not.
 - "Wrong locally" is not "right in the cloud". We did not measure how often the cloud tier fixes an escalated answer.
 - SPROUT states no licence. It was used for this experiment only; neither its data nor weights trained on it are in this repo.
 - Paper figures were collected by research agents reading the sources, some from abstracts or charts and several from recent preprints. Check the original before quoting one.
