@@ -18,7 +18,7 @@ fn fixture() -> String {
         .to_string(),
     );
     // A future schema version is skipped, never misread.
-    l.push(json!({"v": 2, "ts": 50, "target": "local"}).to_string());
+    l.push(json!({"v": 3, "ts": 50, "target": "local"}).to_string());
     l.join("\n") + "\n"
 }
 

@@ -2,6 +2,7 @@
 
 use super::{
     AppState,
+    check::Turn,
     guard::Guard,
     policy::{effective_policy, route_error, unsupported},
     stream,
@@ -11,7 +12,10 @@ use super::{
 use crate::{
     errors::ApiError,
     logging::Outcome,
-    routing::{Features, Forced, Policy, Reason, RouteError, classifier_score, decide, narrowed},
+    routing::{
+        AnswerCheck, Features, Forced, Policy, Reason, RouteError, classifier_score, decide,
+        narrowed,
+    },
     session::SessionSource,
     upstream::{Api, Opened},
 };
@@ -80,6 +84,7 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
     let decision = decide(&feats, &s.cfg.routing, policy, s.pins.get(&sid)).map_err(route_error)?;
 
     let seq = s.seq.fetch_add(1, Ordering::Relaxed);
+    let turn = Turn::new(&s, api, &body, feats.needs_capabilities);
     let mut rec = Guard::new(
         s.clone(),
         new_record(seq, sid.clone(), source, policy),
@@ -90,6 +95,9 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
     rec.reason = decision.reason;
     rec.pinned = decision.reason == Reason::Pinned;
     rec.stream = body["stream"] == true;
+    if s.cfg.routing.answer_check == AnswerCheck::Log {
+        (rec.v, rec.check_score) = (2, Some(None));
+    }
     // shortcut: auto requests score the classifier twice (here and in `decide`, ~30 µs each);
     // carry the score in `Decision` if routing latency ever matters.
     rec.classifier_score =
@@ -141,7 +149,7 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
         save_prompt(&s, &rec, &feats);
     }
     match result {
-        Ok(Opened::Full(reply)) => Ok(full(&s, rec, tier, reply, feats.est_prompt_tokens)),
+        Ok(Opened::Full(reply)) => Ok(full(&s, rec, turn, tier, reply, feats.est_prompt_tokens)),
         // The relay task owns the record and logs it when the stream ends.
         Ok(Opened::Stream(head)) => Ok(stream::relay(
             s,
@@ -152,6 +160,7 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
             feats.est_prompt_tokens,
             api,
             hide_usage,
+            turn,
         )),
         Err(e) => {
             rec.status = 502;

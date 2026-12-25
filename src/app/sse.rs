@@ -4,12 +4,17 @@ use serde_json::Value;
 
 /// Lines longer than this are not SSE we care about; drop them instead of buffering forever.
 const MAX_LINE: usize = 1 << 20;
+/// Longer answers are not kept: they are over the answer check's size limit anyway.
+const MAX_ANSWER: usize = 16 << 10;
 
 #[derive(Default)]
 pub struct SseScan {
     buf: Vec<u8>,
     usage: Option<(u64, u64)>,
     out_chars: usize,
+    text: String,
+    /// The model ended the answer itself (`finish_reason: "stop"`).
+    stopped: bool,
     /// Drop the usage-only chunk (and its blank line) from what is forwarded.
     hide_usage: bool,
     skip_blank: bool,
@@ -90,8 +95,18 @@ impl SseScan {
         };
         if let Some(t) = delta {
             self.out_chars += t.chars().count();
+            if self.text.len() + t.len() <= MAX_ANSWER {
+                self.text.push_str(t);
+            }
         }
+        self.stopped |= v["choices"][0]["finish_reason"] == "stop";
         v["choices"].as_array().is_some_and(Vec::is_empty) && v["usage"].is_object()
+    }
+
+    /// The whole chat answer; None when it was cut off or was too long to keep.
+    pub fn answer(self) -> Option<String> {
+        let whole = self.text.chars().count() == self.out_chars;
+        (self.stopped && whole).then_some(self.text)
     }
 
     /// (prompt, completion, estimated): the upstream's usage event, else chars / 4.

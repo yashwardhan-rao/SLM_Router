@@ -4,6 +4,16 @@ use serde::Deserialize;
 
 use super::{Reason, classifier};
 
+/// Whether a local answer is checked by the model that gave it, after it has been delivered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AnswerCheck {
+    #[default]
+    Off,
+    /// Log the result as `check_score`; routing does not change.
+    Log,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct RoutingConfig {
@@ -28,6 +38,7 @@ pub struct RoutingConfig {
     pub detect_personal_data: bool,
     /// Earlier user messages rule 5 also scores, newest first; 0 scores only the last one.
     pub context_turns: usize,
+    pub answer_check: AnswerCheck,
     /// The ladder from `[[tier]]`, filled in by the config loader; empty means the legacy form.
     #[serde(skip)]
     pub tiers: Vec<super::TierSpec>,
@@ -66,6 +77,7 @@ impl Default for RoutingConfig {
             private_cues: Vec::new(),
             detect_personal_data: false,
             context_turns: 0,
+            answer_check: AnswerCheck::Off,
             tiers: Vec::new(),
         }
     }

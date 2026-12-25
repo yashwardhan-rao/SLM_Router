@@ -103,6 +103,7 @@ pub fn new_record(seq: u64, session_id: String, source: SessionSource, policy: P
         tokens_estimated: false,
         saved_usd: None,
         classifier_score: None,
+        check_score: None,
     }
 }
 

@@ -11,6 +11,7 @@ use std::{io::Write, path::PathBuf};
 
 #[derive(Debug, Serialize)]
 pub struct Record {
+    /// 1, or 2 when the line has a `check_score`.
     pub v: u8,
     /// Unix epoch milliseconds.
     pub ts: u64,
@@ -36,6 +37,10 @@ pub struct Record {
     pub saved_usd: Option<f64>,
     /// Rule 5 classifier probability, 3 decimals; null when the classifier is disabled.
     pub classifier_score: Option<f64>,
+    /// Version 2 only, which `routing.answer_check = "log"` turns on: the local model's own
+    /// probability that its answer is wrong, 3 decimals; null when the answer was not checked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check_score: Option<Option<f64>>,
 }
 
 /// How the request ended.
