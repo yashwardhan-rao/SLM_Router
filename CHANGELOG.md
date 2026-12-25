@@ -4,6 +4,14 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Added
+- `slm-router setup --bind 127.0.0.1:8090` writes the address you choose instead of the first free port from 8080. It must be a loopback IP and port, checked before the first question, and setup stops with an error when that port is taken rather than moving to another.
+
+### Changed
+- `slm-router status` exits 3 when the router is not running, the code LSB init scripts use, so a script can test it; running, starting or something else answering still exit 0. It always exited 0. `stop` with nothing running still exits 0.
+- A chat message with a role OpenAI does not have (anything but `system`, `developer`, `user`, `assistant`, `tool` and `function`) is a 400 `invalid_value` before routing, as OpenAI answers. It used to be forwarded, and Ollama answered it while other tiers rejected it.
+- An unknown `slm-router/<name>` model is a 404 `model_not_found`, the status OpenAI returns for a model that does not exist; it was a 400 with the same code and body.
+
 ## [1.5.0] - 2026-12-24
 
 `restart`, clearer failures for new users and API clients, more secrets kept local, and a dashboard that says when its figures are not the router's.

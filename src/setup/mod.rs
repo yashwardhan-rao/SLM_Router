@@ -7,6 +7,7 @@ macro_rules! say {
     ($out:expr, $($t:tt)*) => {{ let _ = writeln!($out, $($t)*); }};
 }
 
+mod bind;
 mod cloud;
 mod finish;
 mod key;
@@ -37,17 +38,16 @@ pub struct Opts {
     pub hide_key: bool,
     /// The file that starts the router at login, to offer writing; None asks nothing.
     pub login: Option<PathBuf>,
+    /// `--bind`: the address to write instead of choosing one.
+    pub bind: Option<String>,
 }
 
 impl Opts {
     /// From the command line and `OLLAMA_HOST`.
-    pub fn new(path: Option<String>, force: bool) -> Result<Self, String> {
-        let path = match path {
-            Some(p) => p.into(),
-            None => {
-                locate::user_file().ok_or("cannot find your user config folder; pass --path")?
-            }
-        };
+    pub fn new(path: Option<String>, force: bool, bind: Option<String>) -> Result<Self, String> {
+        let path = (path.map(PathBuf::from).or_else(locate::user_file))
+            .ok_or("cannot find your user config folder; pass --path")?;
+        bind.as_deref().map(bind::check).transpose()?;
         let ollama = ollama::base_url(std::env::var("OLLAMA_HOST").ok().as_deref());
         Ok(Self {
             ollama,
@@ -55,6 +55,7 @@ impl Opts {
             force,
             hide_key: std::io::IsTerminal::is_terminal(&std::io::stdin()),
             login: crate::login::this_file(),
+            bind,
         })
     }
 }
@@ -105,7 +106,7 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
         break (model, m);
     };
     let cloud = cloud::choose(inp, out, o.hide_key).await?;
-    let bind = pick::bind_for(out, &o.path).await?;
+    let bind = bind::bind_for(out, &o.path, o.bind.as_deref()).await?;
     let dir = o
         .path
         .parent()
@@ -174,7 +175,7 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
 /// `slm-router` run with no arguments and no config yet, e.g. a double-clicked exe: run setup,
 /// then wait for Enter, even after an error, so the window stays open to be read.
 pub async fn bare() -> ExitCode {
-    let result = match Opts::new(None, false) {
+    let result = match Opts::new(None, false, None) {
         Ok(o) => match run(&mut std::io::stdin().lock(), &mut std::io::stdout(), &o).await {
             Ok(true) => start(&o.path).await,
             r => r.map(|_| ()),

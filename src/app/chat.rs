@@ -20,12 +20,32 @@ use axum::{
 use serde_json::Value;
 use std::sync::Arc;
 
+/// OpenAI's chat roles; it answers any other with a 400, so the router does too, before routing.
+const ROLES: [&str; 6] = [
+    "system",
+    "developer",
+    "user",
+    "assistant",
+    "tool",
+    "function",
+];
+
 pub async fn chat(
     State(s): State<Arc<AppState>>,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
 ) -> Result<Response, ApiError> {
     let req: ChatRequest = parse_body(body)?;
+    if let Some((i, m)) =
+        (req.messages.iter().enumerate()).find(|(_, m)| !ROLES.contains(&&*m.role))
+    {
+        let msg = format!(
+            "messages[{i}].role {:?} must be one of {}",
+            m.role,
+            ROLES.join(", ")
+        );
+        return Err(ApiError::bad_request(msg).code("invalid_value"));
+    }
     let mut feats = features(&req);
     feats.private = is_private(&req, &s.cfg.routing);
     feats.earlier_user_texts = earlier_user_texts(&req, s.cfg.routing.context_turns);

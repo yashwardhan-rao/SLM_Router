@@ -98,7 +98,7 @@ async fn an_unknown_tier_name_is_rejected_not_routed_as_auto() {
     req["model"] = json!("slm-router/mdi");
     let (status, body) = post_chat(&r.base, &req, &[]).await;
     let code = body["error"]["code"].as_str();
-    assert_eq!((status, code), (400, Some("model_not_found")), "{body}");
+    assert_eq!((status, code), (404, Some("model_not_found")), "{body}");
 }
 
 #[tokio::test]
@@ -132,7 +132,7 @@ async fn models_lists_tiers_and_only_aliases_that_resolve() {
     let (status, body) = post_chat(&base, &req, &[]).await;
     assert_eq!(
         (status, body["error"]["code"].as_str()),
-        (400, Some("model_not_found"))
+        (404, Some("model_not_found"))
     );
     assert_eq!(up.count(), 0);
 }

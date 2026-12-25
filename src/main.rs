@@ -133,14 +133,19 @@ async fn run(cli: Cli) -> Result<(), String> {
             Ok(())
         }
         Command::Status { config } => {
-            println!("{}", background::status(&locate::find(config.as_deref())?)?);
+            let (line, running) = background::status(&locate::find(config.as_deref())?)?;
+            println!("{line}");
             if let Some(f) = login::this_file().filter(|f| f.exists()) {
                 println!("It starts at login ({}).", f.display());
             }
+            // 3 is "program is not running" for an LSB init script's `status`, so scripts can test it.
+            if !running {
+                std::process::exit(3);
+            }
             Ok(())
         }
-        Command::Setup { path, force } => {
-            let o = setup::Opts::new(path, force)?;
+        Command::Setup { path, force, bind } => {
+            let o = setup::Opts::new(path, force, bind)?;
             match setup::run(&mut std::io::stdin().lock(), &mut std::io::stdout(), &o).await? {
                 true => setup::start(&o.path).await,
                 false => Ok(()),
