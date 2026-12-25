@@ -2,9 +2,9 @@
 
 **Goal.** Fewer hard questions answered badly by the local model, on a basic laptop: CPU only, 8–16 GB of RAM.
 
-**Recommendation.** Stop trying to guess difficulty from the question alone. Let the local model answer, then check the *answer*, and send the request to the cloud when the check doubts it. When qwen3.5:4b checked its own complete answers it scored AUC 0.78 on exam questions and 0.83 on maths. Its token confidence did about as well (0.83 and 0.79). Neither needs a new model, a download or a dependency.
+**Recommendation.** Stop trying to guess difficulty from the question alone. Let the local model answer, then check the *answer*, and send the request to the cloud when the check doubts it. When qwen3.5:4b checked its own complete answers it scored AUC 0.78 on exam questions and 0.83 on maths. On 200 everyday prompts it scored 0.77, while its token confidence fell to 0.58. The check needs no new model, download or dependency.
 
-**Not proven yet.** Neither signal has been tested on everyday chat answers written by qwen3.5:4b. That test comes before the router acts on one (step 0 below).
+**Still open.** We have not measured how often the cloud fixes an answer the check sends up, and every test was a single question. Step 0 below is done and passed; step 1 (log only) is next.
 
 AUC is the chance that a wrong answer gets a higher "this is wrong" score than a right one: 0.50 is a coin flip, 1.00 is perfect.
 
@@ -31,9 +31,9 @@ Published numbers use different tasks and metrics, so compare them only loosely.
 | Item response theory, Elo | Score questions by who gets them right | Tiny | Needs about 100 people, or many models, per question ([8], [9]) | No: every prompt is new |
 | School-style scales (Bloom, Webb), exam-difficulty contests | People or a model rate the thinking level | Varies | The best BEA 2024 entry beat "guess the average" by about 4% ([10]) | No |
 | Hidden-state probes | Read the model's internal activations | Tiny | 0.75–0.78 on 1B/3B maths ([11]) | We found no way to reach them through Ollama |
-| **Token confidence of the answer** | Average probability of the words it wrote | About 0 | Ours: 0.57 to 0.83. Published: 0.63–0.73 ([11]) | About as good as the check; test both |
+| **Token confidence of the answer** | Average probability of the words it wrote | About 0 | Ours: 0.57 to 0.83. Published: 0.63–0.73 ([11]) | Good on exams and maths, weak on everyday prompts (0.58) |
 | Ask several times and compare | Disagreement means doubt | 2–10 extra answers | 0.75–0.79 with 5 samples ([12]) | Too slow on a CPU |
-| **Check the answer** (cascade; compare FrugalGPT [13], AutoMix [14]) | Answer first, then "is this correct?" | About 3 s after a 10 s answer | Ours: 0.78–0.89 for qwen3.5:4b checking itself; 0.49–0.56 for llama3.2:1b | **Recommended**, with a 4B model |
+| **Check the answer** (cascade; compare FrugalGPT [13], AutoMix [14]) | Answer first, then "is this correct?" | About 3 s after a 10 s answer | Ours: 0.77–0.89 for qwen3.5:4b checking itself; 0.49–0.56 for llama3.2:1b | **Recommended**, with a 4B model |
 | Bandits (learn from feedback) | Try a model, learn from the reward | Tiny | Studies use thousands of queries ([15]) | One user has too few |
 
 ## What we measured
@@ -58,14 +58,14 @@ The method learns the traffic it is trained on and does not carry over. Within O
 | llama3.2:1b | itself | 0.56 | 0.49 | – |
 | llama3.2:1b | qwen3.5:4b | **0.84** | **0.84** | – |
 | llama3.2:3b | qwen3.5:4b | – | 0.76 | – |
-| **qwen3.5:4b** | **itself** | **not tested** | **0.83 (0.70–0.94)** | **0.89 (0.84–0.93)** |
+| **qwen3.5:4b** | **itself** | **0.77 (0.69–0.84)** | **0.83 (0.70–0.94)** | **0.89 (0.84–0.93)** |
 | qwen3.5:4b | phi4-mini | – | 0.67 | 0.69 |
 
 - **Read the 0.89 as 0.78.** 44 of the 82 wrong MMLU-Pro answers were simply cut off at our 1,500-token limit, which `finish_reason: "length"` reveals for free. Without cut-off answers the self-check scores **0.78 (0.69–0.87)**.
 - A 1B model cannot check itself. A checker from another family was worse than self-checking.
 - GSM8K had only 15 wrong answers, so its interval is wide.
 
-### 3. Token confidence is about as good, and free
+### 3. Token confidence is about as good on exams and maths, and free
 
 | Signal, qwen3.5:4b's answers | MMLU-Pro | MMLU-Pro, uncut | GSM8K |
 | :--- | ---: | ---: | ---: |
@@ -75,7 +75,7 @@ The method learns the traffic it is trained on and does not carry over. Within O
 | Self-check, for comparison | 0.89 | 0.78 | 0.83 |
 | Answer length (control) | 0.73 | 0.44 | 0.63 |
 
-The intervals overlap, so this data does not show that either one is better.
+The intervals overlap, so this data does not show that either one is better. Everyday prompts do: see section 6.
 
 On llama3.2:1b's Dolly answers the first 32 tokens scored 0.62 and the whole answer 0.57: both miss the mark. Holding back the start of a stream is therefore not a reliable way to decide early.
 
@@ -117,11 +117,35 @@ In the table above, qwen3.5:4b checks itself. Everyday prompts, where llama3.2:1
 
 The check adds about 30% to a 150-token answer when the prompt is short, as these were (17–34 tokens). It re-reads the prompt as well as the answer, at very roughly 75 tokens a second here, so a 2,000-token prompt could add 25 s or more. It needs a size cap. The earlier write-up's 20 ms and 128 ms came from a GPU.
 
+### 6. Everyday prompts: the self-check passes, token confidence does not (`scripts/everyday_check.py`)
+
+qwen3.5:4b answered 200 random Dolly prompts and checked its own answers. gpt-oss-120b graded them against the human reference answers and decides the result: 46 were wrong. qwen3.8-27b graded the same answers as a second opinion.
+
+| Signal | AUC (95% CI) | Wrong answers caught, 70% of right ones kept local |
+| :--- | ---: | ---: |
+| **Self-check** | **0.77 (0.69–0.84)** | **72%** |
+| Token confidence, whole answer | 0.58 (0.49–0.67) | 41% |
+| Token confidence, least confident 10% | 0.61 (0.52–0.70) | 41% |
+| Token confidence, first 32 tokens | 0.58 (0.49–0.67) | 37% |
+| Answer length (control) | 0.47 (0.39–0.56) | 17% |
+
+| Cut-off on P("NO") | Sent to the cloud | Wrong answers caught | Right answers sent up | Wrong among answers kept local (95% CI) |
+| ---: | ---: | ---: | ---: | ---: |
+| none (today) | 0 of 200 | 0 of 46 | 0 of 154 | 23% (18–29%) |
+| 0.2 | 85 of 200 | 33 of 46 | 52 of 154 | 11% (7–18%) |
+| 0.5 | 43 of 200 | 22 of 46 | 21 of 154 | 15% (11–22%) |
+| 0.8 | 17 of 200 | 12 of 46 | 5 of 154 | 19% (14–25%) |
+
+- The cut-offs were chosen before this run, on other data.
+- The two judges agreed on 86% of the answers (kappa 0.60). On the 173 they agreed on, the self-check scores 0.86 (0.78–0.93). Those are probably also the clearer cases.
+- With qwen3.8-27b's grades alone it scores 0.87. That judge shares a family with the checker, so read it as the optimistic end.
+- Only 3 answers were cut off, and leaving them out does not change the 0.77.
+
 ## Integration plan
 
 `decide()` stays pure and unchanged. The check is a second stage, after a local tier answers and before the client sees anything.
 
-**Step 0. Test it on everyday prompts (no router change).** Have qwen3.5:4b answer the 400 Dolly prompts and grade them with `outcome_bench`, preferably with a judge from another family than the cloud tier. Compare the self-check, whole-answer token confidence and `finish_reason`. Go on only if a signal reaches AUC 0.65 with its interval above 0.50. If token confidence wins clearly, the plan changes: it is free, but needs `logprobs` added to the client's request and stripped from the reply, which bends the byte-for-byte rule. At a tie, prefer the self-check because it touches neither.
+**Step 0. Test it on everyday prompts. Done, passed (section 6).** The self-check clearly beat token confidence, so the plan keeps the separate check request and leaves the client's request and reply untouched.
 
 **Step 1. `answer_check = "log"`, off by default.** After a local answer has been delivered, run the check in the background and log `check_score`. Nothing the user sees changes, and it covers streaming. The next request may wait about 3 s behind a running check, so skip the check when another request is in flight.
 
@@ -140,7 +164,7 @@ The check adds about 30% to a 150-token answer when the prompt is short, as thes
 - **Streaming** cannot be taken back once bytes are sent. Streams stay log-only; buffering the whole answer first would be a separate opt-in.
 - **Thinking off.** Send `reasoning_effort: "none"` and `max_tokens: 1`, as tested.
 
-**Step 3. Tune the cut-off on your own labels.** `label` and `calibrate` already exist. Teach `calibrate` to pick `answer_check_threshold` the way it picks `classifier_threshold`. Ship no default cut-off until step 0 or step 1 has scores on everyday prompts (see section 4).
+**Step 3. Tune the cut-off on your own labels.** `label` and `calibrate` already exist. Teach `calibrate` to pick `answer_check_threshold` the way it picks `classifier_threshold`. 0.5 is a reasonable starting point on everyday prompts (section 6), but cut-offs do not carry over between kinds of prompt (section 4), so ship no default until step 1 has scores on real traffic.
 
 **Step 4, optional. Retrain Rule 5 on your own traffic.** Once step 1 has scored a few hundred of your prompts, those scores can serve as noisy training labels, though only for prompts that stayed local. Swap in the retrained weights only if they beat the shipped ones on held-out prompts that you, not the check, have labelled. This is the only route to a 30 µs decision before the answer.
 
@@ -148,7 +172,7 @@ The check adds about 30% to a 150-token answer when the prompt is short, as thes
 
 ## Limits
 
-- The self-check was tested on single exam and maths questions only, with one model that passed. Exams have clear answers; "write me an email" does not.
+- The self-check was tested on single questions only, with one model that passed. Exams have clear answers; everyday grades are partly opinion, and 46 wrong answers is a small sample.
 - "Wrong locally" is not "right in the cloud". We did not measure how often the cloud tier fixes an escalated answer.
 - SPROUT states no licence. It was used for this experiment only; neither its data nor weights trained on it are in this repo.
 - Paper figures were collected by research agents reading the sources, some from abstracts or charts and several from recent preprints. Check the original before quoting one.
@@ -163,6 +187,7 @@ uv run --with pyarrow --with scikit-learn python scripts/sprout_spike.py SPROUT_
 uv run --with pyarrow python scripts/self_check.py SPROUT_DIR
 uv run --with pyarrow python scripts/followup_check.py --sprout SPROUT_DIR
 uv run --with pyarrow python scripts/followup_check.py --time
+uv run --with pyarrow python scripts/everyday_check.py answer    # then grade --judge gpt-oss, grade --judge qwen, report
 ```
 
 ## Sources
