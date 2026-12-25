@@ -26,6 +26,8 @@ Pass mark, set in advance: Dolly AUC of at least 0.65 with its 95% interval abov
 
 Added time per request, warm, one at a time: embedding 20 ms p50 / 64 ms p95; SLM judge 128 ms p50 / 286 ms p95. The judge misses the time limit as well. The shipped classifier takes about 30 µs.
 
+**Correction (2026-12-25):** the embedding and judge times were measured with both models on a GPU. CPU times, and the follow-up tests, are in [difficulty-routing-research.md](difficulty-routing-research.md).
+
 ## What it shows
 
 - On Dolly the gain on the shipped classifier excludes zero for embeddings + logistic (+0.02 to +0.20) and the SLM judge (+0.02 to +0.19). For RAG it does not (-0.01 to +0.16).
