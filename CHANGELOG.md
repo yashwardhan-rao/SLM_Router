@@ -4,6 +4,10 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-25
+
+Errors that match OpenAI for unknown models and roles, a `status` that scripts can test, and a `setup` that takes the port.
+
 ### Added
 - `slm-router setup --bind 127.0.0.1:8090` writes the address you choose instead of the first free port from 8080. It must be a loopback IP and port, checked before the first question, and setup stops with an error when that port is taken rather than moving to another.
 
@@ -330,7 +334,8 @@ Release candidate for 1.0.0. It replaces the 0.7.0, 0.8.0 and 1.0.0 version numb
 - One metadata-only JSONL log line per request, and `slm-router stats [--since]`.
 - `slm-router.example.toml`, CI (fmt, clippy, tests) and `scripts/bench.py`.
 
-[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.2.0...v1.3.0
