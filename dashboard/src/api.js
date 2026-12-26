@@ -137,7 +137,8 @@ export function demoRequests(n = 60) {
 
 // ── HTTP helpers ──────────────────────────────────────────────────────────────
 async function get(path) {
-  const r = await fetch(path);
+  // A router that accepts the connection but never answers must read as down, not as live.
+  const r = await fetch(path, { signal: AbortSignal.timeout(10_000) });
   if (!r.ok) {
     // The router's own errors carry an OpenAI-style body; a dev proxy that cannot reach it sends none.
     const body = await r.json().catch(() => null);

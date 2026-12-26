@@ -38,7 +38,7 @@ export default function ModelsView({ rows, stats, reasonCounts }) {
             <div className="mstat"><span>TTFB p50</span>
               <b>{t.ttfb.length ? fmtMs(p50(t.ttfb)) : "—"}</b></div>
             <div className="mstat"><span>Error rate</span>
-              <b style={{ color: t.errors / t.calls > 0.05 ? C.red : C.green }}>
+              <b style={{ color: t.errors / t.calls > 0.05 ? C.red : C.okText }}>
                 {pct(t.errors, t.calls)}%
               </b></div>
             <div className="mstat"><span>Tokens (in / out)</span>
@@ -48,7 +48,7 @@ export default function ModelsView({ rows, stats, reasonCounts }) {
             <div className="mstat"><span>Spent USD (measured)</span>
               <b>{local ? "n/a" : fmtUsd(sumSpent(t.rows))}</b></div>
             <div className="mstat"><span>Saved USD (estimate)</span>
-              <b>{local ? fmtUsd(sumSaved(t.rows)) : "n/a"}</b></div>
+              <b>{fmtUsd(sumSaved(t.rows))}</b></div>
           </Card>
         ); })}
       </section>
