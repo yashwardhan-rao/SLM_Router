@@ -37,8 +37,8 @@ max_inflight_body_bytes = 268435456
 request_stream_usage = true
 
 # Two-tier form: one [local] and one [cloud] section, shown below. For more than two upstreams,
-# replace [local], [cloud] and [pricing] with a [[tier]] list, cheapest first (README has a full
-# example). Per tier: name, base_url, model, api_key_env, local, supports_tools (tools,
+# replace [local], [cloud] and [pricing] with a [[tier]] list, cheapest first (docs/routing.md has a
+# full example). Per tier: name, base_url, model, api_key_env, local, supports_tools (tools,
 # tool_choice and JSON-schema output), supports_vision (images and files; unset copies
 # supports_tools), max_context_tokens, stateful, hard, input_per_mtok + output_per_mtok, prices_as_of
 # (the date you checked them, YYYY-MM-DD; stats warns after 180 days), first_byte_timeout_ms,

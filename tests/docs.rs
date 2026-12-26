@@ -23,8 +23,11 @@ fn quoted_after<'a>(text: &'a str, start: &str) -> Vec<&'a str> {
 }
 
 fn docs() -> String {
-    ["README.md", "SPEC.md"]
+    let guides = ["apps", "configuration", "routing"].map(|g| format!("docs/{g}.md"));
+    let files = ["README.md", "SPEC.md"].map(String::from);
+    (files.iter().chain(&guides))
         .map(|f| fs::read_to_string(f).unwrap())
+        .collect::<Vec<_>>()
         .join("\n")
 }
 
@@ -46,7 +49,7 @@ fn every_error_code_the_router_returns_is_documented() {
     for c in codes {
         assert!(
             docs.contains(&format!("`{c}`")),
-            "error code `{c}` is not in README or SPEC"
+            "error code `{c}` is not in README, SPEC or the guides"
         );
     }
 }
