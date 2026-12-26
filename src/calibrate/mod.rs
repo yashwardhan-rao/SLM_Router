@@ -31,6 +31,8 @@ pub struct Labelled {
 /// Blank lines are skipped; errors name the 1-based line, because a skipped row would bias the result.
 pub fn parse(text: &str) -> Result<Vec<Labelled>, String> {
     let mut rows = Vec::new();
+    // Windows PowerShell 5.1 starts a UTF-8 file with a byte order mark.
+    let text = text.trim_start_matches('\u{feff}');
     for (i, line) in text.lines().enumerate() {
         if line.trim().is_empty() {
             continue;

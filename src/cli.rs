@@ -1,5 +1,5 @@
 //! Command line: `serve`, `ask`, `start`, `stop`, `restart`, `status`, `stats`, `report`,
-//! `calibrate`, `route`, `setup` and `init`, nothing else.
+//! `label`, `calibrate`, `route`, `setup` and `init`, nothing else.
 
 use clap::{Parser, Subcommand};
 
@@ -84,7 +84,8 @@ pub enum Command {
         /// Only include requests newer than this, e.g. `24h`.
         #[arg(long)]
         since: Option<String>,
-        /// Redraw the summary every SECS seconds (default 2) until Ctrl+C, like `docker stats`.
+        /// Live full-screen view, refreshed every SECS seconds (default 2); q, Esc or Ctrl+C closes
+        /// it. Piped output is plain text.
         #[arg(long, value_name = "SECS", num_args = 0..=1, default_missing_value = "2")]
         watch: Option<u64>,
     },

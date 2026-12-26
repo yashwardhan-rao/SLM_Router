@@ -24,7 +24,8 @@ pub fn locate(
     user_dir: Option<&Path>,
     exists: impl Fn(&Path) -> bool,
 ) -> Result<PathBuf, String> {
-    if let Some(p) = given {
+    // An empty `ROUTER_CONFIG` counts as unset, like every other empty variable.
+    if let Some(p) = given.filter(|p| !p.is_empty()) {
         return Ok(p.into());
     }
     let here = Path::new(FILE_NAME);
@@ -68,6 +69,10 @@ mod tests {
             Path::new("x.toml")
         );
         assert_eq!(locate(None, Some(user), all).unwrap(), Path::new(FILE_NAME));
+        assert_eq!(
+            locate(Some(""), Some(user), all).unwrap(),
+            Path::new(FILE_NAME)
+        );
         let only_user = |p: &Path| p.starts_with("u");
         assert_eq!(
             locate(None, Some(user), only_user).unwrap(),

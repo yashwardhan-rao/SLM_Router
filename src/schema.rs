@@ -53,7 +53,7 @@ fn has_image(content: &Value) -> bool {
         ps.iter().any(|p| {
             matches!(
                 p["type"].as_str(),
-                Some("image_url" | "input_image" | "input_file")
+                Some("image_url" | "input_image" | "input_file" | "file")
             )
         })
     })

@@ -155,9 +155,13 @@ async fn run(cli: Cli) -> Result<(), String> {
         Command::Init { path, force } => {
             slm_router::init::write(std::path::Path::new(&path), force)?;
             println!(
-                "wrote {path}: set your models and api_key_env, then run `slm-router start --config {path}`.\n\
-                 Commands run in this folder now use this file, not the one `slm-router setup` writes."
+                "wrote {path}: set your models and api_key_env, then run `slm-router start --config {path}`."
             );
+            if path == locate::FILE_NAME {
+                println!(
+                    "Commands run in this folder now use this file, not the one `slm-router setup` writes."
+                );
+            }
             Ok(())
         }
     }
@@ -183,5 +187,5 @@ fn offline_config(given: Option<&str>) -> Result<Config, String> {
     let path = locate::find(given)?;
     let text = std::fs::read_to_string(&path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    Config::from_toml(&text)
+    Config::from_toml(&text).map_err(|e| format!("{}: {e}", path.display()))
 }

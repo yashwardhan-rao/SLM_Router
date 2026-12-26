@@ -101,6 +101,10 @@ pub async fn choose(
                 if base.is_empty() || model.is_empty() {
                     continue;
                 }
+                if !base.starts_with("http://") && !base.starts_with("https://") {
+                    say!(out, "The URL must start with http:// or https://.");
+                    continue;
+                }
                 Cloud {
                     label: base.trim_end_matches('/').into(),
                     base_url: base.trim_end_matches('/').into(),

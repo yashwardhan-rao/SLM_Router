@@ -84,3 +84,13 @@ fn fingerprints_are_stable_but_not_an_unkeyed_hash_of_the_prompt() {
     ("be brief".to_string(), "hi".to_string()).hash(&mut h);
     assert_ne!(a, format!("fp-{:016x}", h.finish()));
 }
+
+#[test]
+fn a_developer_prompt_tells_two_apps_apart_as_a_system_prompt_does() {
+    let id = |prompt: &str| {
+        let req = serde_json::json!({"model": "m", "messages": [
+            {"role": "developer", "content": prompt}, {"role": "user", "content": "hi"}]});
+        session_id(None, &serde_json::from_value(req).unwrap()).0
+    };
+    assert_ne!(id("translate"), id("summarise"));
+}
