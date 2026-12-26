@@ -33,7 +33,7 @@ fn has_email(text: &str) -> bool {
             .any(|e| lower == *e || lower.ends_with(&format!(".{e}")));
         !local.is_empty()
             && !local.starts_with('.')
-            && !rest[domain.len()..].starts_with(':')
+            && !scp_path(&rest[domain.len()..])
             && labels.len() >= 2
             && labels.iter().all(|l| !l.is_empty())
             && tld.len() >= 2
@@ -41,6 +41,12 @@ fn has_email(text: &str) -> bool {
             && !FILE_EXTS.contains(&tld.as_str())
             && !example
     })
+}
+
+/// `:org/repo.git`, what follows the host in a git remote. A sentence's colon has a space after it.
+fn scp_path(after: &str) -> bool {
+    let path = after.strip_prefix(':');
+    path.is_some_and(|p| p.starts_with(|c: char| !c.is_whitespace()))
 }
 
 /// A run of digits and phone separators that starts a token and reads as a phone number.
@@ -62,8 +68,9 @@ fn has_phone(text: &str) -> bool {
         while k > i && !b[k - 1].is_ascii_digit() {
             k -= 1;
         }
-        // A run that stops on a letter or `:` is part of a longer token: a time, a hash.
-        let cut = k == j && j < b.len() && (b[j].is_ascii_alphanumeric() || b"_:".contains(&b[j]));
+        // A run that stops on a letter, or on `:` and a digit, is part of a longer token: a hash, a time.
+        let time = b.get(j) == Some(&b':') && b.get(j + 1).is_some_and(u8::is_ascii_digit);
+        let cut = k == j && j < b.len() && (b[j].is_ascii_alphanumeric() || b[j] == b'_' || time);
         if !cut && phone_like(&text[i..k]) {
             return true;
         }
@@ -121,6 +128,11 @@ fn has_card(text: &str) -> bool {
                 digits.push(u32::from(b[j] - b'0'));
                 *groups.last_mut().unwrap() += 1;
             } else if b" -".contains(&b[j]) && next_digit {
+                // An expiry date or a security code often follows: `4111 1111 1111 1111 12/27`.
+                let card = matches!(groups[..], [_] | [4, 4, 4, 4] | [4, 6, 5]);
+                if b[j] == b' ' && card && luhn(&digits) {
+                    return true;
+                }
                 groups.push(0);
             } else {
                 break;
@@ -131,19 +143,22 @@ fn has_card(text: &str) -> bool {
             .get(j)
             .is_none_or(|c| !c.is_ascii_alphanumeric() && *c != b'-');
         let grouped = groups.len() == 1 || groups.iter().all(|g| (3..=6).contains(g));
-        if ends && grouped && (13..=19).contains(&digits.len()) && (2..=6).contains(&digits[0]) {
-            // Luhn: double every second digit from the right, less 9 when that passes 9.
-            let doubled = |d: u32| if d * 2 > 9 { d * 2 - 9 } else { d * 2 };
-            let sum: u32 = (digits.iter().rev().enumerate())
-                .map(|(n, &d)| if n % 2 == 1 { doubled(d) } else { d })
-                .sum();
-            if sum.is_multiple_of(10) {
-                return true;
-            }
+        if ends && grouped && luhn(&digits) {
+            return true;
         }
         i = j.max(i + 1);
     }
     false
+}
+
+/// A card network's length and first digit, and the Luhn check: double every second digit from
+/// the right, less 9 when that passes 9.
+fn luhn(digits: &[u32]) -> bool {
+    let doubled = |d: u32| if d * 2 > 9 { d * 2 - 9 } else { d * 2 };
+    let sum: u32 = (digits.iter().rev().enumerate())
+        .map(|(n, &d)| if n % 2 == 1 { doubled(d) } else { d })
+        .sum();
+    (13..=19).contains(&digits.len()) && (2..=6).contains(&digits[0]) && sum.is_multiple_of(10)
 }
 
 #[cfg(test)]

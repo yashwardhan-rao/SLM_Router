@@ -22,6 +22,13 @@ fn emails_and_phone_numbers_are_found() {
         "pay with 5555-5555-5555-4444 now",
         "amex 3782 822463 10005",
         "number 4012888888881881",
+        "card 4111 1111 1111 1111 12/27",
+        "card 4111 1111 1111 1111 123",
+        "card 4111111111111111 123",
+        "amex 3782 822463 10005 1234",
+        // A colon after the address or number is punctuation.
+        "is this right, jdoe@gmail.com: he owns it",
+        "call me on +1 415 555 2671: mornings",
     ] {
         assert!(has_personal_data(s), "{s}");
     }
@@ -63,6 +70,7 @@ fn code_numbers_and_identifiers_are_not_personal_data() {
         "primes 2 3 5 7 11 13 17 19 23 29 31",
         "sizes 256 512 1024 2048 4096",
         "order 4111-1111-1111-1111-x",
+        "at 555 123 4567:30",
     ] {
         assert!(!has_personal_data(s), "{s}");
     }

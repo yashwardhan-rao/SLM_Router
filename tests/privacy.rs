@@ -82,3 +82,59 @@ async fn personal_data_stays_local_only_when_turned_on() {
     let l = &log_lines(&r.dir.log())[0];
     assert_eq!(l["policy"].as_str(), Some("local-only"));
 }
+
+/// Where agents put file contents and shell output: each of these must be seen by the check.
+#[tokio::test]
+async fn secrets_inside_tool_traffic_stay_off_the_cloud() {
+    let r = rig(Mode::Ok, Mode::Ok, |_| {}).await;
+    let env = "A=1\nDB_PASSWORD=hunter2abc\nPORT=5432";
+    // Escaped once more, as `arguments` is: the newlines become the two characters `\n`.
+    let args = json!({ "content": env }).to_string();
+    let chat = [
+        json!({"role": "assistant", "content": null, "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "write", "arguments": args}}]}),
+        json!({"role": "assistant", "content": null, "tool_calls": [{"id": "c1", "type": "custom", "custom": {"name": "sh", "input": env}}]}),
+        json!({"role": "assistant", "content": null, "function_call": {"name": "write", "arguments": args}}),
+        json!({"role": "tool", "tool_call_id": "c1", "content": args}),
+    ];
+    for m in &chat {
+        let mut req = user(HARD);
+        req["messages"].as_array_mut().unwrap().insert(0, m.clone());
+        assert_eq!(post_chat(&r.base, &req, &[]).await.0, 200, "{m}");
+        assert_eq!(r.cloud.count(), 0, "leaked: {m}");
+    }
+    let items = [
+        json!({"type": "function_call", "call_id": "c1", "name": "write", "arguments": args}),
+        json!({"type": "custom_tool_call", "call_id": "c1", "name": "sh", "input": env}),
+        json!({"type": "custom_tool_call_output", "call_id": "c1", "output": env}),
+        json!({"type": "local_shell_call", "call_id": "c1", "action": {"command": ["ls"], "env": {"API_TOKEN": "abc123def456"}}}),
+        json!({"type": "shell_call_output", "call_id": "c1", "output": [{"stdout": env}]}),
+    ];
+    for i in &items {
+        let body = json!({"model": "x", "input": [i, {"role": "user", "content": HARD}]});
+        let url = format!("{}/v1/responses", r.base);
+        let sent = reqwest::Client::new().post(url).json(&body).send().await;
+        sent.unwrap();
+        assert_eq!(r.cloud.count(), 0, "leaked: {i}");
+    }
+    assert_eq!(r.local.count(), chat.len() + items.len());
+}
+
+#[tokio::test]
+async fn ordinary_tool_traffic_and_images_are_not_private() {
+    let r = rig(Mode::Ok, Mode::Ok, |c| {
+        c.routing.private_cues = vec!["acme".into()]
+    })
+    .await;
+    let mut req = user(HARD);
+    let args =
+        json!({"path": "src/main.rs", "text": "let a = 1;\nlet token = next();"}).to_string();
+    let image = "data:image/png;base64,iVBORw0KGgo/acme/sk-proj-4fT9xQ2mZ8bL1cV7nR3k";
+    let msgs = req["messages"].as_array_mut().unwrap();
+    msgs.insert(0, json!({"role": "assistant", "content": null, "tool_calls": [{"id": "call_9aZx2Lq8", "type": "function", "function": {"name": "write", "arguments": args}}]}));
+    msgs.insert(
+        0,
+        json!({"role": "user", "content": [{"type": "image_url", "image_url": {"url": image}}]}),
+    );
+    post_chat(&r.base, &req, &[]).await;
+    assert_eq!(r.cloud.count(), 1);
+}

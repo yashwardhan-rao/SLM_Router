@@ -1,0 +1,52 @@
+//! Every string in a request's messages, including tool calls of any shape, checked for private
+//! content. Walking the JSON, not known fields, keeps new item types from slipping past.
+
+use super::private_text;
+use crate::routing::RoutingConfig;
+use serde_json::Value;
+
+/// Ids and opaque blobs: random characters by design, and nothing a user wrote.
+const OPAQUE: [&str; 9] = [
+    "id",
+    "call_id",
+    "tool_call_id",
+    "file_id",
+    "data",
+    "file_data",
+    "encrypted_content",
+    "signature",
+    "thought_signature",
+];
+
+pub fn private_value(v: &Value, cfg: &RoutingConfig) -> bool {
+    match v {
+        Value::String(s) => private_string(s, cfg),
+        Value::Array(items) => items.iter().any(|i| private_value(i, cfg)),
+        Value::Object(map) => map.iter().any(|(k, v)| {
+            !OPAQUE.contains(&k.as_str()) && (private_value(v, cfg) || private_pair(k, v, cfg))
+        }),
+        _ => false,
+    }
+}
+
+/// A structured `{"API_TOKEN": "..."}` is a secret only with its name beside it.
+fn private_pair(k: &str, v: &Value, cfg: &RoutingConfig) -> bool {
+    let short = v.as_str().filter(|s| s.len() <= 256 && !inline_file(s));
+    short.is_some_and(|s| private_text(&format!("{k}={s}"), cfg))
+}
+
+/// `data:image/png;base64,...`: bytes, in which a cue or a key prefix is only a coincidence.
+fn inline_file(s: &str) -> bool {
+    s.starts_with("data:") && !s.contains(char::is_whitespace)
+}
+
+fn private_string(s: &str, cfg: &RoutingConfig) -> bool {
+    if inline_file(s) {
+        return false;
+    }
+    // Tool arguments and results are often JSON inside a string, where a newline is the two
+    // characters `\n` and glues itself to the secret after it. So look at the decoded text too.
+    let json = s.trim_start().starts_with(['{', '[']);
+    private_text(s, cfg)
+        || (json && serde_json::from_str::<Value>(s).is_ok_and(|v| private_value(&v, cfg)))
+}
