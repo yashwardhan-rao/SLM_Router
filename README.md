@@ -24,7 +24,7 @@ tier=local reason=default failed_over=false 0.8 s
 ## Features
 
 - **Drop-in.** Point any OpenAI SDK at it, or follow the [recipes](docs/apps.md#point-your-apps-at-it) for Open WebUI, Continue, Aider and Cline. Serves `/v1/chat/completions` and `/v1/responses`, streaming included.
-- **Routes by difficulty.** Rules and a 64 KB classifier built into the binary decide in about 30 µs, with no extra model call.
+- **Routes by difficulty.** Rules and a 64 KB classifier built into the binary decide in about 30 µs for a short prompt, with no extra model call.
 - **Keeps secrets at home.** When the router spots an API key, a private key or a word you list, an auto-routed request stays on your machine, even if the local model is down. [What it does and does not catch](docs/routing.md#notes-on-the-diagram).
 - **Survives a dead model.** Failover before the first byte, and a circuit breaker per tier.
 - **Shows its work.** `stats`, a live terminal view (`stats --watch`), `report` and an optional [web dashboard](dashboard/README.md) show what ran where, what the cloud cost and what you saved. The request log never holds prompts or replies.
@@ -74,7 +74,7 @@ slm-router stats --since 24h
 ```
 
 > [!NOTE]
-> Any model name the router does not know means `auto`. An app hard-coded to a cloud model may therefore get its answer from your local one.
+> Any model name that does not start with `slm-router/` means `auto`. An app hard-coded to a cloud model may therefore get its answer from your local one.
 
 Manual install, building from source, Docker, start at login and uninstall are in the [install guide](docs/install.md).
 
@@ -91,7 +91,7 @@ flowchart LR
 The first rule that matches wins:
 
 1. **You chose.** A forced model (`slm-router/local`) or a policy (`local-only`, `cloud-only`).
-2. **The conversation has a home.** A session stays on its tier, and only ever moves up.
+2. **The conversation has a home.** A session stays on its tier and only moves up, unless a message turns out to be private.
 3. **The local model can't do it.** Tools, images or JSON-schema output go to a tier that supports them.
 4. **It won't fit.** Prompts longer than the local context go up.
 5. **It looks hard.** Length, keyword cues or the classifier say so.
@@ -136,7 +136,7 @@ Not planned: a UI inside the binary, provider translation, multi-tenant auth and
 
 ## Contributing
 
-Issues and pull requests are welcome. The [development guide](docs/development.md) has the one command that checks everything, offline.
+Issues and pull requests are welcome. The [development guide](docs/development.md) has the one command that checks the Rust code, offline.
 
 Built by [@Yashwardhan-rao](https://github.com/Yashwardhan-rao).
 

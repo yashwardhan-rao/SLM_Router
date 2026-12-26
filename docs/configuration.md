@@ -12,14 +12,14 @@
 | `server.bind` | `127.0.0.1:8080` | Listen address. Non-loopback requires `ROUTER_API_KEY`. |
 | `server.policy` | `auto` | `auto`, `local-only` or `cloud-only`. |
 | `server.max_body_bytes` | 64 MiB | Largest request body. |
-| `server.max_inflight_body_bytes` | 256 MiB | Request-body bytes all open requests may hold at once (each reserves its `Content-Length`, or `max_body_bytes` if it sends none). Requests beyond it wait instead of failing, so a burst of huge prompts cannot exhaust memory. Must be at least `max_body_bytes`. |
+| `server.max_inflight_body_bytes` | 256 MiB | Request-body bytes all open requests may hold at once (each reserves its `Content-Length`, or `max_body_bytes` if it sends a body without one). Requests beyond it wait instead of failing, so a burst of huge prompts cannot exhaust memory. Must be at least `max_body_bytes`. |
 | `server.request_stream_usage` | `true` | Ask for exact token usage on streamed chat requests (hidden from clients that did not ask). Turn off if an upstream rejects `stream_options`. |
 | `[[tier]]` | none | A cost-ordered ladder replacing `[local]`, `[cloud]` and `[pricing]`; per-tier keys are in [More than two tiers](routing.md#more-than-two-tiers) and the example config. |
 | `local.base_url`, `local.model` | required (example: Ollama `/v1`, `llama3.2`) | Local target. Local tiers never go through an HTTP proxy. |
 | `local.first_byte_timeout_ms` | 15000 | Wait for the response headers (and a stream's first chunk) before failing over; keep it above a cold model load. Ollama sends a non-streamed reply's headers only when generation ends, so a non-streamed local answer must finish within it. Measured on 2026-11-28: an 800-token `llama3.2:1b` answer sent its headers at 5.79 s of 5.79 s total, and with the timeout at 2000 it returned 503 `local_unavailable`. Stream long local answers, or raise this. Large and thinking models need far more: on 2026-11-29 `qwen3.8:27b` took 19 s to cold-load on a 16 GB GPU, so with 15000 every cold request timed out mid-load, failed over, and the load was abandoned; at 120000 it served locally. Ollama unloads an idle model after its keep-alive (5 minutes by default), so each cold load must fit as well. `serve --warmup` warns when the load takes longer than this. Thinking models also spend `max_tokens` on hidden reasoning, so a small cap can return empty content. |
 | `local.read_timeout_ms`, `cloud.read_timeout_ms` | 120000 | Longest silence on one read from the upstream, and how long a streaming client may stop reading. Connections also have a 10 s connect timeout and follow no redirects. |
 | `local.breaker_failures`, `local.breaker_cooldown_ms` | 2, 30000 | Circuit breaker. `0` disables it. |
-| `cloud.base_url`, `cloud.model`, `cloud.api_key_env` | Groq, `openai/gpt-oss-120b` (in the example config), `GROQ_API_KEY` | Cloud target; the key is read from the named variable, and `serve` refuses to start if it is unset or empty. `gpt-oss-120b` takes no images, so image requests routed there get Groq's 400. |
+| `cloud.base_url`, `cloud.model`, `cloud.api_key_env` | required (example: Groq, `openai/gpt-oss-120b`, `GROQ_API_KEY`) | Cloud target; the key is read from the named variable or the `.env` beside the config, and `serve` refuses to start if it is unset or empty. `gpt-oss-120b` takes no images, so image requests routed there get Groq's 400. |
 | `routing.local_supports_tools` | `false` | Skip Rule 3 for a local model that handles tools and images. |
 | `routing.local_max_context_tokens` | 4096 | Match Ollama's loaded context. 512 is reserved for the reply. |
 | `routing.complex_prompt_tokens` | 1500 | Rule 5 length trigger. |
@@ -27,7 +27,7 @@
 | `routing.cue_min_chars` | 0 | Minimum message length for keyword cues to count. |
 | `routing.classifier_threshold` | calibrated (0.78) | Classifier trigger; any value above 1.0 disables it. |
 | `routing.reasoning_cues`, `routing.hint_cues` | built-in lists | Override the keyword cues. |
-| `routing.detect_secrets` | `true` | Keep an auto-routed request that holds an API key, a private key or a `NAME=secret` assignment on local tiers. |
+| `routing.detect_secrets` | `true` | Keep an auto-routed request that holds an API key, a private key, a `NAME=secret` assignment, a JWT, a `Bearer` token, a password in a URL or a `password: ...` pair on local tiers. |
 | `routing.detect_personal_data` | `false` | Also keep an auto-routed request that holds an email address or a phone number on local tiers (since 1.2.0). Addresses at `example.com`, timestamps, IP addresses, dates and same-width number lists such as `1024 2048 4096` do not count. A list shaped like a phone number, such as `256 512 1024`, still does. Since 1.5.0 payment card numbers count too (13 to 19 digits that pass the Luhn check). National ID numbers such as US SSNs, IBANs, street addresses, names, and a 10-digit phone number written without separators (it reads as a timestamp) are not detected. |
 | `routing.private_cues` | `[]` | Words that keep an auto-routed request on local tiers, matched like the cues. |
 | `routing.context_turns` | `0` | Rule 5 also scores this many earlier user messages, each on its own, so a follow-up like "why?" in a hard conversation stays hard without a session pin (since 1.2.0). The logged `classifier_score` is the highest score among them. |
@@ -35,7 +35,7 @@
 | `pricing.input_per_mtok`, `pricing.output_per_mtok` | unset (example: 0.15, 0.60 for Groq) | Cloud prices for `saved_usd`; without them it is `null`. |
 | `session.ttl_secs`, `session.max_pins` | 300, 10000 | Pin idle TTL (match `OLLAMA_KEEP_ALIVE`) and LRU bound. |
 | `log.prompts_path` | unset (off) | Save each request's last user message here for `slm-router label`; see [Labelling as you go](#labelling-as-you-go). Never requests holding a secret or private cue. |
-| `log.path` | `slm-router.jsonl` | Append-only, metadata-only request log. No built-in rotation: the file is reopened on every write, so moving it aside (logrotate without `copytruncate`, or `Move-Item` on Windows) is safe, and the next line starts a new file; `stats` then reads only the new one. `log.prompts_path` grows the same way. `stats` and `report` read the whole file, so rotate a busy log. Each line also carries `classifier_score`, the Rule 5 probability (null when the classifier is disabled or the prompt is over `complex_prompt_tokens`), for tuning `classifier_threshold` on real traffic. |
+| `log.path` | `slm-router.jsonl` | Append-only, metadata-only request log. Use an absolute path, as setup does: a relative one is looked up from the folder a command runs in, while `start` uses the config's folder. The same goes for `log.prompts_path`. No built-in rotation: the file is reopened on every write, so moving it aside (logrotate without `copytruncate`, or `Move-Item` on Windows) is safe, and the next line starts a new file; `stats` then reads only the new one. `log.prompts_path` grows the same way. `stats` and `report` read the whole file, so rotate a busy log. Each line also carries `classifier_score`, the Rule 5 probability (null when the classifier is disabled or the prompt is over `complex_prompt_tokens`), for tuning `classifier_threshold` on real traffic. |
 
 ## Commands
 
@@ -45,7 +45,7 @@ slm-router start [--config FILE] [--at-login]               # run it in the back
 slm-router stop [--config FILE] [--at-login]                # stop it (and stop starting it at login)
 slm-router restart [--config FILE]                          # stop it and start it again, e.g. after a config edit
 slm-router status [--config FILE]                           # is it running (exit 3 if not), and does it start at login
-slm-router ask [TEXT] [--model auto|local|cloud|TIER] [--session ID] [--url URL]
+slm-router ask [TEXT] [--model auto|local|cloud|TIER] [--session ID] [--url URL] [--config FILE]
                                                             # one question, plus any piped text; answers even with no router running
 slm-router stats [--config FILE] [--since 24h] [--watch [SECS]]
                                                             # counts, % local, tokens kept local, cloud spend, saved USD, p50/p95,
@@ -55,7 +55,7 @@ slm-router report [--config FILE] [--since 24h] [--json]    # the same numbers a
 slm-router label local|cloud [--id REQUEST_ID] [--config FILE]  # mark the newest saved prompt (log.prompts_path)
 slm-router calibrate [--labels FILE] [--config FILE] \
   [--min-local-recall 0.95 | --max-false-local 0.05]         # suggest classifier_threshold from your own labelled prompts
-slm-router setup [--path FILE] [--force]                    # interactive: pick and measure the local model, write the config
+slm-router setup [--path FILE] [--force] [--bind ADDR]      # interactive: pick and measure the local model, write the config
 slm-router init [--path slm-router.toml] [--force]          # write the documented example config
 
 python scripts/eval.py --log slm-router.jsonl               # live routing eval against a running router
@@ -77,7 +77,7 @@ Since 1.2.0. The request log holds metadata only, so it cannot supply prompts. T
 ```
                         threshold  local kept  false local  accuracy
 suggested (best F1)         0.699       96.2%         8.2%     94.0%
-current                     0.781       98.7%        13.7%     92.7%
+current (config)            0.781       98.7%        13.7%     92.7%
 strict (keep all)           0.945      100.0%        41.1%     80.1%
 ```
 

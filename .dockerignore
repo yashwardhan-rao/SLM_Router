@@ -8,5 +8,10 @@ graphify-out/
 .github/
 *.jsonl
 slm-router.toml
-.env
-.env.*
+dashboard/
+docs/
+contrib/
+.claude/
+outcome_out/
+**/.env
+**/.env.*

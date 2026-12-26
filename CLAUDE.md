@@ -1,14 +1,14 @@
 # SLM_Router
 
-Headless, OpenAI-compatible LLM router. Routes each `/v1/chat/completions` request to a local Ollama model or a cloud model based on complexity and policy. Both targets speak OpenAI-compatible `/v1/chat/completions`, so there is no provider translation layer. The router itself is headless; `dashboard/` is a separate React app that reads `GET /api/requests` (the newest request-log rows, behind the same bearer auth).
+Headless, OpenAI-compatible LLM router. Routes each `/v1/chat/completions` and `/v1/responses` request to a local Ollama model or a cloud model (or any number of `[[tier]]` entries) based on complexity and policy. Both targets speak OpenAI-compatible `/v1/chat/completions`, so there is no provider translation layer. The router itself is headless; `dashboard/` is a separate React app that reads `GET /api/requests` (the newest request-log rows) and `GET /health`, behind the same bearer auth.
 
 `README.md` is the short user-facing overview, `docs/*.md` the user guides it links to, and `SPEC.md` the behaviour reference. All can lag the code: check `src/` before assuming something is implemented.
 
 ## Stack
 
-- Rust (stable, 2021+ edition), axum, tokio, reqwest, serde / serde_json, clap
+- Rust (stable, 2024 edition), axum, tokio, reqwest, serde / serde_json, clap
 - Upstream calls are plain HTTP to OpenAI-compatible endpoints (Ollama `/v1`, cloud `/v1`). No LiteLLM, no provider SDKs.
-- Stage 1 classifier starts as heuristics. ONNX (`ort`) is a later option.
+- Rule 5 (difficulty) is keyword cues plus a small classifier embedded from `assets/rule5.bin`, trained by `scripts/train.py`. No ONNX.
 
 ## Conventions
 
