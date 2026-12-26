@@ -4,6 +4,9 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Added
+- `stats --watch` in a terminal is a full-screen view: a flow diagram of where requests went and why, each request's response time from first word to last, and the latest requests with their waiting and answering time. It follows the window's size, says whether the router is running, and closes with `q`, Esc or Ctrl+C. It obeys `NO_COLOR`. Into a file or pipe it still writes plain text, and plain `stats`, `report` and `report --json` are unchanged. This adds the `ratatui` library, about 0.4 MB.
+
 ## [1.7.0] - 2026-12-26
 
 An opt-in check that logs how likely each local answer is to be wrong.

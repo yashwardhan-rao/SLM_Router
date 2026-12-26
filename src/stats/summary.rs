@@ -1,48 +1,11 @@
 //! One pass over the JSONL log into a `Summary`, which `stats`, `report` and `report --json` all
 //! render, so their numbers cannot disagree.
 
+use super::rec::Rec;
 use super::spend::{Spend, TierTokens, tally};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::io::BufRead;
 use std::time::Duration;
-
-/// The log fields stats reads; extra fields in a line are ignored.
-#[derive(Deserialize)]
-struct Rec {
-    /// Log schema version; absent in hand-written lines, which are read as version 1. Version 2
-    /// only adds `check_score`.
-    #[serde(default = "one")]
-    v: u8,
-    ts: u64,
-    target: String,
-    failed_over: bool,
-    prompt_tokens: u64,
-    completion_tokens: u64,
-    saved_usd: Option<f64>,
-    total_ms: u64,
-    // Defaults keep hand-written or partial lines readable without counting them as errors.
-    #[serde(default = "unknown")]
-    reason: String,
-    #[serde(default = "ok")]
-    outcome: String,
-    #[serde(default)]
-    tokens_estimated: bool,
-    /// Absent before v0.6.0, when `target` was the tier.
-    #[serde(default)]
-    tier: Option<String>,
-}
-
-fn one() -> u8 {
-    1
-}
-
-fn unknown() -> String {
-    "unknown".into()
-}
-
-fn ok() -> String {
-    "ok".into()
-}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Count {
@@ -79,6 +42,9 @@ pub struct Summary {
     pub spend: Spend,
     #[serde(skip)]
     pub cloud_tokens: Vec<TierTokens>,
+    /// The requests themselves, oldest first, for the `--watch` view.
+    #[serde(skip)]
+    pub(super) rows: Vec<Rec>,
     pub latency_ms: Latencies,
     /// Most frequent first, ties by name.
     pub reasons: Vec<Count>,
@@ -143,6 +109,7 @@ pub fn summarize(log: impl BufRead, now_ms: u64, since: Option<Duration>) -> Sum
             Err(_) => skipped += 1,
         }
     }
+    recs.sort_by_key(|r| r.ts); // a line is written when its request ends
     let is_local = |r: &&Rec| r.target == "local";
     let local = recs.iter().filter(is_local).count();
     let saved: Vec<f64> = recs.iter().filter_map(|r| r.saved_usd).collect();
@@ -193,5 +160,6 @@ pub fn summarize(log: impl BufRead, now_ms: u64, since: Option<Duration>) -> Sum
             .count(),
         tokens_estimated: recs.iter().filter(|r| r.tokens_estimated).count(),
         skipped_lines: skipped,
+        rows: recs,
     }
 }
