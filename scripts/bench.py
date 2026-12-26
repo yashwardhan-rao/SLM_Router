@@ -9,7 +9,7 @@ Standard library only. Start the router first (`slm-router serve --warmup`), the
     python scripts/bench.py --skip-complex  # auto routing without the prompts that go to the cloud
     python scripts/bench.py --ab --log slm-router.jsonl
                                             # A/B: 5-turn session with one X-Session-Id vs unique ids;
-                                            # set [pricing] in the config to get saved_usd (README table)
+                                            # set [pricing] in the config to get saved_usd (docs/benchmarks.md)
 
 Afterwards run `slm-router stats` to see the routing split, latency and savings.
 """

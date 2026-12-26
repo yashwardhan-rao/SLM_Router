@@ -4,8 +4,15 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-26
+
+An opt-in check that logs how likely each local answer is to be wrong.
+
 ### Added
 - `answer_check = "log"` under `[routing]` (off by default) asks the local model, after it has answered, whether its answer is right, and logs the result as `check_score`, 0 to 1, higher meaning more likely wrong. Routing, requests and replies do not change; it is there to show how often local answers fall short on your own traffic. Only single-message chat requests without a system prompt, tools or images are checked. While it is on, log lines are schema version 2 (version 1 plus `check_score`), which `stats` and `report` from 1.6.0 and earlier skip.
+
+### Changed
+- The README is a short overview with a quickstart. Its detail moved to guides in `docs/`: install, apps and API, routing, configuration, benchmarks and development.
 
 ## [1.6.0] - 2026-12-25
 
@@ -337,7 +344,8 @@ Release candidate for 1.0.0. It replaces the 0.7.0, 0.8.0 and 1.0.0 version numb
 - One metadata-only JSONL log line per request, and `slm-router stats [--since]`.
 - `slm-router.example.toml`, CI (fmt, clippy, tests) and `scripts/bench.py`.
 
-[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.3.0...v1.4.0
