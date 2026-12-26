@@ -51,7 +51,7 @@ export default function RequestsView({ rows, demo, onPick, q, setQ, tierFilter, 
             </button>
           ))}
         </div>
-        <button className="pill ghost" onClick={() => exportCsv(filtered)}>↓ CSV</button>
+        <button className="pill ghost" onClick={() => exportCsv(filtered, demo)}>↓ CSV</button>
       </div>
       {filtered.length
         ? <Table rows={filtered.slice(0, 150)} onPick={onPick} full />

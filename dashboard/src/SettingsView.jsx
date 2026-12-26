@@ -63,7 +63,7 @@ ROUTER_URL=http://localhost:8080 ROUTER_API_KEY=... npm run dev
 $env:ROUTER_URL = "http://localhost:8080"; $env:ROUTER_API_KEY = "..."; npm run dev`}</div>
         <div style={{ marginTop: 20 }}>
           <div className="mstat"><span>Backend</span>
-            <b style={{ color: live ? C.okText : C.amber }}>{live ? "Connected" : err ? "Error" : everLive ? "Unreachable" : "Demo mode"}</b></div>
+            <b style={{ color: live ? C.okText : "#92400e" }}>{live ? "Connected" : err ? "Error" : everLive ? "Unreachable" : "Demo mode"}</b></div>
           <div className="mstat"><span>Feed</span>
             <b>{paused ? "Paused ⏸" : "Live ▶"}</b></div>
           <div className="mstat"><span>Poll interval</span><b>{POLL_MS / 1000} s</b></div>

@@ -5,7 +5,7 @@ export const C = {
   black:   "#0a0a0a",
   green:   "#22c55e",
   okText:  "#15803d", // green dark enough to read as text on white
-  red:     "#ef4444",
+  red:     "#dc2626",
   amber:   "#f59e0b",
   sky:     "#38bdf8",
   purple:  "#a78bfa",
