@@ -189,14 +189,3 @@ fn a_price_date_that_is_not_a_real_date_is_a_config_error() {
     let ahead = toml.replace("2026-02-30", "2999-01-01");
     assert!(Config::from_toml(&ahead).is_err());
 }
-
-#[test]
-fn failed_requests_on_a_priced_tier_are_not_called_unpriced() {
-    let log = row(Some("top"), "cloud", (0, 0), false, "upstream_error");
-    let s = summarize(log.as_bytes(), 100, None).priced(&ladder(), 0);
-    assert!(
-        text(&s).contains("n/a (no cloud request was answered)"),
-        "{}",
-        text(&s)
-    );
-}

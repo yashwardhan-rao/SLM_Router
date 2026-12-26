@@ -90,11 +90,13 @@ async fn secrets_inside_tool_traffic_stay_off_the_cloud() {
     let env = "A=1\nDB_PASSWORD=hunter2abc\nPORT=5432";
     // Escaped once more, as `arguments` is: the newlines become the two characters `\n`.
     let args = json!({ "content": env }).to_string();
+    let data = json!({ "data": env }).to_string();
     let chat = [
         json!({"role": "assistant", "content": null, "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "write", "arguments": args}}]}),
         json!({"role": "assistant", "content": null, "tool_calls": [{"id": "c1", "type": "custom", "custom": {"name": "sh", "input": env}}]}),
         json!({"role": "assistant", "content": null, "function_call": {"name": "write", "arguments": args}}),
         json!({"role": "tool", "tool_call_id": "c1", "content": args}),
+        json!({"role": "tool", "tool_call_id": "c1", "content": data}),
     ];
     for m in &chat {
         let mut req = user(HARD);
@@ -104,6 +106,7 @@ async fn secrets_inside_tool_traffic_stay_off_the_cloud() {
     }
     let items = [
         json!({"type": "function_call", "call_id": "c1", "name": "write", "arguments": args}),
+        json!({"type": "function_call", "call_id": "c1", "name": "write", "arguments": data}),
         json!({"type": "custom_tool_call", "call_id": "c1", "name": "sh", "input": env}),
         json!({"type": "custom_tool_call_output", "call_id": "c1", "output": env}),
         json!({"type": "local_shell_call", "call_id": "c1", "action": {"command": ["ls"], "env": {"API_TOKEN": "abc123def456"}}}),
@@ -137,4 +140,12 @@ async fn ordinary_tool_traffic_and_images_are_not_private() {
     );
     post_chat(&r.base, &req, &[]).await;
     assert_eq!(r.cloud.count(), 1);
+    // The provider needs a signed link's token to fetch the image, so it is not a leak.
+    let link = "https://host.test/x.png?alt=media&token=3f2b9c1e-8d41-4c7a-9e21-aa10bb20cc30";
+    let mut req = user(HARD);
+    let image =
+        json!({"role": "user", "content": [{"type": "image_url", "image_url": {"url": link}}]});
+    req["messages"].as_array_mut().unwrap().insert(0, image);
+    post_chat(&r.base, &req, &[]).await;
+    assert_eq!(r.cloud.count(), 2, "a signed image link");
 }

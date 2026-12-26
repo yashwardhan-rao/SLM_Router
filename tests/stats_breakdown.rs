@@ -3,6 +3,7 @@
 mod common;
 use common::*;
 use serde_json::json;
+use slm_router::stats::{summarize, text};
 
 #[test]
 fn report_explains_why_requests_were_routed_and_how_many_failed() {
@@ -59,4 +60,15 @@ fn report_counts_tiers_and_falls_back_to_target_for_old_lines() {
     }
     let text = stdout(&run_stats(Some(&lines), &[]));
     has_lines(&text, &["tiers: mid 2, local 1, top 1"]);
+}
+
+#[test]
+fn failed_requests_on_a_priced_tier_are_not_called_unpriced() {
+    let log = row(Some("top"), "cloud", (0, 0), false, "upstream_error");
+    let s = summarize(log.as_bytes(), 100, None).priced(&ladder(), 0);
+    assert!(
+        text(&s).contains("n/a (no cloud request was answered)"),
+        "{}",
+        text(&s)
+    );
 }

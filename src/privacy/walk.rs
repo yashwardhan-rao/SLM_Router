@@ -5,25 +5,33 @@ use super::private_text;
 use crate::routing::RoutingConfig;
 use serde_json::Value;
 
-/// Ids and opaque blobs: random characters by design, and nothing a user wrote.
-const OPAQUE: [&str; 9] = [
+/// Fields of the API itself that hold ids, attachments or opaque blobs, not text a user wrote. An
+/// image link may carry a signed token, which the provider needs to fetch it.
+const OPAQUE: [&str; 11] = [
     "id",
     "call_id",
     "tool_call_id",
     "file_id",
     "data",
     "file_data",
+    "file_url",
+    "image_url",
     "encrypted_content",
     "signature",
     "thought_signature",
 ];
 
+/// Whether `v`, a part of the request itself, holds private content.
 pub fn private_value(v: &Value, cfg: &RoutingConfig) -> bool {
+    walk(v, cfg, &OPAQUE)
+}
+
+fn walk(v: &Value, cfg: &RoutingConfig, skip: &[&str]) -> bool {
     match v {
         Value::String(s) => private_string(s, cfg),
-        Value::Array(items) => items.iter().any(|i| private_value(i, cfg)),
+        Value::Array(items) => items.iter().any(|i| walk(i, cfg, skip)),
         Value::Object(map) => map.iter().any(|(k, v)| {
-            !OPAQUE.contains(&k.as_str()) && (private_value(v, cfg) || private_pair(k, v, cfg))
+            !skip.contains(&k.as_str()) && (walk(v, cfg, skip) || private_pair(k, v, cfg))
         }),
         _ => false,
     }
@@ -46,7 +54,8 @@ fn private_string(s: &str, cfg: &RoutingConfig) -> bool {
     }
     // Tool arguments and results are often JSON inside a string, where a newline is the two
     // characters `\n` and glues itself to the secret after it. So look at the decoded text too.
+    // Its keys are the tool's own, so none is skipped: `data` may well hold a file's text.
     let json = s.trim_start().starts_with(['{', '[']);
     private_text(s, cfg)
-        || (json && serde_json::from_str::<Value>(s).is_ok_and(|v| private_value(&v, cfg)))
+        || (json && serde_json::from_str::<Value>(s).is_ok_and(|v| walk(&v, cfg, &[])))
 }
