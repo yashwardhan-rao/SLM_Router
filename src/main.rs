@@ -45,11 +45,12 @@ async fn run(cli: Cli) -> Result<(), String> {
             since,
             watch,
         } => {
-            let path = offline_config(config.as_deref())?.log.path;
+            let cfg = offline_config(config.as_deref())?;
             stats::print(
                 || read_log(config.as_deref(), since.as_deref()),
+                || ask::reachable(&cfg.server.bind),
                 watch,
-                &path,
+                &cfg.log.path,
             )
         }
         Command::Report {

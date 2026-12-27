@@ -27,8 +27,8 @@ tier=local reason=default failed_over=false 0.8 s
 - **Routes by difficulty.** Rules and a 64 KB classifier built into the binary decide in about 30 µs, with no extra model call.
 - **Keeps secrets at home.** When the router spots an API key, a private key or a word you list, an auto-routed request stays on your machine, even if the local model is down. [What it does and does not catch](docs/routing.md#notes-on-the-diagram).
 - **Survives a dead model.** Failover before the first byte, and a circuit breaker per tier.
-- **Shows its work.** `stats`, `report` and an optional [web dashboard](dashboard/README.md) show what ran where, what the cloud cost and what you saved. The request log never holds prompts or replies.
-- **One file to run.** A single ~7.7 MB binary for Windows, macOS (Apple silicon) and Linux (x86_64). No Python, no database.
+- **Shows its work.** `stats`, a live terminal view (`stats --watch`), `report` and an optional [web dashboard](dashboard/README.md) show what ran where, what the cloud cost and what you saved. The request log never holds prompts or replies.
+- **One file to run.** A single 10 to 14 MB binary for Windows, macOS (Apple silicon) and Linux (x86_64). No Python, no database.
 
 ## Quickstart
 

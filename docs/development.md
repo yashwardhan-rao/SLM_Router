@@ -66,7 +66,7 @@ src/
   upstream.rs, circuit.rs  per-tier upstream HTTP clients and circuit breakers
   warmup.rs              serve --warmup, and its warning when a cold load outlasts first_byte_timeout_ms
   tokens.rs              symbol-density token estimate
-  logging.rs, stats/     JSONL log; one summary rendered as stats text, Markdown report or JSON
+  logging.rs, stats/     JSONL log; one summary rendered as stats text, Markdown report, JSON or the --watch view (stats/live/)
 scripts/                 corpus.py, judge.py, train.py, features.py, eval.py, routing_bench.py, bench.py, outcome_bench/ (outcome-labelled benchmark)
 assets/rule5.bin         embedded classifier (65,574 bytes)
 data/                    rule5_prompts.jsonl, rule5_labels.jsonl

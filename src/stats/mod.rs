@@ -2,7 +2,9 @@
 
 use std::time::Duration;
 
+mod live;
 mod markdown;
+mod rec;
 mod spend;
 mod summary;
 mod watch;

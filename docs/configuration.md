@@ -50,7 +50,7 @@ slm-router ask [TEXT] [--model auto|local|cloud|TIER] [--session ID] [--url URL]
 slm-router stats [--config FILE] [--since 24h] [--watch [SECS]]
                                                             # counts, % local, tokens kept local, cloud spend, saved USD, p50/p95,
                                                             # routing reasons, errors, client disconnects, estimated tokens;
-                                                            # --watch redraws it every SECS seconds (default 2)
+                                                            # --watch is a live full-screen view, refreshed every SECS seconds (default 2)
 slm-router report [--config FILE] [--since 24h] [--json]    # the same numbers as a Markdown report, or JSON
 slm-router label local|cloud [--id REQUEST_ID] [--config FILE]  # mark the newest saved prompt (log.prompts_path)
 slm-router calibrate [--labels FILE] [--config FILE] \
