@@ -20,6 +20,8 @@ pub fn parse(text: &str) -> HashMap<String, String> {
         let plain = !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
         plain.then(|| (k.to_string(), unquote(v.trim()).to_string()))
     };
+    // Windows PowerShell 5.1 starts a UTF-8 file with a byte order mark.
+    let text = text.trim_start_matches('\u{feff}');
     text.lines().filter_map(pair).collect()
 }
 
@@ -98,6 +100,7 @@ mod tests {
 
     #[test]
     fn parsing_skips_what_it_cannot_read_and_strips_quotes_and_export() {
+        assert_eq!(parse("\u{feff}A=1")["A"], "1", "a byte order mark");
         let text = "# a comment\r\nA=1\r\n\nexport B = \"two words\"\nC='x'\nnot a pair\n\
                     D=\"\nweird key=3\n#E=4\nF=a=b\n";
         let got = parse(text);

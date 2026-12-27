@@ -2,7 +2,7 @@
 
 use super::AppState;
 use axum::response::Response;
-use axum::{extract::Request, extract::State, http::header::CONTENT_LENGTH, middleware::Next};
+use axum::{body::HttpBody, extract::Request, extract::State, middleware::Next};
 use std::sync::Arc;
 
 /// Budget unit: permits are KiB so the whole budget fits the semaphore's `u32` requests.
@@ -26,11 +26,9 @@ pub fn budget_kib(bytes: usize) -> u32 {
 /// upstream and dropped (a stream's response is ready once its first chunk arrives).
 /// Requests over the budget wait for room rather than fail.
 pub async fn reserve(State(s): State<Arc<AppState>>, req: Request, next: Next) -> Response {
-    let declared = req
-        .headers()
-        .get(CONTENT_LENGTH)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.parse().ok());
+    // Exact for a declared length and for no body at all (a GET); unknown when chunked.
+    let declared = req.body().size_hint().exact();
+    let declared = declared.map(|n| usize::try_from(n).unwrap_or(usize::MAX));
     let n = kib_for(declared, s.cfg.server.max_body_bytes, s.body_budget_kib);
     // The semaphore is never closed, so acquiring only fails if that invariant breaks.
     let _permit = s

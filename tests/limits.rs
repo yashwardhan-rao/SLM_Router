@@ -131,3 +131,21 @@ async fn without_contention_requests_do_not_wait() {
     assert_eq!(post_chat(&r.base, &user("hi"), &[]).await.0, 200);
     assert!(started.elapsed() < Duration::from_millis(150));
 }
+
+#[tokio::test]
+async fn a_request_with_no_body_takes_no_room_in_the_body_budget() {
+    let r = rig(Mode::Hang, Mode::Ok, |c| {
+        c.server.max_body_bytes = 4096;
+        c.server.max_inflight_body_bytes = 4096;
+        c.local.as_mut().unwrap().first_byte_timeout_ms = 2_000;
+    })
+    .await;
+    let base = r.base.clone();
+    let a = tokio::spawn(async move { post_chat(&base, &user("hi"), &[]).await.0 });
+    eventually("A reached the local tier", || r.local.count() == 1).await;
+    let started = std::time::Instant::now();
+    let health = reqwest::get(format!("{}/health", r.base)).await.unwrap();
+    assert_eq!(health.status(), 200);
+    assert!(started.elapsed() < Duration::from_millis(1_000));
+    assert_eq!(a.await.unwrap(), 200);
+}

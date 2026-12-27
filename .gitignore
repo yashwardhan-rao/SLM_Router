@@ -62,3 +62,4 @@ slm-router.out.log
 
 # graphify code graph (rebuild with `graphify update .`)
 graphify-out/
+.claude/

@@ -14,18 +14,18 @@ const csvFor = (rows) => toCsv(CSV_HEAD, rows.map((r) =>
    r.failed_over, r.total_ms, r.ttfb_ms, r.prompt_tokens, r.completion_tokens,
    r.tokens_estimated, cleanNum(r.saved_usd), cleanNum(r.spent_usd), r.classifier_score, r.outcome, r.status]));
 
-const exportCsv = (rows) => {
+const exportCsv = (rows, demo) => {
   const url = URL.createObjectURL(new Blob([csvFor(rows)], { type: "text/csv" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = "slm-router-requests.csv";
+  a.download = demo ? "slm-router-demo.csv" : "slm-router-requests.csv";
   a.click();
   // Released once the download has started; revoking at once can cancel it in some browsers.
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 // The search and filter live in App, so they survive a switch to another view and back.
-export default function RequestsView({ rows, onPick, q, setQ, tierFilter, setTierFilter }) {
+export default function RequestsView({ rows, demo, onPick, q, setQ, tierFilter, setTierFilter }) {
   const tierNames = [...new Map(rows.map((r) => [r.tier, r])).values()].sort(byTier).map((r) => r.tier);
   const filtered = rows.filter(
     (r) =>
@@ -51,7 +51,7 @@ export default function RequestsView({ rows, onPick, q, setQ, tierFilter, setTie
             </button>
           ))}
         </div>
-        <button className="pill ghost" onClick={() => exportCsv(filtered)}>↓ CSV</button>
+        <button className="pill ghost" onClick={() => exportCsv(filtered, demo)}>↓ CSV</button>
       </div>
       {filtered.length
         ? <Table rows={filtered.slice(0, 150)} onPick={onPick} full />

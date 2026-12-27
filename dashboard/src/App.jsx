@@ -83,7 +83,7 @@ export default function App() {
       <aside className="side">
         <div className="brand">
           SLM{" "}<br />Router
-          <em>v{version}</em>
+          <em>dashboard v{version}</em>
           <span className="brand-accent" />
         </div>
         <nav aria-label="Views">
@@ -127,7 +127,7 @@ export default function App() {
               <OverviewView rows={rows} stats={stats} reasonCounts={reasonCounts} onPick={pick} />
             ) : <EmptyLog />)}
             {view === "requests" && (
-              <RequestsView rows={rows} onPick={pick}
+              <RequestsView rows={rows} demo={!everLive} onPick={pick}
                 q={q} setQ={setQ} tierFilter={tierFilter} setTierFilter={setTierFilter} />
             )}
             {view === "models" && <ModelsView rows={rows} stats={stats} reasonCounts={reasonCounts} />}

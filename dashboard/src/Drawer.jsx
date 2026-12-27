@@ -43,7 +43,7 @@ export default function Drawer({ sel, onClose, opener }) {
 
         {[
           ["Tier",             sel.tier],
-          ["Model",            sel.model],
+          ["Model",            sel.model ?? "— (tier not in the config)"],
           ["Reason",           sel.reason],
           ["Policy",           sel.policy],
           ["Session",          sel.session_id],
@@ -64,7 +64,7 @@ export default function Drawer({ sel, onClose, opener }) {
             <span>{k}</span>
             <b style={
               k === "Outcome" && v !== "ok" ? { color: C.red } :
-              k === "Outcome" ? { color: C.green } : {}
+              k === "Outcome" ? { color: C.okText } : {}
             }>{String(v)}</b>
           </div>
         ))}

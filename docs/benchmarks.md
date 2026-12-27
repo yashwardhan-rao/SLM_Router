@@ -21,9 +21,9 @@
   - The brackets are 95% Wilson intervals. With 60 `cloud` prompts, one misrouted prompt moves the false-local rate by 1.7 points, so the intervals are wide: the router's 26.7% could be anywhere from 17% to 39%.
   - Cost is priced at `gpt-6.2-sol`, $2.00 / $10.00 per million input / output tokens. Input tokens are the router's own estimate, and every request is assumed to produce 300 output tokens.
   - "Misroute-adjusted" charges each wrongly local prompt again at cloud price, as if it were re-asked.
-  - Routing latency is the median, over prompts, of the median of 11 runs. A run covers feature extraction, the routing decision and the logged classifier score, on a Ryzen 5 7500X3D.
+  - Routing latency is the median, over prompts, of the median of 11 runs. A run covers feature extraction, the private-content check, the routing decision and the logged classifier score, on a Ryzen 5 7500X3D.
 - **Results.**
-  - The trade-off in one line: SLM_Router keeps the most traffic local (63.3%), but it also keeps 26.7% of the `cloud` prompts local, so about one hard prompt in four gets the small model's answer. The out-of-sample length cutoff keeps none local, at 79.2% accuracy against the router's 86.7%. Once misroutes are charged back, the router's saving (49.6%) is about the same as a length cutoff's.
+  - The trade-off in one line: SLM_Router keeps the most traffic local (63.3%), but it also keeps 26.7% of the `cloud` prompts local, so about one hard prompt in four gets the small model's answer. The out-of-sample length cutoff keeps none local, at 79.2% accuracy against the router's 86.7%. Once misroutes are charged back, the router saves 49.6%: well above that cutoff's 28.8%, and about the same as the 48.7% of a cutoff tuned on this very dataset.
   - The cutoff tuned on this same dataset scores higher, but its threshold was chosen on the test data. It also exploits a length gap in these prompts: 66 characters on average for `local`, 177 for `cloud`.
   - SLM_Router's weakness is short hard prompts with no cue words. Most of its 16 false-local prompts are multi-hop trivia and short logic puzzles, which puts reasoning at 62.5% accuracy and trivia at 79.2%; every other category is at 95.8% or more. Once misroutes are charged back, its saving (49.6%) is close to the in-sample cutoff's (48.7%).
 - **Read with care.** 120 prompts is a small sample, and one person wrote and labelled them all. The labels are a judgement of whether a ~1B local model's answer would usually be acceptable, not judged model output. The prompts are single-turn English, and there are no tools, images or long contexts, where rules 3 and 4 would act.
@@ -55,7 +55,7 @@ Report on `dev` while choosing a threshold and on `test` once. The length cutoff
 
 ### v0.9.0-rc.2: first measured bill (Groq)
 
-One `scripts/eval.py --pace 2.5` run on 2026-11-28: `llama3.2:1b` on Ollama as local, Groq `openai/gpt-oss-120b` as cloud at its listed $0.15 / $0.60 per million tokens, 160 requests (chat and responses, plain and streamed).
+One `scripts/eval.py --log slm-router.jsonl --pace 2.5` run on 2026-11-28: `llama3.2:1b` on Ollama as local, Groq `openai/gpt-oss-120b` as cloud at its listed $0.15 / $0.60 per million tokens, 160 requests (chat and responses, plain and streamed).
 
 | | Value |
 | :--- | :--- |

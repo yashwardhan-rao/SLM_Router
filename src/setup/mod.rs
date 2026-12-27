@@ -106,15 +106,16 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
         break (model, m);
     };
     let cloud = cloud::choose(inp, out, o.hide_key).await?;
-    let bind = bind::bind_for(out, &o.path, o.bind.as_deref()).await?;
     let dir = o
         .path
         .parent()
         .filter(|d| !d.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let log = std::path::absolute(dir.join("slm-router.jsonl")).map_err(|e| e.to_string())?;
-    // Labels only tune the local/cloud split, so with no cloud there is nothing to ask.
+    // Every question comes before `bind_for`, which stops a running router: cancelling one must
+    // not leave it stopped. Labels only tune the local/cloud split, so with no cloud there is nothing to ask.
     let save_prompts = cloud.is_some() && prompt::save_prompts(inp, out)?;
+    let bind = bind::bind_for(out, &o.path, o.bind.as_deref()).await?;
     let text = render::render(
         &o.ollama,
         &model,

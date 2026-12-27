@@ -39,6 +39,9 @@ want=$(cut -d' ' -f1 <"$tmp.sha256")
 got=$(sha "$tmp" | cut -d' ' -f1)
 [ "$got" = "$want" ] || die "the download is damaged (SHA-256 $got, expected $want). Nothing was installed."
 chmod +x "$tmp"
+# Before anything is replaced: an older or musl Linux passes the checksum but cannot run it.
+"$tmp" --version >/dev/null 2>&1 || die "this binary does not run on this system (its C library may be too old). Nothing was installed. Build from source with Rust:
+    cargo install --git https://github.com/yashwardhan-rao/SLM_Router"
 # A router started with `slm-router start` would keep running the old binary, so stop it now
 # and start the new one at the end. 1.1.0 has no `stop`, so nothing restarts after it.
 restart=

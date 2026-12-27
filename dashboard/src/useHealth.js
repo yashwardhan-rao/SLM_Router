@@ -11,7 +11,7 @@ export function useHealth(paused) {
     if (paused) return;
     const tick = async () => {
       try {
-        const r = await fetch("/health");
+        const r = await fetch("/health", { signal: AbortSignal.timeout(10_000) });
         setTiers(r.ok ? healthTiers(await r.json()) : null);
       } catch { setTiers(null); }
     };

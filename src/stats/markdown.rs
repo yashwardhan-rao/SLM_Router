@@ -50,7 +50,10 @@ pub fn markdown(s: &Summary, since: Option<&str>) -> String {
         format!("Window: {window}."),
     ];
     if s.requests == 0 {
-        out.push("\nNo requests logged yet.".into());
+        out.push(match since {
+            Some(_) => "\nNo requests in this window.".into(),
+            None => "\nNo requests logged yet.".into(),
+        });
     }
     out.push("\n| Metric | Value |\n| :--- | ---: |".into());
     for (k, v) in [

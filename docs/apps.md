@@ -43,7 +43,7 @@ from openai import OpenAI
 
 client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="unused-on-loopback")
 reply = client.chat.completions.create(
-    model="slm-router/auto",   # or slm-router/local, slm-router/cloud; any other name means auto
+    model="slm-router/auto",   # or slm-router/local, slm-router/cloud, slm-router/<tier>; a name without slm-router/ means auto
     messages=[{"role": "user", "content": "Explain how CUDA warp divergence affects kernel throughput."}],
 )
 print(reply.model, reply.choices[0].message.content)
@@ -53,7 +53,7 @@ print(reply.model, reply.choices[0].message.content)
 
 Each app below takes the router as an OpenAI-compatible server. Use the port in your `server.bind` (8080 here), the model `slm-router/auto` (or `slm-router/local`, `slm-router/cloud`), and your `ROUTER_API_KEY` as the key, or any text when the router has none, since some apps refuse an empty key. The field names are from each app's docs as of December 2026.
 
-- **Open WebUI:** **Settings > Connections** (admin section), click **+**, choose **OpenAI-Compatible (Chat Completions)**, fill in **URL** `http://127.0.0.1:8080/v1` and **API Key**, then **Save**. It reads the models from `/v1/models`. If Open WebUI runs in Docker, `127.0.0.1` is the container: use `http://host.docker.internal:8080/v1` (on Linux, also run the container with `--add-host=host.docker.internal:host-gateway`). If that is refused, start the router with `--bind 0.0.0.0:8080`, which needs `ROUTER_API_KEY` set.
+- **Open WebUI:** **Settings > Connections** (admin section), click **+**, choose **OpenAI-Compatible (Chat Completions)**, fill in **URL** `http://127.0.0.1:8080/v1` and **API Key**, then **Save**. It reads the models from `/v1/models`. If Open WebUI runs in Docker, `127.0.0.1` is the container: use `http://host.docker.internal:8080/v1` (on Linux, also run the container with `--add-host=host.docker.internal:host-gateway`). If that is refused, set `bind = "0.0.0.0:8080"` under `[server]`, set `ROUTER_API_KEY` (in the `.env` beside the config works), and run `slm-router restart`.
 - **Continue** (`config.yaml`):
 
   ```yaml
@@ -77,14 +77,14 @@ Each app below takes the router as an OpenAI-compatible server. Use the port in 
 
 ## Headers and endpoints
 
-**Request headers:** `X-Session-Id` (explicit session for pinning), `X-Router-Policy` (narrow an `auto` config for one request; naming the other policy under `local-only` or `cloud-only` is a 400 `policy_conflict`), `Authorization: Bearer $ROUTER_API_KEY` (when set). The client's `Authorization` header is never forwarded upstream.
+**Request headers:** `X-Session-Id` (explicit session for pinning, 1 to 128 ASCII characters; anything else is ignored), `X-Router-Policy` (narrow an `auto` config for one request; naming the other policy under `local-only` or `cloud-only` is a 400 `policy_conflict`), `Authorization: Bearer $ROUTER_API_KEY` (when set). The client's `Authorization` header is never forwarded upstream.
 
-**Endpoints:** `POST /v1/chat/completions`, `POST /v1/responses` (streaming and non-streaming), `GET /v1/models` (lists `slm-router/auto`, the `slm-router/local` and `slm-router/cloud` aliases that resolve, and every tier name). Any other path is a 404 `unknown_url`, and a wrong method a 405 `method_not_allowed`, both with an OpenAI error body. A missing or wrong bearer token is a 401 `invalid_api_key`, and a chat message whose role is not `system`, `developer`, `user`, `assistant`, `tool` or `function` is a 400 `invalid_value` (since 1.6.0; it used to be forwarded). Ollama ignores `n` and returns one choice, so `n` > 1 works only on a cloud tier. The router speaks to servers and CLIs, not browsers: it sends no CORS headers, so a web page cannot call it directly.
+**Endpoints:** `POST /v1/chat/completions`, `POST /v1/responses` (streaming and non-streaming), `GET /v1/models` (lists `slm-router/auto`, the `slm-router/local` and `slm-router/cloud` aliases that resolve, and every tier name), `GET /health` (each tier's circuit breaker; calls no model) and `GET /api/requests?limit=N` (the newest log rows, which the dashboard reads). All of them need the bearer token when one is set. Any other path is a 404 `unknown_url`, and a wrong method a 405 `method_not_allowed`, both with an OpenAI error body. A missing or wrong bearer token is a 401 `invalid_api_key`, and a chat message whose role is not `system`, `developer`, `user`, `assistant`, `tool` or `function` is a 400 `invalid_value` (since 1.6.0; it used to be forwarded). Ollama ignores `n` and returns one choice, so `n` > 1 works only on a cloud tier. The router speaks to servers and CLIs, not browsers: it sends no CORS headers, so a web page cannot read its replies. A page can still send it a request, which may cost cloud tokens, unless `ROUTER_API_KEY` is set.
 
 ## `/v1/responses` details
 
-- The body is forwarded as received (not re-serialised); only `model` is rewritten. Routing, pinning, failover and logging work as for chat. Usage comes from `usage.input_tokens` / `output_tokens`, or from the `response.completed` event when streaming.
-- Stateful requests always go to cloud. Forced local or `local-only` returns 400 `stateful_requires_cloud`. A `null` or `false` value is not stateful.
+- The body is forwarded with the same fields, in the same order. Only `model` is rewritten, and a tier's `reasoning_effort` and `max_completion_tokens` are added when the client sets none. Routing, pinning, failover and logging work as for chat. Usage comes from `usage.input_tokens` / `output_tokens`, or from the `response.completed` event when streaming.
+- Stateful requests (`previous_response_id`, `conversation`, `store: true`, `background: true` or an `item_reference` input item) go only to a `stateful` tier: the cloud, in the two-tier form. Forced local or `local-only` returns 400 `stateful_requires_cloud`. A `null` or `false` value is not stateful.
 - The `[local]` + `[cloud]` form counts the cloud as stateful, but Groq is not: it rejects `store` with a 400, so with the example config stateful requests fail there. For chains, use the `[[tier]]` form with a stateful tier such as the OpenAI preset.
 - Stateful chains must start on cloud. If the first turn was served locally and a later turn sends its `previous_response_id`, the cloud's own error (usually 404) is relayed unchanged. Once a session reaches cloud, its pin keeps it there.
 - An upstream without `/v1/responses` (404 or 405 without an OpenAI error body) yields 501 `responses_unsupported`, which never triggers failover.

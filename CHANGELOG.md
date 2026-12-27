@@ -7,6 +7,24 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 ### Added
 - `stats --watch` in a terminal is a full-screen view: a flow diagram of where requests went and why, each request's response time from first word to last, and the latest requests with their waiting and answering time. It follows the window's size, says whether the router is running, and closes with `q`, Esc or Ctrl+C. It obeys `NO_COLOR`. Into a file or pipe it still writes plain text, and plain `stats`, `report` and `report --json` are unchanged. This adds the `ratatui` library, about 0.4 MB.
 
+### Security
+- Secrets in tool traffic now keep a request off the cloud, as the docs promised. The check read a tool call's arguments as raw JSON text, where a line break is the two characters `\n` that hid the secret after it, so a tool call writing `A=1`, then `DB_PASSWORD=...` on the next line, could go to the cloud. It also skipped custom tool calls, the older `function_call`, `prediction`, and on `/v1/responses` every item type but plain function calls (shell output, custom tools, patches). It now reads every string in the messages, decoded, and still ignores ids, inline files and attachment links.
+- With `routing.detect_personal_data` on, a card number followed by its expiry date or security code counts, and so does an email address or phone number followed by a colon.
+
+### Fixed
+- Nested JSON keys reach the upstream in the order the client sent them. They were sorted alphabetically, so a JSON schema with `reasoning` before `answer` made the model write the answer first.
+- `start` prints config warnings, such as `[routing]` keys that `[[tier]]` ignores. They only reached `slm-router.out.log`.
+- A request with no body, such as `GET /health`, no longer reserves `max_body_bytes` of the body budget, so it does not wait behind large prompts.
+- Chat file parts (`"type": "file"`) need a tier with `supports_vision`, as the docs say and as `/v1/responses` files already did.
+- Two apps that differ only in their `developer` prompt no longer share a session pin.
+- Setup asks its last question before it stops a running router, so cancelling there leaves the router up, and it asks again for a provider URL without `http://` or `https://`.
+- A `.env` or labels file saved by Windows PowerShell 5.1 as UTF-8 loads. Its hidden first character made the first key or label unreadable.
+- Config errors name the file, an empty `ROUTER_CONFIG` counts as unset, and `init --path` no longer says other commands will use a file they would not find.
+- `stats` says no cloud request was answered, instead of "not priced", when all of them failed. `report --since` says the window is empty, instead of that nothing was ever logged.
+- `install.sh` checks that the new binary runs before it replaces the old one.
+- Dashboard: tiers between local and the top one show their savings, a router that hangs reads as unreachable, a demo CSV is named as one, and small coloured text meets 4.5:1 contrast.
+- Many corrections in the docs, among them the endpoint list, what a session pin does, how to reach the router from Open WebUI in Docker, and Ollama from Docker on Linux.
+
 ## [1.7.0] - 2026-12-26
 
 An opt-in check that logs how likely each local answer is to be wrong.

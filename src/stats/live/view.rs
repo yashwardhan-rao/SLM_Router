@@ -154,7 +154,10 @@ fn tiles(f: &mut ratatui::Frame, area: Rect, s: &Summary) {
         (
             "cloud cost",
             plain(money(s.spend.spent_usd)),
-            dim("at list prices".into()),
+            dim(match s.spend.spent_unpriced {
+                0 => "at list prices".into(),
+                n => format!("{n} not priced"),
+            }),
         ),
         ("saved, estimate", plain(money(s.saved_usd)), dim(kept)),
         match bad {

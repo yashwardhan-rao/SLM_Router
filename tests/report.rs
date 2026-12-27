@@ -98,6 +98,7 @@ fn an_empty_log_gives_a_zero_summary() {
         ],
     );
     assert!(!md.contains("## Tiers"), "{md}");
+    has_lines(&markdown(&s, Some("1h")), &["No requests in this window."]);
     assert_eq!(serde_json::to_value(&s).unwrap()["saved_usd"], Value::Null);
 }
 

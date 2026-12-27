@@ -5,28 +5,25 @@
 mod keyed;
 mod personal;
 mod secret;
+mod walk;
 
 pub use personal::has_personal_data;
 pub use secret::has_secret;
+pub use walk::private_value;
 
 use crate::{
     routing::{RoutingConfig, has_any_cue},
-    schema::{ChatRequest, text_of},
+    schema::ChatRequest,
 };
-use serde_json::Value;
 
-/// Whether any message, or any tool call's arguments, holds private content.
+/// Whether any message or tool call, or the predicted output, holds private content.
 pub fn is_private(r: &ChatRequest, cfg: &RoutingConfig) -> bool {
-    r.messages.iter().any(|m| {
-        let calls = m.extra.get("tool_calls").and_then(Value::as_array);
-        let mut args = calls.into_iter().flatten();
-        private_text(&text_of(&m.content), cfg)
-            || args.any(|c| {
-                c["function"]["arguments"]
-                    .as_str()
-                    .is_some_and(|a| private_text(a, cfg))
-            })
-    })
+    let predicted = r.extra.get("prediction");
+    predicted.is_some_and(|p| private_value(p, cfg))
+        || r.messages.iter().any(|m| {
+            private_value(&m.content, cfg)
+                || (m.extra.iter()).any(|(k, v)| k != "tool_call_id" && private_value(v, cfg))
+        })
 }
 
 /// Whether `log.prompts_path` keeps a request's last user message: not private, not empty, and

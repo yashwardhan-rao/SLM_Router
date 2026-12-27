@@ -37,6 +37,9 @@ pub async fn start(config: &Path) -> Result<Config, String> {
     // Loaded here, in the user's window: a missing key or a stale variable must show up where
     // they can see it, not only in the background router's output file.
     let cfg = Config::load(config, None)?;
+    for w in cfg.warnings() {
+        eprintln!("slm-router: warning: {w}");
+    }
     let bind = cfg.server.bind.clone();
     match (ask::reachable(&bind), our_pid(config)) {
         (true, Some(pid)) => {
@@ -98,7 +101,7 @@ pub async fn start(config: &Path) -> Result<Config, String> {
                 "Started: the router runs in the background at http://{bind}. Stop it with: slm-router stop"
             );
             // `serve` warms up before it binds, so its warm-up warnings are already in the log.
-            // Config warnings showed above when the config loaded here, so they are not repeated.
+            // Config warnings were printed above, so they are not repeated.
             let text = std::fs::read_to_string(&log).unwrap_or_default();
             for w in (text.lines()).filter(|l| l.contains("warning:") && l.contains("warm")) {
                 println!("{w}");

@@ -4,7 +4,7 @@
 
 ## Install
 
-Run one command. It downloads the binary for your machine, checks its SHA-256, installs it for your user only (no admin rights), adds it to your PATH, and starts `slm-router setup`.
+Run one command. It downloads the binary for your machine, checks its SHA-256, installs it for your user only (no admin rights), and starts `slm-router setup`. On Windows it also adds the binary to your PATH. On macOS and Linux it prints the line to add if `~/.local/bin` is not on your PATH yet.
 
 On Windows, in PowerShell 5.1 or 7:
 
@@ -25,9 +25,10 @@ curl -fsSL https://github.com/yashwardhan-rao/SLM_Router/releases/latest/downloa
 
 ### By hand
 
-Download `slm-router-windows-x86_64.exe`, `slm-router-linux-x86_64` or `slm-router-macos-aarch64` from the [latest release](https://github.com/yashwardhan-rao/SLM_Router/releases/latest), with its `.sha256`, and rename it to `slm-router` (`slm-router.exe` on Windows).
+Download `slm-router-windows-x86_64.exe`, `slm-router-linux-x86_64` or `slm-router-macos-aarch64` from the [latest release](https://github.com/yashwardhan-rao/SLM_Router/releases/latest), with its `.sha256`, and rename it to `slm-router` (`slm-router.exe` on Windows). Put it in a folder on your PATH.
 
 - **Linux and macOS:** run `chmod +x slm-router`.
+- **macOS:** the binary is not notarised, so macOS may block a copy downloaded in a browser. Clear that with `xattr -d com.apple.quarantine slm-router`.
 - **Windows:** the binary is unsigned, so SmartScreen may block a copy downloaded in a browser. Choose "More info", then "Run anyway".
 - **Older Linux:** the Linux build links the system glibc of GitHub's current Ubuntu runner, so an older distribution needs a build from source.
 
@@ -48,7 +49,7 @@ slm-router setup
 ```
 
 What it does:
-1. Finds Ollama and says how to install or start it if it is not running.
+1. Finds Ollama (at `OLLAMA_HOST` if you set it, else `127.0.0.1:11434`) and says how to install or start it if it is not running.
 2. Lists your installed models, or helps you download one, and you choose the one that answers locally.
 3. Measures that model on your machine: how long it takes to load, how much of it fits in GPU memory, and how fast it answers. If the model will feel slow, it says so and offers to pick another.
 4. Optionally adds a cloud model for hard questions: Groq, OpenAI, or any OpenAI-compatible provider. You paste the key once, and setup checks it with the provider. Press Enter to skip this and keep everything on your machine. With a cloud model, it also asks whether to save your prompts (default no), so you can mark the local answers that fall short with `slm-router label cloud`.
@@ -82,6 +83,8 @@ To have it start every time you log in, use `slm-router start --at-login`; `slm-
 - macOS: a LaunchAgent in `~/Library/LaunchAgents`.
 - Linux desktops: `~/.config/autostart/slm-router.desktop`. On a server without a desktop, use `contrib/slm-router.service` instead.
 
+A login start does not see variables set in your shell profile, so keep the cloud key in the `.env` file next to the config.
+
 To run it in a window of its own instead, use `slm-router serve --warmup`; Ctrl+C stops it.
 
 It binds the address in the config, `127.0.0.1:8080` unless setup picked another port. Binding to any non-loopback address requires `ROUTER_API_KEY`.
@@ -106,11 +109,11 @@ They remove 1.1.0 too. Ollama and its models are separate, so they stay.
 
 ## Docker and systemd
 
-The [`Dockerfile`](../Dockerfile) builds a small Debian image that runs `serve --bind 0.0.0.0:8080`. A non-loopback bind is refused without `ROUTER_API_KEY`, so pass it. Inside a container `127.0.0.1` is the container, so point `[local] base_url` at `http://host.docker.internal:11434/v1` and keep the log on a volume. `GET /health` needs the bearer key like every route, so a health probe sends `Authorization: Bearer $ROUTER_API_KEY`:
+The [`Dockerfile`](../Dockerfile) builds a small Debian image that runs `serve --bind 0.0.0.0:8080`. A non-loopback bind is refused without `ROUTER_API_KEY`, so pass it. Inside a container `127.0.0.1` is the container, so point `[local] base_url` at `http://host.docker.internal:11434/v1` and keep the log on a volume. On a Linux host, Ollama listens only on `127.0.0.1` by default, which a container cannot reach: start it with `OLLAMA_HOST=0.0.0.0`, and keep port 11434 closed to your network with a firewall. `GET /health` needs the bearer key like every route, so a health probe sends `Authorization: Bearer $ROUTER_API_KEY`:
 
 ```sh
 docker build -t slm-router .
-docker run --rm -p 8080:8080 -e ROUTER_API_KEY=change-me -e GROQ_API_KEY \
+docker run --rm -p 127.0.0.1:8080:8080 -e ROUTER_API_KEY=change-me -e GROQ_API_KEY \
   --add-host=host.docker.internal:host-gateway \
   -v "$PWD/slm-router.toml:/etc/slm-router/slm-router.toml:ro" \
   -v slm-router-log:/var/lib/slm-router \

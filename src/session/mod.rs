@@ -27,8 +27,8 @@ pub fn session_id(header: Option<&str>, req: &ChatRequest) -> (String, SessionSo
     if let Some(h) = header.filter(|h| !h.is_empty() && h.len() <= MAX_SESSION_ID) {
         return (h.to_string(), SessionSource::Header);
     }
-    let first = |role: &str| {
-        let m = req.messages.iter().find(|m| m.role == role);
+    let first = |roles: &[&str]| {
+        let m = (req.messages.iter()).find(|m| roles.contains(&&*m.role));
         m.map(|m| text_of(&m.content)).unwrap_or_default()
     };
     // Keyed once per process: stable within a run (pins work) but useless for testing guessed
@@ -36,7 +36,7 @@ pub fn session_id(header: Option<&str>, req: &ChatRequest) -> (String, SessionSo
     static KEY: OnceLock<RandomState> = OnceLock::new();
     let h = KEY
         .get_or_init(RandomState::new)
-        .hash_one((first("system"), first("user")));
+        .hash_one((first(&["system", "developer"]), first(&["user"])));
     (format!("fp-{h:016x}"), SessionSource::Fingerprint)
 }
 

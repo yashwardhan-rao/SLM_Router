@@ -213,7 +213,7 @@ From a review of what the router lacks. Each done item is on `feat/routing-gaps`
 - [x] **Hint after a local answer in `ask`** when prompts are saved: "Not good enough? Mark it:  slm-router label cloud --id <id>". Only with a cloud tier, and not with `--url`, whose router's config `ask` cannot read. For 1.5.0.
 - [x] **An `x-slm-router-request-id` reply header**, so an app can label the answer it got rather than "the newest". In 1.4.0.
 - [ ] **Tell privacy narrowing apart from a `local-only` header in the log.** Both log `policy: local-only` today. A new reason value means log schema v2.
-- [x] **Detect personal data (emails, phone numbers), not only secrets.** `routing.detect_personal_data`, opt-in, in 1.2.0. Now only words listed in `private_cues` cover it.
+- [x] **Detect personal data (emails, phone numbers), not only secrets.** `routing.detect_personal_data`, opt-in, in 1.2.0.
 
 ### Small
 - [x] **`slm-router restart`.** Changing the config meant `stop` and then `start`, since there is no hot reload. It loads the config before stopping anything. For 1.5.0.
@@ -223,7 +223,7 @@ From a review of what the router lacks. Each done item is on `feat/routing-gaps`
 - [ ] **`/v1/embeddings`**, passed straight to the local tier, for apps that use one base URL for chat and embeddings. SPEC lists it as out of scope, so update SPEC too. Check first which apps really do this.
 
 ### Bigger bets (SPEC's post-1.0 list, opt-in)
-- [ ] **Automatic escalation.** When the local answer looks weak, ask the next tier up, before the client sees it (non-streamed at first).
+- [ ] **Automatic escalation.** When the local answer looks weak, ask the next tier up, before the client sees it (non-streamed at first). 1.7.0 added `answer_check = "log"`, which only logs the local model's own check.
 - [ ] **A classifier that reads the whole conversation.** It scores only the last user message, so a follow-up such as "why?" in a hard thread looks easy. 1.2.0 added the opt-in `routing.context_turns`, which scores earlier turns one at a time; a model trained on conversations is still to do.
 - [ ] **A daily cloud spend cap.** After $X in a day, route as `local-only`. It needs measured spend first (see "Make money saved a real figure" above).
 

@@ -114,6 +114,7 @@ pub fn line(s: &Summary) -> String {
     let Some(usd) = s.spent_usd else {
         return match (cloud, s.spent_unpriced) {
             (0, _) => "cloud spend: n/a (no cloud requests)".into(),
+            (_, 0) if s.any_price => "cloud spend: n/a (no cloud request was answered)".into(),
             (_, 0) => "cloud spend: n/a (not priced)".into(),
             (_, u) => format!("cloud spend: n/a ({u} on a tier with no price)"),
         };

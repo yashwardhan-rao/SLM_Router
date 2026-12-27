@@ -80,11 +80,19 @@ async fn start_status_ask_and_stop_run_the_router_in_the_background() {
     let dir = TempDir::new();
     let cfg = config_file(&dir, &up.url);
     let _stopper = Stopper(cfg.clone());
+    // Ignored with [[tier]], which `start` must say in this window, not only in its log.
+    let ignored = "[routing]\nlocal_supports_tools = true\n";
+    std::fs::write(
+        &cfg,
+        ignored.to_owned() + &std::fs::read_to_string(&cfg).unwrap(),
+    )
+    .unwrap();
     let cmd = |c: &str| vec![c.into(), "--config".into(), cfg.clone().into_os_string()];
 
     let started = run(cmd("start")).await;
     assert!(started.status.success(), "{}", said(&started));
     assert!(said(&started).contains("Started"), "{}", said(&started));
+    assert_eq!(said(&started).matches("are ignored with").count(), 1);
     let status = said(&run(cmd("status")).await);
     assert!(status.contains("Running in the background"), "{status}");
     assert!(said(&run(cmd("start")).await).contains("already running"));

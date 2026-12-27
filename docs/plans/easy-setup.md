@@ -6,6 +6,9 @@ Written 2026-11-29, at the end of a live test session. Hand this file to the nex
 moved to [install-and-setup.md](install-and-setup.md), which replaces P2 here. P1, P3 and P4 remain
 follow-ups.
 
+**Status (2026-12-26): history.** All of it shipped in 1.1.0 and 1.2.0 except `demo` and a generic
+`extra_body`. Open items are in [install-and-setup.md](install-and-setup.md).
+
 ## Why: what the user hit
 
 The user installed v1.0.0 by following a hand-written guide. Their words: *"it isnt quick enough and the

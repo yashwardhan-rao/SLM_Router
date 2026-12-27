@@ -4,7 +4,8 @@ export const C = {
   lime:    "#b5f23d",
   black:   "#0a0a0a",
   green:   "#22c55e",
-  red:     "#ef4444",
+  okText:  "#15803d", // green dark enough to read as text on white
+  red:     "#dc2626",
   amber:   "#f59e0b",
   sky:     "#38bdf8",
   purple:  "#a78bfa",
@@ -14,7 +15,7 @@ export const C = {
 
 // Reason → human label + color
 export const REASON_META = {
-  default:          { label: "Default (local)",   color: C.lime   },
+  default:          { label: "Default",           color: C.lime   },
   pinned:           { label: "Session pinned",    color: C.green  },
   classifier:       { label: "Classifier → cloud",color: C.purple },
   complexity:       { label: "Keyword cues",      color: C.sky    },
