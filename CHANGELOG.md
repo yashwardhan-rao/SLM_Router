@@ -4,7 +4,7 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
-## [1.8.0] - 2026-12-28
+## [1.8.0] - 2026-12-29
 
 Secrets inside tool calls stay local, and `stats --watch` is a full-screen live view.
 
@@ -26,6 +26,7 @@ Secrets inside tool calls stay local, and `stats --watch` is a full-screen live 
 - Config errors name the file, an empty `ROUTER_CONFIG` counts as unset, and `init --path` no longer says other commands will use a file they would not find.
 - `stats` says no cloud request was answered, instead of "not priced", when all of them failed. `report --since` says the window is empty, instead of that nothing was ever logged.
 - `install.sh` checks that the new binary runs before it replaces the old one.
+- The Groq preset has Groq's current price for `gpt-oss-120b`, $0.33 in and $0.71 out per million tokens, up from $0.15 and $0.60. If your config has the old price, change `input_per_mtok`, `output_per_mtok` and `prices_as_of` in it and run `slm-router restart`: spend is repriced at once, `saved_usd` from then on.
 - Dashboard: tiers between local and the top one show their savings, a router that hangs reads as unreachable, a demo CSV is named as one, and small coloured text meets 4.5:1 contrast.
 - Many corrections in the docs, among them the endpoint list, what a session pin does, how to reach the router from Open WebUI in Docker, and Ollama from Docker on Linux.
 

@@ -55,7 +55,7 @@ request_stream_usage = true
 # so long answers end mid-sentence. It is a ceiling, not a target. Ollama ignores it on chat.
 #
 # Presets to copy from. Prices are USD per million tokens, standard tier, as listed on each
-# provider's pricing page on 2026-11-28. Providers change prices: check before trusting `saved_usd`.
+# provider's pricing page on 2026-12-29. Providers change prices: check before trusting `saved_usd`.
 #
 # # Local Ollama (free; an unpriced local tier costs zero)
 # [[tier]]
@@ -73,9 +73,9 @@ request_stream_usage = true
 # api_key_env = "GROQ_API_KEY"
 # supports_tools = true
 # supports_vision = false
-# input_per_mtok = 0.15
-# output_per_mtok = 0.60
-# prices_as_of = "2026-11-28"
+# input_per_mtok = 0.33
+# output_per_mtok = 0.71
+# prices_as_of = "2026-12-29"
 # max_completion_tokens = 16384
 #
 # # OpenAI (the top tier: stateful, so /v1/responses chains work; developers.openai.com/api/docs/pricing)
@@ -92,7 +92,7 @@ request_stream_usage = true
 # hard = true
 # input_per_mtok = 2.00
 # output_per_mtok = 10.00
-# prices_as_of = "2026-11-28"
+# prices_as_of = "2026-12-29"
 #
 # Anthropic has no preset yet. Its OpenAI-compatible endpoint (https://api.anthropic.com/v1) takes
 # the Bearer key and the stream_options the router sends, but it has no /v1/responses, rejects
@@ -209,10 +209,10 @@ detect_personal_data = false
 # Optional. Prices of the cloud model in USD per million tokens. They drive the `saved_usd`
 # figure (what a locally served request would have cost on the cloud). Without this table
 # `saved_usd` is null in the log and `n/a` in `slm-router stats`. Set your provider's real prices.
-# Example values: Groq openai/gpt-oss-120b's listed rate on 2026-11-28, not a guarantee.
+# Example values: Groq openai/gpt-oss-120b's listed rate on 2026-12-29, not a guarantee.
 # [pricing]
-# input_per_mtok = 0.15
-# output_per_mtok = 0.60
+# input_per_mtok = 0.33
+# output_per_mtok = 0.71
 
 [session]
 # A session stays on its target while it is active, which keeps the local prompt cache warm.
