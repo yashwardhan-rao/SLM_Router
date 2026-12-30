@@ -4,6 +4,10 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-29
+
+Secrets inside tool calls stay local, and `stats --watch` is a full-screen live view.
+
 ### Added
 - `stats --watch` in a terminal is a full-screen view: a flow diagram of where requests went and why, each request's response time from first word to last, and the latest requests with their waiting and answering time. It follows the window's size, says whether the router is running, and closes with `q`, Esc or Ctrl+C. It obeys `NO_COLOR`. Into a file or pipe it still writes plain text, and plain `stats`, `report` and `report --json` are unchanged. This adds the `ratatui` library, about 0.4 MB.
 
@@ -22,6 +26,7 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 - Config errors name the file, an empty `ROUTER_CONFIG` counts as unset, and `init --path` no longer says other commands will use a file they would not find.
 - `stats` says no cloud request was answered, instead of "not priced", when all of them failed. `report --since` says the window is empty, instead of that nothing was ever logged.
 - `install.sh` checks that the new binary runs before it replaces the old one.
+- The Groq preset has Groq's current price for `gpt-oss-120b`, $0.33 in and $0.71 out per million tokens, up from $0.15 and $0.60. If your config has the old price, change `input_per_mtok`, `output_per_mtok` and `prices_as_of` in it and run `slm-router restart`: spend is repriced at once, `saved_usd` from then on.
 - Dashboard: tiers between local and the top one show their savings, a router that hangs reads as unreachable, a demo CSV is named as one, and small coloured text meets 4.5:1 contrast.
 - Many corrections in the docs, among them the endpoint list, what a session pin does, how to reach the router from Open WebUI in Docker, and Ollama from Docker on Linux.
 
@@ -365,7 +370,8 @@ Release candidate for 1.0.0. It replaces the 0.7.0, 0.8.0 and 1.0.0 version numb
 - One metadata-only JSONL log line per request, and `slm-router stats [--since]`.
 - `slm-router.example.toml`, CI (fmt, clippy, tests) and `scripts/bench.py`.
 
-[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.4.0...v1.5.0

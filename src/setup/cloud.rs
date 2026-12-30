@@ -25,17 +25,17 @@ struct Preset {
     extra: &'static str,
 }
 
-/// Copied from the presets in `slm-router.example.toml`; prices as listed on 2026-11-28.
+/// Copied from the presets in `slm-router.example.toml`; prices as listed on 2026-12-29.
 const PRESETS: [Preset; 2] = [
     Preset {
         label: "Groq",
         base_url: "https://api.groq.com/openai/v1",
         model: "openai/gpt-oss-120b",
         key_env: "GROQ_API_KEY",
-        about: "openai/gpt-oss-120b, fast, text only; $0.15 in, $0.60 out per million tokens",
+        about: "openai/gpt-oss-120b, fast, text only; $0.33 in, $0.71 out per million tokens",
         extra: "# Text only: it rejects images with a 400.\n\
                 supports_tools = true\nsupports_vision = false\nhard = true\n\
-                input_per_mtok = 0.15\noutput_per_mtok = 0.60\nprices_as_of = \"2026-11-28\"\n\
+                input_per_mtok = 0.33\noutput_per_mtok = 0.71\nprices_as_of = \"2026-12-29\"\n\
                 # Groq cuts answers off at 3072 tokens (thinking included) unless asked for more.\n\
                 max_completion_tokens = 16384\n",
     },
@@ -47,7 +47,7 @@ const PRESETS: [Preset; 2] = [
         about: "gpt-6.2-sol, strongest; $2.00 in, $10.00 out per million tokens",
         extra: "# Chat Completions tool calls need /v1/responses on this model.\n\
                 supports_tools = false\nstateful = true\nhard = true\n\
-                input_per_mtok = 2.00\noutput_per_mtok = 10.00\nprices_as_of = \"2026-11-28\"\n",
+                input_per_mtok = 2.00\noutput_per_mtok = 10.00\nprices_as_of = \"2026-12-29\"\n",
     },
 ];
 

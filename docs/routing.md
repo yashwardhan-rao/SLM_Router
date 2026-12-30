@@ -55,9 +55,9 @@ model = "openai/gpt-oss-120b"
 api_key_env = "GROQ_API_KEY"
 supports_tools = true
 supports_vision = false   # text only
-input_per_mtok = 0.15
-output_per_mtok = 0.60
-prices_as_of = "2026-11-28"     # when you checked them; stats warns after 180 days
+input_per_mtok = 0.33
+output_per_mtok = 0.71
+prices_as_of = "2026-12-29"     # when you checked them; stats warns after 180 days
 max_completion_tokens = 16384   # Groq's own default cuts answers off at 3072 tokens
 
 [[tier]]
@@ -73,7 +73,7 @@ stateful = true
 hard = true
 input_per_mtok = 2.00
 output_per_mtok = 10.00
-prices_as_of = "2026-11-28"
+prices_as_of = "2026-12-29"
 ```
 
 - Each request goes to the cheapest tier the policy allows that passes the stateful, capability, context and Rule 5 checks. Hard prompts go to the cheapest `hard` tier.
@@ -86,7 +86,7 @@ prices_as_of = "2026-11-28"
 - `slm-router/<name>` forces a tier. The `slm-router/local` and `slm-router/cloud` aliases force the cheapest local or remote tier. A tier named `local` must set `local = true`, and one named `cloud` must not.
 - Per-tier timeouts: `first_byte_timeout_ms` (default 15000 on local tiers, none on remote ones) and `read_timeout_ms` (default 120000, also how long a streaming client may stop reading). Local tiers never use an HTTP proxy.
 - **What is verified live:** Ollama and the Groq tier, by the live tests and a 160-request eval (see [Benchmarks](benchmarks.md#benchmarks-and-evaluation)). The OpenAI `top` tier has never been called by these tests: its model id, prices and `/v1/responses` behaviour come from OpenAI's documentation, so check it with a small request before relying on it.
-- **Spend and savings.** `stats`, `report` and the dashboard show two figures, both priced with the config's prices. The prices above are the providers' listed standard rates on 2026-11-28; check them before relying on either figure.
+- **Spend and savings.** `stats`, `report` and the dashboard show two figures, both priced with the config's prices. The prices above are the providers' listed standard rates on 2026-12-29; check them before relying on either figure.
   - **Cloud spend** (measured, since 1.3.0): each answered cloud request's own token counts (since 1.5.0 a failed one, which has none, is not counted), as the cloud reported them, at that tier's price. A reasoning model's hidden thinking is billed and is in those counts. A reply that broke off part-way, or that the client abandoned, still counts, at the tokens logged for it. A request on a tier with no price is counted apart, not charged as $0, and the log keeps no prices, so a price you change applies to old requests too.
   - **`saved_usd`** (an estimate): the local model's token counts at the top tier's price. A reasoning cloud model would have billed more than that. In one Groq `gpt-oss-120b` call, a yes-or-no answer cost 67 completion tokens, 57 of them reasoning, and a one-line question cost 82 prompt tokens. Tokenizers and answer lengths differ too, so one request can go either way, but for a reasoning cloud model `saved_usd` most likely understates the saving. A request the top tier answers saved nothing, so an all-cloud log on one cloud tier reads $0, not n/a; n/a means no prices.
   - Neither is your bill: a free key costs $0, and cached-token discounts are not applied.

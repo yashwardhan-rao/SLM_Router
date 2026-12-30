@@ -36,7 +36,7 @@ pub fn cloud() -> Option<Cloud> {
             base_url: "https://api.groq.com/openai/v1",
             model: pick("openai/gpt-oss-120b"),
             key_env: "GROQ_API_KEY",
-            prices: (0.15, 0.60),
+            prices: (0.33, 0.71),
         });
     }
     set("OPENAI_API_KEY").then(|| Cloud {

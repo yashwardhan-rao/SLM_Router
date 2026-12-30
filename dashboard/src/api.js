@@ -16,10 +16,11 @@
 // Outcomes: ok, upstream_error, client_disconnect, stream_error
 
 // ── Demo data config ─────────────────────────────────────────────────────────
+// `price`: USD per million tokens, in and out.
 const TIERS = [
-  { name: "small", model: "llama3.2:1b",           local: true,  base_cost: 0 },
-  { name: "mid",   model: "openai/gpt-oss-120b",   local: false, base_cost: 0.00000015 },
-  { name: "top",   model: "gpt-6.2-sol",            local: false, base_cost: 0.000002 },
+  { name: "small", model: "llama3.2:1b",           local: true,  price: [0, 0] },
+  { name: "mid",   model: "openai/gpt-oss-120b",   local: false, price: [0.33, 0.71] },
+  { name: "top",   model: "gpt-6.2-sol",            local: false, price: [2, 10] },
 ];
 
 // Reasons and their weights for realistic demo distribution
@@ -86,11 +87,9 @@ export function makeRequest(i = Date.now()) {
   const outcome      = pick(OUTCOMES);
   const estimated    = isLocal && Math.random() < 0.08;
 
-  // saved_usd: cost of top tier minus serving tier
-  const topTier  = TIERS[2];
-  const savedUsd = isLocal
-    ? +((promptTokens * topTier.base_cost + compTokens * topTier.base_cost * 5)).toFixed(6)
-    : 0;
+  // As the router prices them: saved_usd is the top tier's cost minus the serving tier's.
+  const costAt   = (t) => +((promptTokens * t.price[0] + compTokens * t.price[1]) / 1e6).toFixed(6);
+  const savedUsd = +(costAt(TIERS[TIERS.length - 1]) - costAt(tier)).toFixed(6);
 
   return {
     // Log schema v1 fields
@@ -116,9 +115,9 @@ export function makeRequest(i = Date.now()) {
     completion_tokens: compTokens,
     tokens:          promptTokens + compTokens,
     tokens_estimated: estimated,
-    cost:            +(promptTokens * tier.base_cost + compTokens * tier.base_cost * 5).toFixed(6),
+    cost:            costAt(tier),
     saved_usd:       savedUsd,
-    spent_usd:       isLocal ? null : +(promptTokens * tier.base_cost + compTokens * tier.base_cost * 5).toFixed(6),
+    spent_usd:       isLocal ? null : costAt(tier),
     classifier_score: (reason === "classifier" || reason === "default")
       ? +(rnd(0.1, 0.99)).toFixed(3)
       : null,
