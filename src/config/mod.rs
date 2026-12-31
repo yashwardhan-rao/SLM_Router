@@ -7,6 +7,7 @@ use std::net::SocketAddr;
 pub(crate) mod check;
 pub mod locate;
 mod tier;
+mod warn;
 pub use tier::TierCfg;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -19,8 +20,7 @@ pub struct Config {
     /// Legacy two-tier form, with `cloud`; desugared by `ladder()`. Exclusive with `tier`.
     pub local: Option<LocalCfg>,
     pub cloud: Option<CloudCfg>,
-    /// The ladder, cheapest first.
-    #[serde(default)]
+    #[serde(default)] // the ladder, cheapest first
     pub tier: Vec<TierCfg>,
     #[serde(default)]
     pub routing: RoutingConfig,

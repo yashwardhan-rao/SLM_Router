@@ -100,6 +100,7 @@ fn why(reason: &str) -> &str {
         "local_unavailable" => "local was down",
         "tier_unavailable" => "tier was down",
         "circuit_open" => "tier kept failing",
+        "answer_check" => "local answer weak",
         other => other,
     }
 }

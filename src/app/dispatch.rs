@@ -3,6 +3,8 @@
 use super::{
     AppState,
     check::Turn,
+    defaults::Own,
+    escalate,
     guard::Guard,
     policy::{effective_policy, route_error, unsupported},
     stream,
@@ -11,7 +13,7 @@ use super::{
 };
 use crate::{
     errors::ApiError,
-    logging::Outcome,
+    logging::{Escalated, Outcome},
     routing::{
         AnswerCheck, Features, Forced, Policy, Reason, RouteError, classifier_score, decide,
         narrowed,
@@ -84,7 +86,7 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
     let decision = decide(&feats, &s.cfg.routing, policy, s.pins.get(&sid)).map_err(route_error)?;
 
     let seq = s.seq.fetch_add(1, Ordering::Relaxed);
-    let turn = Turn::new(&s, api, &body, feats.needs_capabilities);
+    let mut turn = Turn::new(&s, api, &body, feats.needs_capabilities);
     let mut rec = Guard::new(
         s.clone(),
         new_record(seq, sid.clone(), source, policy),
@@ -95,15 +97,22 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
     rec.reason = decision.reason;
     rec.pinned = decision.reason == Reason::Pinned;
     rec.stream = body["stream"] == true;
-    if s.cfg.routing.answer_check == AnswerCheck::Log {
-        (rec.v, rec.check_score) = (2, Some(None));
+    match s.cfg.routing.answer_check {
+        AnswerCheck::Off => {}
+        AnswerCheck::Log => (rec.v, rec.check_score) = (2, Some(None)),
+        AnswerCheck::Escalate => {
+            (rec.v, rec.check_score) = (3, Some(None));
+            rec.escalated = Some(Escalated::default());
+        }
     }
     // shortcut: auto requests score the classifier twice (here and in `decide`, ~30 µs each);
     // carry the score in `Decision` if routing latency ever matters.
     rec.classifier_score =
         classifier_score(&feats, &s.cfg.routing).map(|p| (f64::from(p) * 1000.0).round() / 1000.0);
 
-    let (result, skipped, tier) =
+    // Read before any tier's defaults go into the body.
+    let own = Own::of(&body);
+    let (mut result, skipped, mut tier) =
         call_up(&s, &mut body, api, &mut rec, decision, &feats, policy).await;
     let local = s.ladder[tier].local;
     if failed(&result, false) && (skipped || local) {
@@ -132,6 +141,14 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
         rec.log();
         return Err(err);
     }
+    // May swap in a higher tier's answer, so it comes before pinning and the prompts file.
+    let call = escalate::Call {
+        body: &mut body,
+        own,
+        feats: &feats,
+        policy,
+    };
+    let checked = escalate::run(&s, call, &mut turn, &mut rec, &mut result, &mut tier).await;
     // Only auto routing pins. Failovers do not: the cheaper tier is retried (or skipped by its
     // breaker) next turn.
     // An error reply is not a served turn, so it must not make its tier sticky.
@@ -149,7 +166,10 @@ pub async fn serve(s: Arc<AppState>, headers: &HeaderMap, job: Job) -> Result<Re
         save_prompt(&s, &rec, &feats);
     }
     match result {
-        Ok(Opened::Full(reply)) => Ok(full(&s, rec, turn, tier, reply, feats.est_prompt_tokens)),
+        Ok(Opened::Full(reply)) => {
+            let est = feats.est_prompt_tokens;
+            Ok(full(&s, rec, turn, tier, reply, est, checked))
+        }
         // The relay task owns the record and logs it when the stream ends.
         Ok(Opened::Stream(head)) => Ok(stream::relay(
             s,

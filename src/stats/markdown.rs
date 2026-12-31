@@ -83,6 +83,10 @@ pub fn markdown(s: &Summary, since: Option<&str>) -> String {
     ] {
         out.push(format!("| {k} | {v} |"));
     }
+    if s.escalated + s.escalation_failed > 0 {
+        out.push(format!("| Escalated | {} |", s.escalated));
+        out.push(format!("| Escalations failed | {} |", s.escalation_failed));
+    }
     out.push("\n## Latency (total ms)\n".into());
     out.push("| Target | p50 | p95 |\n| :--- | ---: | ---: |".into());
     let lat = |t: &str, l: Latency| format!("| {t} | {} | {} |", ms(l.p50), ms(l.p95));

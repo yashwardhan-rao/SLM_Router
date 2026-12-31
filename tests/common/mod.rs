@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 mod checked;
+mod escalate;
 mod fake;
 mod fake_more;
 mod fake_ollama;
@@ -9,6 +10,8 @@ mod stream;
 mod tiers;
 #[allow(unused_imports)] // only the answer-check test binary uses these helpers
 pub use checked::*;
+#[allow(unused_imports)] // only the escalation test binaries use these helpers
+pub use escalate::*;
 pub use fake::*;
 #[allow(unused_imports)] // only the setup test binary uses these helpers
 pub use fake_ollama::*;

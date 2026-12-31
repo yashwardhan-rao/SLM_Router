@@ -15,7 +15,7 @@ use std::time::Instant;
 /// Calls ladder tier `tier`; one behind an open circuit is skipped (`true`) and reported
 /// unreachable. An attempt dropped by a client disconnect is never recorded; the breaker's probe
 /// lease covers that.
-async fn attempt(
+pub(super) async fn attempt(
     s: &AppState,
     body: &mut Value,
     api: Api,

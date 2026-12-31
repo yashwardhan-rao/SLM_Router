@@ -12,6 +12,8 @@ pub enum AnswerCheck {
     Off,
     /// Log the result as `check_score`; routing does not change.
     Log,
+    /// Also re-ask a weak non-streamed answer on the next tier up; see `answer_check_threshold`.
+    Escalate,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -39,6 +41,8 @@ pub struct RoutingConfig {
     /// Earlier user messages rule 5 also scores, newest first; 0 scores only the last one.
     pub context_turns: usize,
     pub answer_check: AnswerCheck,
+    /// With `escalate`, the `check_score` at or above which an answer is re-asked. No default.
+    pub answer_check_threshold: Option<f64>,
     /// The ladder from `[[tier]]`, filled in by the config loader; empty means the legacy form.
     #[serde(skip)]
     pub tiers: Vec<super::TierSpec>,
@@ -78,6 +82,7 @@ impl Default for RoutingConfig {
             detect_personal_data: false,
             context_turns: 0,
             answer_check: AnswerCheck::Off,
+            answer_check_threshold: None,
             tiers: Vec::new(),
         }
     }
