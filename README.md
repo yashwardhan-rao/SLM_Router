@@ -130,7 +130,7 @@ A separate live run of 160 requests against Groq kept 55.6% local and cost 34% l
 
 ## Roadmap
 
-Version 1.0 shipped, and the project follows semantic versioning. Being explored, opt-in only: sending weak local answers up to the cloud, a classifier trained on whole conversations, and a semantic cache.
+Version 1.0 shipped, and the project follows semantic versioning. Coming in the next release, opt-in and unproven: [sending weak local answers up to the cloud](docs/configuration.md#sending-weak-answers-up) (not streamed ones). Being explored, opt-in only: a classifier trained on whole conversations, and a semantic cache.
 
 Not planned: a UI inside the binary, provider translation, multi-tenant auth and quotas, Prometheus endpoints, built-in log rotation.
 

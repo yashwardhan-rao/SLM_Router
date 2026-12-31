@@ -2,7 +2,7 @@
 //! Metadata only, the same lines the log holds, plus `id` and `model` so the UI can label a row.
 
 use super::AppState;
-use crate::errors::ApiError;
+use crate::{config::TierCfg, errors::ApiError};
 use axum::{
     Json,
     extract::{Query, State, rejection::QueryRejection},
@@ -62,11 +62,25 @@ pub async fn requests(
             }
             _ => None,
         };
+        // Plus a higher tier's unused reply to an escalation, which was billed all the same.
+        let spent = match (spent, unused_cost(&s.ladder, r)) {
+            (a, Some(b)) => Some(a.unwrap_or(0.0) + b),
+            (a, None) => a,
+        };
         r["id"] = r["request_id"].clone();
         r["model"] = tier.map_or(Value::Null, |t| Value::from(t.model.clone()));
         r["spent_usd"] = spent.map_or(Value::Null, Value::from);
     }
     Ok(Json(rows))
+}
+
+fn unused_cost(ladder: &[TierCfg], r: &Value) -> Option<f64> {
+    let name = r["discarded_tier"]
+        .as_str()
+        .filter(|_| r["escalation"] == "failed")?;
+    let tier = ladder.iter().find(|t| t.name == name && !t.local)?;
+    let p = r["discarded_prompt_tokens"].as_u64()?;
+    tier.cost(p, r["discarded_completion_tokens"].as_u64()?)
 }
 
 /// The last `limit` parseable lines within the file's last `bytes`, newest first.

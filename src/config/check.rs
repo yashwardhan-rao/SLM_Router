@@ -1,6 +1,7 @@
 //! Config checks: the shape every command needs, and the secrets only `serve` needs.
 
 use super::Config;
+use crate::routing::AnswerCheck;
 use std::collections::HashSet;
 
 /// The reasoning efforts OpenAI and Ollama accept.
@@ -65,6 +66,17 @@ pub(super) fn shape(cfg: &Config) -> Result<(), String> {
     let t = cfg.routing.classifier_threshold;
     if !(t.is_finite() && t > 0.0) {
         return Err("routing.classifier_threshold must be > 0 (above 1 disables it)".into());
+    }
+    let threshold = cfg.routing.answer_check_threshold;
+    if threshold.is_some_and(|t| !(t > 0.0 && t <= 1.0)) {
+        return Err("routing.answer_check_threshold must be above 0 and at most 1".into());
+    }
+    if cfg.routing.answer_check == AnswerCheck::Escalate && threshold.is_none() {
+        return Err(
+            "routing.answer_check = \"escalate\" needs routing.answer_check_threshold, \
+                    such as 0.8; there is no default"
+                .into(),
+        );
     }
     if cfg.server.max_inflight_body_bytes < cfg.server.max_body_bytes {
         return Err("server.max_inflight_body_bytes must be at least server.max_body_bytes".into());

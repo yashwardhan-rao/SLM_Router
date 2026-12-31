@@ -1,5 +1,6 @@
 //! The v1 log schema is frozen for 1.0.0: any added, removed or renamed field fails here. Version 2
-//! (`routing.answer_check = "log"`) is the same fields plus `check_score`.
+//! (`routing.answer_check = "log"`) is the same fields plus `check_score`; version 3 (`"escalate"`)
+//! adds the four escalation fields to that.
 
 mod common;
 use common::*;
@@ -89,4 +90,29 @@ async fn a_version_2_line_adds_only_check_score() {
     fields.sort();
     assert_eq!(keys(l), fields);
     assert_eq!(l["v"], 2);
+}
+
+#[tokio::test]
+async fn a_version_3_line_adds_the_escalation_fields() {
+    let r = rig(Mode::Ok, Mode::Ok, |c| {
+        c.routing.answer_check = slm_router::routing::AnswerCheck::Escalate;
+        c.routing.answer_check_threshold = Some(0.8);
+    })
+    .await;
+    post_chat(&r.base, &user("hi"), &[]).await;
+    let l = &log_lines_wait(&r.dir.log(), 1).await[0];
+    let mut fields = want();
+    fields.extend(
+        [
+            "check_score",
+            "escalation",
+            "discarded_tier",
+            "discarded_prompt_tokens",
+            "discarded_completion_tokens",
+        ]
+        .map(String::from),
+    );
+    fields.sort();
+    assert_eq!(keys(l), fields);
+    assert_eq!(l["v"], 3);
 }

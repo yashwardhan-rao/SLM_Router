@@ -67,6 +67,12 @@ pub fn text(s: &Summary) -> String {
     if let Some(p) = spend::prices_line(&s.spend) {
         out.insert(6, p);
     }
+    if s.escalated + s.escalation_failed > 0 {
+        out.push(format!(
+            "escalations: {} answered by a higher tier, {} failed (local answer sent)",
+            s.escalated, s.escalation_failed
+        ));
+    }
     if s.requests > 0 {
         out.push(format!("reasons: {}", joined(&s.reasons)));
         out.push(format!("tiers: {}", joined(&s.tiers)));

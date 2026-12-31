@@ -31,7 +31,8 @@
 | `routing.detect_personal_data` | `false` | Also keep an auto-routed request that holds an email address or a phone number on local tiers (since 1.2.0). Addresses at `example.com`, timestamps, IP addresses, dates and same-width number lists such as `1024 2048 4096` do not count. A list shaped like a phone number, such as `256 512 1024`, still does. Since 1.5.0 payment card numbers count too (13 to 19 digits that pass the Luhn check). National ID numbers such as US SSNs, IBANs, street addresses, names, and a 10-digit phone number written without separators (it reads as a timestamp) are not detected. |
 | `routing.private_cues` | `[]` | Words that keep an auto-routed request on local tiers, matched like the cues. |
 | `routing.context_turns` | `0` | Rule 5 also scores this many earlier user messages, each on its own, so a follow-up like "why?" in a hard conversation stays hard without a session pin (since 1.2.0). The logged `classifier_score` is the highest score among them. |
-| `routing.answer_check` | `off` | `log` asks the local model, after it has answered, whether its answer is right, and logs the result as `check_score`; see [Checking local answers](#checking-local-answers). |
+| `routing.answer_check` | `off` | `log` asks the local model, after it has answered, whether its answer is right, and logs the result as `check_score`. `escalate` also re-asks a weak non-streamed answer on the next tier up. See [Checking local answers](#checking-local-answers). |
+| `routing.answer_check_threshold` | none | With `escalate`, which needs it: a `check_score` at or above this is weak. Above 0, at most 1. |
 | `pricing.input_per_mtok`, `pricing.output_per_mtok` | unset (example: 0.33, 0.71 for Groq) | Cloud prices for `saved_usd`; without them it is `null`. |
 | `session.ttl_secs`, `session.max_pins` | 300, 10000 | Pin idle TTL (match `OLLAMA_KEEP_ALIVE`) and LRU bound. |
 | `log.prompts_path` | unset (off) | Save each request's last user message here for `slm-router label`; see [Labelling as you go](#labelling-as-you-go). Never requests holding a secret or private cue. |
@@ -90,3 +91,34 @@ Since 1.7.0. With `answer_check = "log"` under `[routing]`, the router asks the 
 - Checked: `/v1/chat/completions` requests with a single user message, answered by a local tier, that ended by themselves. Not checked (`check_score` is `null`): follow-ups, requests with a system prompt, tools, images, a JSON schema or `n` above 1, cut-off answers, `/v1/responses`, checks over about 1,000 tokens, and anything that finishes while another request or check is running. Many chat apps send a system prompt, so theirs are never checked.
 - Cost: the model reads the question and answer again, about 3 s on 4 threads of a desktop CPU, more on a basic laptop. If you send another request meanwhile, it can wait for the check, and that wait counts toward its own `first_byte_timeout_ms`: a slow local answer sent then can time out and go to the cloud, and counts as a failure for the circuit breaker. The log line is written after the check, so `slm-router stop` or `restart` on Windows, which ends the router at once, loses the line of an answer still being checked. A failed check is only a missing score.
 - The log lines are version 2: version 1 plus `check_score`. `stats` and `report` from 1.6.0 and earlier skip them.
+
+### Sending weak answers up
+
+Since 1.9.0, opt-in. **This is unproven: nobody has measured how often the cloud tier fixes an answer the check sends up.** Run `log` first and look at your own scores.
+
+```toml
+[routing]
+answer_check = "escalate"
+answer_check_threshold = 0.8   # no default
+```
+
+A checkable local answer scoring at or above the threshold is thrown away, the request is sent to the next tier up, and the client gets that reply.
+
+- **What it costs.** A paid cloud call for each escalation, on top of the local answer. The client waits for the local answer, then the check (about 3 s on 4 desktop CPU threads for a short answer), then the higher tier.
+- **Never escalated:** streamed requests (their bytes are already sent, so they are only logged), forced models, `local-only` or `cloud-only` requests, private requests (secrets, personal data with `detect_personal_data`, `private_cues`), and everything the check does not judge (see "Checked" above).
+- **When anything goes wrong** (no score, the higher tier is down, slow, refuses, or its answer is cut off or empty) the client gets the local answer, with no error. A higher tier with no `first_byte_timeout_ms` can keep it waiting as long as `read_timeout_ms` (120 s by default) before that happens. Set one on the cloud tier in a `[[tier]]` config to bound it.
+- **Only when nothing else is running.** As under `log`, no check starts while another request is in progress, so under steady concurrent traffic few answers are escalated.
+- **What the client sees.** `x-slm-router-answer-check: kept | unchecked | escalated | escalation-failed` on requests that could have moved; an escalated reply also has the higher tier in `x-slm-router-tier` and `answer_check` in `x-slm-router-reason`.
+- **Pins.** An escalated conversation stays on the higher tier for the session TTL, so its follow-ups go there too.
+- **Accounting.** An escalated request is not a local saving: its `saved_usd` is 0 when the top tier answered. An unused reply from a remote tier still counts in cloud spend. `stats` and `report` add an escalations line.
+- **Log.** Lines are version 3; `stats` and `report` from 1.8.0 and earlier skip them.
+
+**Choosing the threshold.** The only everyday-prompt measurement ([research notes](https://github.com/yashwardhan-rao/SLM_Router/blob/archive/difficulty-routing/docs/experiments/difficulty-routing-research.md)) is one run on 200 prompts that `qwen3.5:4b` answered and checked itself; 46 answers were wrong by the judge's grading:
+
+| Threshold | Sent up | Wrong answers caught | Right answers sent up |
+| ---: | ---: | ---: | ---: |
+| 0.2 | 85 of 200 | 33 of 46 | 52 of 154 |
+| 0.5 | 43 of 200 | 22 of 46 | 21 of 154 |
+| 0.8 | 17 of 200 | 12 of 46 | 5 of 154 |
+
+A cut-off does not carry over between kinds of prompt or between models (at 0.5 it sent up 4% of the right exam answers but 36% of the right everyday ones with another local model), which is why there is no default. 0.8 is the cautious end of that table: few cloud calls, most wrong answers still missed.

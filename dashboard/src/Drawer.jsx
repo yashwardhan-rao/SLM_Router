@@ -56,6 +56,10 @@ export default function Drawer({ sel, onClose, opener }) {
           ["Classifier score", sel.classifier_score != null ? sel.classifier_score : "— (not run)"],
           ["Spent USD",        sel.spent_usd != null ? "$" + sel.spent_usd.toFixed(6) : "—"],
           ["Saved USD",        sel.saved_usd != null ? "$" + sel.saved_usd.toFixed(6) : "—"],
+          // Only rows logged while the answer check is on carry these.
+          ...(sel.check_score != null ? [["Check score", sel.check_score]] : []),
+          ...(sel.escalation ? [["Escalation", sel.escalation]] : []),
+          ...(sel.discarded_tier ? [["Discarded answer", `${sel.discarded_tier}: ${sel.discarded_prompt_tokens} in, ${sel.discarded_completion_tokens} out`]] : []),
           ["Outcome",          sel.outcome],
           ["HTTP status",      sel.status],
           ["Time",             fmtTime(sel.ts)],

@@ -183,7 +183,14 @@ context_turns = 0
 # are checked, up to about 1000 tokens in all, and only when nothing else is running. Each check
 # makes the model read the question and answer again: about 3 s on 4 desktop CPU threads. A request
 # sent meanwhile can wait for it, and the wait counts toward first_byte_timeout_ms. Default: "off".
+# "escalate": as "log", but a non-streamed, auto-routed answer is checked before it is sent, and one
+# scoring at or above answer_check_threshold is re-asked on the next tier up (a paid call, if that
+# tier is paid), whose answer the client gets. Forced, local-only and private requests never move.
+# If the higher tier fails, the client gets the local answer. Unproven; see docs/configuration.md.
 answer_check = "off"
+# Required by "escalate", above 0 and at most 1. There is no default: a cut-off does not carry over
+# between models or kinds of prompt. 0.8 is cautious.
+# answer_check_threshold = 0.8
 # reasoning_cues = ["prove", "show that", "derive", "justify", "step by step", "analyze", "refactor", "trade off"]
 # hint_cues = ["bug", "debug", "fix", "compile", "race condition", "deadlock", "design", "why", "compare"]
 

@@ -75,6 +75,15 @@ impl Summary {
             usd += cost;
             (n, est) = (n + t.requests, est + t.estimated);
         }
+        for t in &self.unused_tokens {
+            match ladder.iter().find(|c| c.name == t.tier) {
+                Some(c) if c.local => {}
+                c => match c.and_then(|c| c.cost(t.prompt, t.completion)) {
+                    Some(cost) => (usd, n) = (usd + cost, n + t.requests),
+                    None => unpriced += t.requests,
+                },
+            }
+        }
         let oldest = ladder
             .iter()
             .filter(|t| t.pricing().is_some())

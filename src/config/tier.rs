@@ -157,38 +157,4 @@ impl Config {
         self.routing.tiers = ladder.iter().map(TierCfg::spec).collect();
         ladder
     }
-
-    /// Settings that parse but likely do not do what was meant. Printed at startup, never fatal.
-    pub fn warnings(&self) -> Vec<String> {
-        let mut out = Vec::new();
-        if self.tier.is_empty() {
-            return out;
-        }
-        // shortcut: a key set to its default value is not caught; serde cannot tell us it was set.
-        let d = crate::routing::RoutingConfig::default();
-        if self.routing.local_supports_tools != d.local_supports_tools
-            || self.routing.local_max_context_tokens != d.local_max_context_tokens
-        {
-            out.push(
-                "[routing] local_supports_tools / local_max_context_tokens are ignored with \
-                 [[tier]]; set supports_tools / max_context_tokens on each tier"
-                    .into(),
-            );
-        }
-        let Some(top) = self.tier.last().and_then(TierCfg::pricing) else {
-            return out;
-        };
-        for t in &self.tier[..self.tier.len() - 1] {
-            if let Some(p) = t.pricing()
-                && (p.input_per_mtok > top.input_per_mtok
-                    || p.output_per_mtok > top.output_per_mtok)
-            {
-                out.push(format!(
-                    "tier {:?} is priced above the top tier; its saved_usd will be negative",
-                    t.name
-                ));
-            }
-        }
-        out
-    }
 }

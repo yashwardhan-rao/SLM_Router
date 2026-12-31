@@ -5,12 +5,14 @@ use serde::{Deserialize, Serialize};
 mod classifier;
 mod complexity;
 mod context;
+mod escalate;
 mod features;
 mod ladder;
 #[cfg(test)]
 mod tests;
 
 pub use complexity::{AnswerCheck, RoutingConfig};
+pub use escalate::escalation_target;
 pub use ladder::{TierSpec, next_up};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -61,6 +63,9 @@ pub enum Reason {
     Complexity,
     Classifier,
     Default,
+    /// `answer_check = "escalate"` judged the local answer weak and a higher tier answered instead.
+    /// `decide` never returns it.
+    AnswerCheck,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

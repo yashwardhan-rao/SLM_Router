@@ -6,7 +6,7 @@ use serde::Deserialize;
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Rec {
     /// Log schema version; absent in hand-written lines, which are read as version 1. Version 2
-    /// only adds `check_score`.
+    /// adds `check_score`, version 3 what escalation did.
     #[serde(default = "one")]
     pub v: u8,
     pub ts: u64,
@@ -34,6 +34,15 @@ pub struct Rec {
     /// Absent before v0.6.0, when `target` was the tier.
     #[serde(default)]
     pub tier: Option<String>,
+    /// Version 3: `replaced` or `failed`, and the tokens of an answer that was thrown away.
+    #[serde(default)]
+    pub escalation: Option<String>,
+    #[serde(default)]
+    pub discarded_tier: Option<String>,
+    #[serde(default)]
+    pub discarded_prompt_tokens: Option<u64>,
+    #[serde(default)]
+    pub discarded_completion_tokens: Option<u64>,
 }
 
 fn one() -> u8 {

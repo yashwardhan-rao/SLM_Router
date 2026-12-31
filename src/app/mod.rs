@@ -5,6 +5,7 @@ mod chat;
 mod check;
 mod defaults;
 mod dispatch;
+mod escalate;
 mod guard;
 mod limit;
 mod policy;

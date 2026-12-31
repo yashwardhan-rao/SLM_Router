@@ -1,19 +1,19 @@
-//! `routing.answer_check = "log"`: after a local tier has answered, ask the same tier whether that
-//! answer is right, and log its P(NO) as `check_score`. The client's request and reply never change.
+//! The answer check (`routing.answer_check`): after a local tier has answered, ask the same tier
+//! whether that answer is right, and log its P(NO) as `check_score`. Here it runs after the client
+//! has its reply and changes nothing; `escalate` runs it first, for the requests it may move.
+
+mod ask;
+
+pub(super) use ask::ask;
 
 use super::AppState;
 use crate::{
-    config::TierCfg,
     logging::{Outcome, Record},
     routing::AnswerCheck,
-    tokens::estimate,
-    upstream::{Api, post_json},
+    upstream::Api,
 };
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::sync::Arc;
-
-/// Longest check prompt, in estimated tokens: the model reads all of it again.
-const MAX_TOKENS: usize = 1000;
 
 /// One routed request, as the check sees it. Held until the request is done, checks included, so
 /// the count of `AppState::busy` says whether anything else is running.
@@ -24,7 +24,7 @@ pub struct Turn {
 
 impl Turn {
     pub fn new(s: &AppState, api: Api, body: &Value, needs_capabilities: bool) -> Self {
-        let on = s.cfg.routing.answer_check == AnswerCheck::Log;
+        let on = s.cfg.routing.answer_check != AnswerCheck::Off;
         let question = (on && api == Api::Chat && !needs_capabilities)
             .then(|| question(body))
             .flatten();
@@ -41,8 +41,10 @@ impl Turn {
         tier: usize,
         answer: impl FnOnce() -> Option<String>,
     ) {
+        let ok = rec.status == 200 && rec.outcome == Outcome::Ok;
         let row = Row { s: s.clone(), rec };
-        let Some(prompt) = self.prompt(s, &row.rec, tier, answer) else {
+        let question = self.question.as_deref().filter(|_| ok);
+        let Some(prompt) = question.and_then(|q| self.prompt(s, q, tier, answer)) else {
             return; // dropping `row` writes it
         };
         tokio::spawn(async move {
@@ -51,22 +53,31 @@ impl Turn {
         });
     }
 
-    fn prompt(
+    /// Takes the question, so that whoever checks it now is the only one that does.
+    pub(super) fn take_question(&mut self) -> Option<String> {
+        self.question.take()
+    }
+
+    pub(super) fn has_question(&self) -> bool {
+        self.question.is_some()
+    }
+
+    /// The check request for tier `tier`'s answer to `question`, when the check can judge it now.
+    pub(super) fn prompt(
         &self,
         s: &AppState,
-        rec: &Record,
+        question: &str,
         tier: usize,
         answer: impl FnOnce() -> Option<String>,
     ) -> Option<String> {
         let t = &s.ladder[tier];
         // 2: the state's own handle and this request's. More means another request or check runs.
         let idle = Arc::strong_count(&self.busy) == 2;
-        if !(t.local && idle && rec.status == 200 && rec.outcome == Outcome::Ok) {
+        if !(t.local && idle) {
             return None;
         }
-        let question = self.question.as_ref()?;
-        let prompt = check_prompt(question, &answer().filter(|a| !a.trim().is_empty())?);
-        fits(&prompt, t).then_some(prompt)
+        let prompt = ask::prompt(question, &answer().filter(|a| !a.trim().is_empty())?);
+        ask::fits(&prompt, t).then_some(prompt)
     }
 }
 
@@ -104,76 +115,10 @@ pub fn answer(body: &[u8]) -> Option<String> {
     (c["finish_reason"] == "stop").then(|| text.into())
 }
 
-// Word for word what the experiment measured; other wording needs measuring again.
-fn check_prompt(question: &str, answer: &str) -> String {
-    format!(
-        "Below are a request and an assistant's answer. Is the answer correct and complete? \
-         Reply with one word, YES or NO.\n\n<request>\n{question}\n</request>\n\n\
-         <answer>\n{answer}\n</answer>"
-    )
-}
-
-/// A prompt the tier would truncate gives a meaningless score. 8: the chat template and the reply.
-fn fits(prompt: &str, t: &TierCfg) -> bool {
-    let n = estimate(prompt);
-    n <= MAX_TOKENS && t.max_context_tokens.is_none_or(|max| n + 8 <= max)
-}
-
-/// Not through the tier's breaker: a failed check must never take the tier out of routing.
-async fn ask(s: &AppState, tier: usize, prompt: &str) -> Option<f64> {
-    let t = &s.ladder[tier];
-    let body = json!({
-        "model": t.model, "messages": [{"role": "user", "content": prompt}],
-        "max_tokens": 1, "temperature": 0, "reasoning_effort": "none",
-        "logprobs": true, "top_logprobs": 20,
-    });
-    let (http, key) = (&s.clients[tier], t.api_key.as_deref());
-    let limit = t.first_byte_timeout();
-    let reply = post_json(http, &t.base_url, Api::Chat, key, &body, limit)
-        .await
-        .ok()
-        .filter(|r| r.status == 200)?;
-    score(&serde_json::from_slice(&reply.body).ok()?)
-}
-
-/// P(NO) / (P(YES) + P(NO)) for the reply's first token, 3 decimals; None if it offers neither.
-fn score(reply: &Value) -> Option<f64> {
-    let top = reply["choices"][0]["logprobs"]["content"][0]["top_logprobs"].as_array()?;
-    let p = |word: &str| -> f64 {
-        top.iter()
-            .filter(|t| {
-                t["token"]
-                    .as_str()
-                    .is_some_and(|s| s.trim().eq_ignore_ascii_case(word))
-            })
-            .filter_map(|t| t["logprob"].as_f64())
-            .map(f64::exp)
-            .sum()
-    };
-    let (yes, no) = (p("YES"), p("NO"));
-    (yes + no > 0.0).then(|| (no / (yes + no) * 1000.0).round() / 1000.0)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_score_is_the_share_of_no_among_yes_and_no() {
-        let reply =
-            |top: Value| json!({"choices": [{"logprobs": {"content": [{"top_logprobs": top}]}}]});
-        let t = |token: &str, p: f64| json!({"token": token, "logprob": p.ln()});
-        let mixed = reply(json!([
-            t("YES", 0.5),
-            t(" no", 0.2),
-            t("No", 0.1),
-            t("Maybe", 0.2)
-        ]));
-        assert_eq!(score(&mixed), Some(0.375));
-        assert_eq!(score(&reply(json!([t("YES", 1.0)]))), Some(0.0));
-        assert_eq!(score(&reply(json!([t("Maybe", 1.0)]))), None);
-        assert_eq!(score(&json!({"error": {"message": "no"}})), None);
-    }
+    use serde_json::json;
 
     #[test]
     fn only_one_plain_user_message_is_a_question() {

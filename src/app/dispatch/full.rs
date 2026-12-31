@@ -3,6 +3,7 @@
 use super::super::{
     AppState,
     check::{self, Turn},
+    escalate::Checked,
     guard::Guard,
     telemetry::{route_headers, saved_usd, usage},
 };
@@ -30,6 +31,7 @@ pub(super) fn full(
     tier: usize,
     mut reply: Reply,
     est_prompt: usize,
+    checked: Checked,
 ) -> Response {
     let ok = reply.status < 400;
     let (p, c, est) = match ok {
@@ -47,8 +49,9 @@ pub(super) fn full(
         rec.completion_tokens,
         rec.tokens_estimated,
     ) = (p, c, est);
-    rec.saved_usd = saved_usd(&s.ladder, tier, p, c);
+    rec.saved_usd = checked.saving(saved_usd(&s.ladder, tier, p, c));
     route_headers(&mut reply.headers, &rec);
+    checked.header(&mut reply.headers);
     turn.log(s, rec.finish(), tier, || check::answer(&reply.body));
     relay(reply)
 }

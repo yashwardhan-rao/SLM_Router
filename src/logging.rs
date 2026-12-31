@@ -11,7 +11,7 @@ use std::{io::Write, path::PathBuf};
 
 #[derive(Debug, Serialize)]
 pub struct Record {
-    /// 1, or 2 when the line has a `check_score`.
+    /// 1; 2 when the line has a `check_score`; 3 with the `Escalated` fields too.
     pub v: u8,
     /// Unix epoch milliseconds.
     pub ts: u64,
@@ -41,6 +41,30 @@ pub struct Record {
     /// probability that its answer is wrong, 3 decimals; null when the answer was not checked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub check_score: Option<Option<f64>>,
+    /// Version 3 only, which `answer_check = "escalate"` turns on.
+    #[serde(flatten)]
+    pub escalated: Option<Escalated>,
+}
+
+/// What escalation did. `tier` and the token counts above are always the reply the client got.
+#[derive(Debug, Default, Serialize)]
+pub struct Escalated {
+    /// Null when the answer was not judged weak, or the request could not be escalated.
+    pub escalation: Option<Step>,
+    /// The tier whose answer was thrown away: the local one when `replaced`, the higher one when
+    /// `failed` after it did reply. Null, with the counts, when nothing was thrown away.
+    pub discarded_tier: Option<String>,
+    pub discarded_prompt_tokens: Option<u64>,
+    pub discarded_completion_tokens: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Step {
+    /// The client got the higher tier's answer.
+    Replaced,
+    /// The higher tier was tried and the client got the local answer.
+    Failed,
 }
 
 /// How the request ended.

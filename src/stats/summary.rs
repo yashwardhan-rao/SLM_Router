@@ -42,6 +42,14 @@ pub struct Summary {
     pub spend: Spend,
     #[serde(skip)]
     pub cloud_tokens: Vec<TierTokens>,
+    /// Requests a higher tier answered after the answer check, and those it was asked and did not.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub escalated: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub escalation_failed: usize,
+    /// Tokens of the higher tiers' unused replies; `priced` adds the remote ones to the spend.
+    #[serde(skip)]
+    pub unused_tokens: Vec<TierTokens>,
     /// The requests themselves, oldest first, for the `--watch` view.
     #[serde(skip)]
     pub(super) rows: Vec<Rec>,
@@ -55,6 +63,10 @@ pub struct Summary {
     pub tokens_estimated: usize,
     /// Lines that are not valid JSON, lack required fields, or carry another log schema version.
     pub skipped_lines: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 fn counts<'a>(names: impl Iterator<Item = &'a str>) -> Vec<Count> {
@@ -103,7 +115,7 @@ pub fn summarize(log: impl BufRead, now_ms: u64, since: Option<Duration>) -> Sum
             continue;
         }
         match serde_json::from_slice::<Rec>(&line) {
-            Ok(r) if !matches!(r.v, 1 | 2) => skipped += 1,
+            Ok(r) if !matches!(r.v, 1..=3) => skipped += 1,
             Ok(r) if r.ts >= cutoff => recs.push(r),
             Ok(_) => {}
             Err(_) => skipped += 1,
@@ -124,8 +136,25 @@ pub fn summarize(log: impl BufRead, now_ms: u64, since: Option<Duration>) -> Sum
         let tokens = (r.prompt_tokens, r.completion_tokens);
         tally(&mut cloud_tokens, t, tokens, r.tokens_estimated);
     }
+    let step = |s: &'static str| {
+        recs.iter()
+            .filter(move |r| r.escalation.as_deref() == Some(s))
+    };
+    // A thrown-away local answer (`replaced`) is never billed; a higher tier's (`failed`) may be.
+    let mut unused_tokens = Vec::new();
+    for r in step("failed") {
+        if let Some(t) = &r.discarded_tier {
+            let p = r.discarded_prompt_tokens.unwrap_or(0);
+            let c = r.discarded_completion_tokens.unwrap_or(0);
+            tally(&mut unused_tokens, t, (p, c), false);
+        }
+    }
+    let (escalated, escalation_failed) = (step("replaced").count(), step("failed").count());
     Summary {
         v: 1,
+        escalated,
+        escalation_failed,
+        unused_tokens,
         requests: recs.len(),
         local,
         cloud: recs.len() - local,

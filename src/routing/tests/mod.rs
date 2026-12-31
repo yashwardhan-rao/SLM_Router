@@ -24,6 +24,7 @@ mod classifier;
 mod complexity;
 mod content;
 mod context;
+mod escalate;
 mod features;
 mod ladder;
 mod ladder_moves;

@@ -223,7 +223,7 @@ From a review of what the router lacks. Each done item is on `feat/routing-gaps`
 - [ ] **`/v1/embeddings`**, passed straight to the local tier, for apps that use one base URL for chat and embeddings. SPEC lists it as out of scope, so update SPEC too. Check first which apps really do this.
 
 ### Bigger bets (SPEC's post-1.0 list, opt-in)
-- [ ] **Automatic escalation.** When the local answer looks weak, ask the next tier up, before the client sees it (non-streamed at first). 1.7.0 added `answer_check = "log"`, which only logs the local model's own check.
+- [x] **Automatic escalation.** When the local answer looks weak, ask the next tier up, before the client sees it (non-streamed only). Opt-in `answer_check = "escalate"`, on top of the 1.7.0 check.
 - [ ] **A classifier that reads the whole conversation.** It scores only the last user message, so a follow-up such as "why?" in a hard thread looks easy. 1.2.0 added the opt-in `routing.context_turns`, which scores earlier turns one at a time; a model trained on conversations is still to do.
 - [ ] **A daily cloud spend cap.** After $X in a day, route as `local-only`. It needs measured spend first (see "Make money saved a real figure" above).
 
