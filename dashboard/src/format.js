@@ -27,6 +27,7 @@ export const REASON_META = {
   tier_unavailable: { label: "Tier unavailable",  color: "#dc2626"},
   stateful:         { label: "Stateful (/responses)", color: C.sky},
   policy:           { label: "Policy",            color: "#64748b"},
+  answer_check:     { label: "Weak answer → higher tier", color: C.purple },
 };
 
 const reasonColor = (reason) => REASON_META[reason]?.color ?? "#64748b";

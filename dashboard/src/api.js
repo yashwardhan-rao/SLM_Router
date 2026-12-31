@@ -8,10 +8,13 @@
 //   ttfb_ms, total_ms, prompt_tokens, completion_tokens, tokens_estimated,
 //   saved_usd, classifier_score
 //
+// Version 2 adds check_score; version 3 (answer_check = "escalate") also escalation,
+// discarded_tier, discarded_prompt_tokens, discarded_completion_tokens.
+//
 // Routing reasons (from SPEC.md):
 //   forced, policy, stateful, pinned, capability, context,
 //   complexity, classifier, default,
-//   local_unavailable, tier_unavailable, circuit_open
+//   local_unavailable, tier_unavailable, circuit_open, answer_check (version 3)
 //
 // Outcomes: ok, upstream_error, client_disconnect, stream_error
 
