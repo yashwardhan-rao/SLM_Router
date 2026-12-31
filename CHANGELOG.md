@@ -4,6 +4,10 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Added
+- Opt-in `routing.answer_check = "escalate"`, with a required `routing.answer_check_threshold`: a non-streamed local answer that the local model itself scores as weak is re-asked on the next tier up, and the client gets that answer. Forced, `local-only` and private requests and streams never move, and if the higher tier fails the client gets the local answer. Replies that could have moved carry `x-slm-router-answer-check`; the new routing reason is `answer_check`; `stats` and `report` count escalations. It is unproven: how often the cloud fixes such an answer has not been measured. Nothing changes with `off` or `log`.
+- While `escalate` is on, request log lines are version 3 (version 2 plus `escalation` and the discarded answer's tier and token counts). `stats` and `report` from 1.8.0 and earlier skip them.
+
 ## [1.8.0] - 2026-12-29
 
 Secrets inside tool calls stay local, and `stats --watch` is a full-screen live view.

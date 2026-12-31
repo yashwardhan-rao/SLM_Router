@@ -62,7 +62,7 @@ src/
   schema.rs, errors.rs   request types and OpenAI-style errors
   routing/               pure decide(): tier ladder, policy, rules, complexity cues, classifier
   session/               in-memory pin table with TTL and LRU eviction
-  app/                   axum handlers: chat, responses, dispatch (route, pin, relay), target (upstream calls and failover), check (the answer check), SSE relay, log guard, telemetry
+  app/                   axum handlers: chat, responses, dispatch (route, pin, relay), target (upstream calls and failover), check (the answer check), escalate (re-asking weak answers), SSE relay, log guard, telemetry
   upstream.rs, circuit.rs  per-tier upstream HTTP clients and circuit breakers
   warmup.rs              serve --warmup, and its warning when a cold load outlasts first_byte_timeout_ms
   tokens.rs              symbol-density token estimate
