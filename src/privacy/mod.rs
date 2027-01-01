@@ -2,6 +2,7 @@
 //! in a request. Such an auto-routed request is kept on local tiers (`routing::narrowed`).
 //! Pure, no I/O.
 
+mod decode;
 mod keyed;
 mod personal;
 mod secret;
@@ -9,21 +10,23 @@ mod walk;
 
 pub use personal::has_personal_data;
 pub use secret::has_secret;
-pub use walk::private_value;
+pub use walk::private_field;
 
 use crate::{
     routing::{RoutingConfig, has_any_cue},
     schema::ChatRequest,
 };
+use serde_json::Value;
 
-/// Whether any message or tool call, or the predicted output, holds private content.
+/// Whether any part of the request holds private content: messages, tool calls, tool definitions
+/// and every other field, since all of them would reach the provider.
 pub fn is_private(r: &ChatRequest, cfg: &RoutingConfig) -> bool {
-    let predicted = r.extra.get("prediction");
-    predicted.is_some_and(|p| private_value(p, cfg))
-        || r.messages.iter().any(|m| {
-            private_value(&m.content, cfg)
-                || (m.extra.iter()).any(|(k, v)| k != "tool_call_id" && private_value(v, cfg))
-        })
+    let private = |(k, v): (&String, &Value)| private_field(k, v, cfg);
+    r.extra.iter().any(private)
+        || (r.tools.iter()).any(|t| private_field("tools", t, cfg))
+        || (r.response_format.iter()).any(|f| private_field("response_format", f, cfg))
+        || (r.messages.iter())
+            .any(|m| private_field("content", &m.content, cfg) || m.extra.iter().any(private))
 }
 
 /// Whether `log.prompts_path` keeps a request's last user message: not private, not empty, and
@@ -35,6 +38,10 @@ pub fn prompt_kept(text: &str, private: bool, cfg: &RoutingConfig) -> bool {
 }
 
 pub fn private_text(text: &str, cfg: &RoutingConfig) -> bool {
+    private_plain(text, cfg) || decode::decoded(text).is_some_and(|d| private_plain(&d, cfg))
+}
+
+fn private_plain(text: &str, cfg: &RoutingConfig) -> bool {
     // Cue matching lowercases a copy of the text, so it runs only when cues are configured.
     (cfg.detect_secrets && has_secret(text))
         || (cfg.detect_personal_data && has_personal_data(text))

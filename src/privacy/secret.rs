@@ -111,12 +111,14 @@ fn assignment(before: &str, after: &str, indent: usize) -> bool {
             after[..end].trim_end_matches([';', ','])
         }
     };
-    let code = |c: char| "()[]{}<>$`=".contains(c);
+    // A `$` inside a password is common; one in front makes it a shell variable.
+    let code = |c: char| "()[]{}<>`=".contains(c);
     let random =
         value.bytes().any(|b| b.is_ascii_digit()) && value.bytes().any(|b| b.is_ascii_alphabetic());
     (random || (line_start && named(&SECRET_NAMES)))
         && value.len() >= 8
         && !value.contains(code)
+        && !value.starts_with('$')
         && !value.bytes().all(|b| b.is_ascii_digit())
 }
 

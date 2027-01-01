@@ -21,9 +21,25 @@ const OPAQUE: [&str; 11] = [
     "thought_signature",
 ];
 
-/// Whether `v`, a part of the request itself, holds private content.
-pub fn private_value(v: &Value, cfg: &RoutingConfig) -> bool {
-    walk(v, cfg, &OPAQUE)
+/// Fields of a remote MCP tool that hold the login the provider needs to call it.
+const MCP_LOGIN: [&str; 3] = ["authorization", "headers", "server_url"];
+
+/// Whether field `k` of a request or a message, with value `v`, holds private content.
+pub fn private_field(k: &str, v: &Value, cfg: &RoutingConfig) -> bool {
+    match (k, v) {
+        ("model" | "tool_call_id", _) => false,
+        ("tools", Value::Array(tools)) => tools.iter().any(|t| private_tool(t, cfg)),
+        _ => walk(v, cfg, &OPAQUE),
+    }
+}
+
+fn private_tool(t: &Value, cfg: &RoutingConfig) -> bool {
+    match t.as_object() {
+        Some(mcp) if t["type"] == "mcp" => {
+            (mcp.iter()).any(|(k, v)| !MCP_LOGIN.contains(&k.as_str()) && walk(v, cfg, &OPAQUE))
+        }
+        _ => walk(t, cfg, &OPAQUE),
+    }
 }
 
 fn walk(v: &Value, cfg: &RoutingConfig, skip: &[&str]) -> bool {
