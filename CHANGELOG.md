@@ -4,6 +4,16 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Security
+- More secrets keep a request off the cloud:
+  - One glued to an escape: after a literal `\n`, a terminal colour code or a `%3D`, or in escaped JSON inside a log line or tool output. The same goes for `private_cues` and personal data.
+  - A password with a `$` in it, such as `DB_PASSWORD=Zx8mQ2vT$9k`. One that starts with `$` still reads as a shell variable.
+  - One in a tool definition, an output schema, `metadata`, a prompt variable or any other field. Only messages and tool calls were checked. The login of a remote MCP tool is exempt, because the provider needs it.
+
+### Fixed
+- A few stalled uploads no longer freeze the router. Four clients that announced a large body and went silent blocked every route, `/health` included, until one hung up. Routes without a body no longer wait for the body budget, and an upload that sends nothing for 10 seconds gets a 408.
+- A chunked request holds only its real size of the body budget while it waits for an answer, instead of `max_body_bytes`. Four small ones on a slow model blocked everything else.
+
 ## [1.8.0] - 2026-12-29
 
 Secrets inside tool calls stay local, and `stats --watch` is a full-screen live view.
