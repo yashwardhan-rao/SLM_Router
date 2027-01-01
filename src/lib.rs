@@ -19,6 +19,7 @@ pub mod serve;
 pub mod session;
 pub mod setup;
 pub mod stats;
+pub mod stdout;
 pub mod tokens;
 pub mod upstream;
 pub mod warmup;

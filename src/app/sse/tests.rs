@@ -103,10 +103,17 @@ fn filter_forwards_an_oversized_line_instead_of_dropping_it() {
 }
 
 #[test]
-fn a_plain_scan_forwards_nothing_itself() {
+fn half_an_event_waits_and_a_plain_scan_keeps_the_usage_chunk() {
     let mut s = SseScan::default();
-    assert!(s.feed(CHAT_USAGE.as_bytes()).is_empty());
-    assert!(s.tail().is_empty());
+    assert_eq!(s.feed(CHAT_USAGE.as_bytes()), CHAT_USAGE.as_bytes());
+    let (half, rest) = DELTA.split_at(DELTA.len() - 10);
+    assert!(
+        s.feed(half.as_bytes()).is_empty(),
+        "the event name waits too"
+    );
+    assert_eq!(s.feed(rest.as_bytes()), DELTA.as_bytes());
+    assert!(s.feed(b"{\"a\": 1}").is_empty());
+    assert_eq!(s.tail(), b"{\"a\": 1}", "a plain JSON body");
 }
 
 #[test]

@@ -10,6 +10,7 @@ macro_rules! say {
 mod bind;
 mod cloud;
 mod finish;
+mod keep;
 mod key;
 mod measure;
 mod ollama;
@@ -21,11 +22,11 @@ use crate::{
     config::{Config, locate},
     init,
 };
-pub use finish::start;
+use cloud::Choice;
+pub use finish::{bare, start};
 use prompt::{EOF, ask, no, yes};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
 
 pub struct Opts {
     /// The Ollama to use, e.g. `http://127.0.0.1:11434`.
@@ -105,7 +106,13 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
         }
         break (model, m);
     };
-    let cloud = cloud::choose(inp, out, o.hide_key).await?;
+    let kept = keep::cloud_tiers(&o.path);
+    let choice = cloud::choose(inp, out, o.hide_key, kept.as_ref()).await?;
+    let cloud = match &choice {
+        Choice::Local => None,
+        Choice::Keep => kept.map(|k| k.tiers),
+        Choice::New(c) => Some(c.tier()),
+    };
     let dir = o
         .path
         .parent()
@@ -120,7 +127,7 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
         &o.ollama,
         &model,
         &m,
-        cloud.as_ref(),
+        cloud.as_deref(),
         &bind,
         &log,
         save_prompts,
@@ -129,9 +136,13 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
         .and_then(|c| c.validate())
         .map_err(|e| format!("setup made a config that does not load, which is a bug: {e}"))?;
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-    key::save(out, &o.path, cloud.as_ref())?;
+    key::save(out, &o.path, &choice)?;
+    let bak = keep::back_up(&o.path)?;
     init::write_text(&o.path, &text, true)?;
     say!(out, "\nWrote {shown}");
+    if let Some(b) = bak {
+        say!(out, "Your old config is in {}", b.display());
+    }
     let here = Path::new(locate::FILE_NAME);
     if here.is_file() && std::path::absolute(here).ok() != std::path::absolute(&o.path).ok() {
         say!(
@@ -171,29 +182,4 @@ pub async fn run(inp: &mut impl BufRead, out: &mut impl Write, o: &Opts) -> Resu
         );
     }
     Ok(start)
-}
-
-/// `slm-router` run with no arguments and no config yet, e.g. a double-clicked exe: run setup,
-/// then wait for Enter, even after an error, so the window stays open to be read.
-pub async fn bare() -> ExitCode {
-    let result = match Opts::new(None, false, None) {
-        Ok(o) => match run(&mut std::io::stdin().lock(), &mut std::io::stdout(), &o).await {
-            Ok(true) => start(&o.path).await,
-            r => r.map(|_| ()),
-        },
-        Err(e) => Err(e),
-    };
-    if let Err(e) = &result {
-        // A new line first: the error may follow a prompt the input ended on.
-        eprintln!("\nslm-router: {e}");
-    }
-    let _ = ask(
-        &mut std::io::stdin().lock(),
-        &mut std::io::stdout(),
-        "Press Enter to close.",
-    );
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(_) => ExitCode::from(2),
-    }
 }

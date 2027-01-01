@@ -13,6 +13,14 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 ### Fixed
 - A few stalled uploads no longer freeze the router. Four clients that announced a large body and went silent blocked every route, `/health` included, until one hung up. Routes without a body no longer wait for the body budget, and an upload that sends nothing for 10 seconds gets a 408.
 - A chunked request holds only its real size of the body budget while it waits for an answer, instead of `max_body_bytes`. Four small ones on a slow model blocked everything else.
+- A stream whose upstream dies in the middle of an event no longer sends the half event, whose broken JSON hid the error that follows it.
+- A client that pauses a stream for longer than `read_timeout_ms` and reads on now gets an error event. The answer used to stop short as if it were complete.
+- Running `setup` again and pressing Enter at the cloud menu keeps your cloud tiers instead of dropping them, and the old config is saved as `slm-router.toml.bak`.
+- `stop` and `status` work when the config no longer loads. `restart` checks that a new port is free before it stops the running router.
+- `slm-router stats | head` and other closed pipes no longer end in a panic.
+- `ask --url` says when `http://` or `https://` is missing, instead of "builder error".
+- A half-written last log line no longer swallows the next record.
+- Requests with audio or the older `functions` field go to a tier that supports them (audio counts under `supports_vision`), and a stored `prompt` on `/v1/responses` goes to a `stateful` tier and needs no `input`.
 
 ## [1.8.0] - 2026-12-29
 

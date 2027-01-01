@@ -84,11 +84,11 @@ Each app below takes the router as an OpenAI-compatible server. Use the port in 
 ## `/v1/responses` details
 
 - The body is forwarded with the same fields, in the same order. Only `model` is rewritten, and a tier's `reasoning_effort` and `max_completion_tokens` are added when the client sets none. Routing, pinning, failover and logging work as for chat. Usage comes from `usage.input_tokens` / `output_tokens`, or from the `response.completed` event when streaming.
-- Stateful requests (`previous_response_id`, `conversation`, `store: true`, `background: true` or an `item_reference` input item) go only to a `stateful` tier: the cloud, in the two-tier form. Forced local or `local-only` returns 400 `stateful_requires_cloud`. A `null` or `false` value is not stateful.
+- Stateful requests (`previous_response_id`, `conversation`, `store: true`, `background: true`, a stored `prompt` or an `item_reference` input item) go only to a `stateful` tier: the cloud, in the two-tier form. Forced local or `local-only` returns 400 `stateful_requires_cloud`. A `null` or `false` value is not stateful.
 - The `[local]` + `[cloud]` form counts the cloud as stateful, but Groq is not: it rejects `store` with a 400, so with the example config stateful requests fail there. For chains, use the `[[tier]]` form with a stateful tier such as the OpenAI preset.
 - Stateful chains must start on cloud. If the first turn was served locally and a later turn sends its `previous_response_id`, the cloud's own error (usually 404) is relayed unchanged. Once a session reaches cloud, its pin keeps it there.
 - An upstream without `/v1/responses` (404 or 405 without an OpenAI error body) yields 501 `responses_unsupported`, which never triggers failover.
-- A stream that breaks mid-way ends with an `event: error` frame, code `stream_interrupted`.
+- A stream that breaks mid-way ends with an `event: error` frame, code `stream_interrupted`. So does one whose reader paused for longer than `read_timeout_ms`.
 - `GET` and `DELETE /v1/responses/{id}` are not proxied.
 
 Full behaviour, including token estimation, the classifier's feature spec and its binary format, is in [SPEC.md](../SPEC.md).

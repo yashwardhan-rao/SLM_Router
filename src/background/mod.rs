@@ -7,11 +7,9 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 mod os;
+mod pid;
 use os::{detach, is_router, kill};
-
-fn pid_file(config: &Path) -> PathBuf {
-    config.with_file_name("slm-router.pid")
-}
+use pid::{our_pid, pid_file, running};
 
 /// The background router's own output (startup lines, warnings), beside the config.
 pub fn out_log(config: &Path) -> PathBuf {
@@ -25,13 +23,6 @@ fn bind_of(config: &Path) -> Result<String, String> {
     Ok(Config::from_toml(&text)?.server.bind)
 }
 
-/// The recorded process id, if that process is still an slm-router; ids get reused.
-fn our_pid(config: &Path) -> Option<u32> {
-    let pid = std::fs::read_to_string(pid_file(config)).ok()?;
-    let pid: u32 = pid.trim().parse().ok()?;
-    is_router(pid).then_some(pid)
-}
-
 /// Start the router in the background, and return its config once it answers.
 pub async fn start(config: &Path) -> Result<Config, String> {
     // Loaded here, in the user's window: a missing key or a stale variable must show up where
@@ -43,7 +34,8 @@ pub async fn start(config: &Path) -> Result<Config, String> {
     let bind = cfg.server.bind.clone();
     match (ask::reachable(&bind), our_pid(config)) {
         (true, Some(pid)) => {
-            println!("The router is already running at http://{bind} (process {pid}).");
+            let _ =
+                crate::outln!("The router is already running at http://{bind} (process {pid}).");
             return Ok(cfg);
         }
         (true, None) => {
@@ -80,8 +72,8 @@ pub async fn start(config: &Path) -> Result<Config, String> {
         .spawn()
         .map_err(|e| format!("cannot start the router: {e}"))?;
     let pid = child.id();
-    std::fs::write(pid_file(&config), pid.to_string()).map_err(|e| e.to_string())?;
-    println!("Starting the router in the background; it loads the model first ...");
+    std::fs::write(pid_file(&config), format!("{pid}\n{bind}\n")).map_err(|e| e.to_string())?;
+    let _ = crate::outln!("Starting the router in the background; it loads the model first ...");
     let local = cfg
         .ladder()
         .into_iter()
@@ -97,14 +89,14 @@ pub async fn start(config: &Path) -> Result<Config, String> {
             ));
         }
         if ask::reachable(&bind) {
-            println!(
+            let _ = crate::outln!(
                 "Started: the router runs in the background at http://{bind}. Stop it with: slm-router stop"
             );
             // `serve` warms up before it binds, so its warm-up warnings are already in the log.
             // Config warnings were printed above, so they are not repeated.
             let text = std::fs::read_to_string(&log).unwrap_or_default();
             for w in (text.lines()).filter(|l| l.contains("warning:") && l.contains("warm")) {
-                println!("{w}");
+                let _ = crate::outln!("{w}");
             }
             return Ok(cfg);
         }
@@ -120,8 +112,8 @@ pub async fn start(config: &Path) -> Result<Config, String> {
 
 /// Stop the router `start` launched. Some(pid) when one was stopped, None when none was running.
 pub async fn stop(config: &Path) -> Result<Option<u32>, String> {
-    let bind = bind_of(config)?;
-    let Some(pid) = our_pid(config) else {
+    let Some((pid, at)) = running(config) else {
+        let bind = bind_of(config)?;
         let _ = std::fs::remove_file(pid_file(config));
         if ask::reachable(&bind) {
             return Err(format!(
@@ -131,9 +123,12 @@ pub async fn stop(config: &Path) -> Result<Option<u32>, String> {
         }
         return Ok(None);
     };
+    // Not from the config first: a typo there must not keep the router from being stopped.
+    let at = at.or_else(|| bind_of(config).ok());
     kill(pid)?;
     for _ in 0..40 {
-        if !ask::reachable(&bind) {
+        let up = (at.as_deref()).map_or_else(|| is_router(pid), ask::reachable);
+        if !up {
             break;
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
@@ -143,21 +138,41 @@ pub async fn stop(config: &Path) -> Result<Option<u32>, String> {
 }
 
 /// `stop`, then `start`, to pick up a changed config: the router has no hot reload. The config is
-/// loaded first, so a broken edit leaves the running router alone.
+/// loaded first, so a broken edit, or a new port that is taken, leaves the running router alone.
 pub async fn restart(config: &Path) -> Result<Config, String> {
-    Config::load(config, None)
-        .map_err(|e| format!("{e}\nThe running router, if any, was left alone"))?;
+    let new = Config::load(config, None)
+        .map_err(|e| format!("{e}\nThe running router, if any, was left alone"))?
+        .server
+        .bind;
+    if let Some((pid, Some(old))) = running(config) {
+        // On the same port, what answers is the router being replaced.
+        let port = |b: &str| b.rsplit(':').next().map(str::to_string);
+        if port(&old) != port(&new) && ask::reachable(&new) {
+            return Err(format!(
+                "something else is already answering at http://{new}, so the router at \
+                 http://{old} (process {pid}) was left running"
+            ));
+        }
+    }
     match stop(config).await? {
-        Some(pid) => println!("Stopped the router (process {pid})."),
-        None => println!("The router was not running."),
+        Some(pid) => {
+            let _ = crate::outln!("Stopped the router (process {pid}).");
+        }
+        None => {
+            let _ = crate::outln!("The router was not running.");
+        }
     }
     start(config).await
 }
 
 /// One line on whether the router is running, and how it was started; false when nothing runs.
 pub fn status(config: &Path) -> Result<(String, bool), String> {
-    let bind = bind_of(config)?;
-    let found = (ask::reachable(&bind), our_pid(config));
+    let (pid, at) = running(config).unzip();
+    let bind = match at.flatten() {
+        Some(at) => at,
+        None => bind_of(config)?,
+    };
+    let found = (ask::reachable(&bind), pid);
     let line = match found {
         (true, Some(pid)) => format!("Running in the background at http://{bind} (process {pid})."),
         (true, None) => format!(

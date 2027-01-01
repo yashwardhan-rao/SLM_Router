@@ -56,16 +56,19 @@ async fn a_secret_outside_the_messages_stays_off_the_cloud() {
         post(&r, "chat/completions", &req).await;
         assert_eq!(r.cloud.count(), 0, "leaked: {k}");
     }
-    let responses = [
-        ("tools", tool),
-        ("prompt", json!({"id": "p", "variables": {"env": KEY}})),
-    ];
-    for (k, v) in responses {
-        let mut req = json!({"model": "x", "input": HARD});
-        req[k] = v;
-        post(&r, "responses", &req).await;
-        assert_eq!(r.cloud.count(), 0, "leaked: {k}");
-    }
+    let req = json!({"model": "x", "input": HARD, "tools": tool});
+    post(&r, "responses", &req).await;
+    assert_eq!(r.cloud.count(), 0, "leaked: responses tools");
+    // Only a stateful tier can look up a stored prompt, and no local one here is.
+    let prompt = json!({"id": "p", "variables": {"env": KEY}});
+    let req = json!({"model": "x", "input": HARD, "prompt": prompt});
+    let url = format!("{}/v1/responses", r.base);
+    let sent = reqwest::Client::new().post(url).json(&req).send().await;
+    let refused = sent.unwrap();
+    assert_eq!(refused.status(), 400);
+    let body: Value = refused.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "stateful_requires_cloud");
+    assert_eq!(r.cloud.count(), 0, "leaked: prompt");
 }
 
 #[tokio::test]

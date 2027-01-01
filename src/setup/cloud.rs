@@ -1,7 +1,7 @@
 //! The optional cloud tier for hard questions: a preset or any OpenAI-compatible provider. The key
 //! is checked with `GET {base}/models` and saved in the `.env` beside the config.
 
-use super::{ask, key};
+use super::{ask, keep::Kept, key, render::quote};
 use std::io::{BufRead, Write};
 use std::time::Duration;
 
@@ -14,6 +14,27 @@ pub struct Cloud {
     pub key: String,
     /// The tier's TOML lines after `api_key_env`: flags and prices.
     pub extra: String,
+}
+
+impl Cloud {
+    /// Its `[[tier]]` in the config.
+    pub fn tier(&self) -> String {
+        format!(
+            "[[tier]]\nname = \"cloud\"\nbase_url = {}\nmodel = {}\napi_key_env = {}\n{}",
+            quote(&self.base_url),
+            quote(&self.model),
+            quote(&self.key_env),
+            self.extra
+        )
+    }
+}
+
+pub enum Choice {
+    /// Everything stays on this machine.
+    Local,
+    /// The cloud tiers of the config being replaced.
+    Keep,
+    New(Cloud),
 }
 
 struct Preset {
@@ -66,12 +87,14 @@ fn from_preset(p: &Preset) -> Cloud {
 /// A prefixed name, so it cannot clash with another app's key in a shared `.env`.
 const CUSTOM_KEY_ENV: &str = "SLM_ROUTER_CLOUD_KEY";
 
-/// Offer a cloud model for hard questions. None, also when the input ends, keeps all local.
+/// Offer a cloud model for hard questions. Enter, or ended input, changes nothing: it keeps the
+/// cloud tiers there are, or stays all local.
 pub async fn choose(
     inp: &mut impl BufRead,
     out: &mut impl Write,
     hide_key: bool,
-) -> Result<Option<Cloud>, String> {
+    kept: Option<&Kept>,
+) -> Result<Choice, String> {
     let c = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(15))
@@ -88,12 +111,15 @@ pub async fn choose(
             say!(out, "  {}) {:<7} {}", i + 2, p.label, p.about);
         }
         say!(out, "  {custom}) Another OpenAI-compatible provider");
-        let Some(a) = ask(inp, out, "Type a number [1]: ")? else {
-            return Ok(None);
+        let q = match kept {
+            Some(k) => format!("Type a number, or press Enter to keep {}: ", k.models),
+            None => "Type a number [1]: ".into(),
         };
+        let a = ask(inp, out, &q)?.unwrap_or_default();
         let mut cloud = match a.parse::<usize>() {
-            _ if a.is_empty() => return Ok(None),
-            Ok(1) => return Ok(None),
+            _ if a.is_empty() && kept.is_some() => return Ok(Choice::Keep),
+            _ if a.is_empty() => return Ok(Choice::Local),
+            Ok(1) => return Ok(Choice::Local),
             Ok(n) if (2..custom).contains(&n) => from_preset(&PRESETS[n - 2]),
             Ok(n) if n == custom => {
                 let base = ask(inp, out, "Its base URL, ending in /v1: ")?.unwrap_or_default();
@@ -134,67 +160,10 @@ pub async fn choose(
             );
         }
         cloud.key = key;
-        return Ok(Some(cloud));
+        return Ok(Choice::New(cloud));
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::super::{measure::Measured, ollama::Model, render::render};
-    use super::*;
-    use std::path::Path;
-
-    #[test]
-    fn the_presets_match_the_example_config() {
-        for p in PRESETS {
-            for s in [p.base_url, p.model, p.key_env] {
-                assert!(
-                    crate::init::EXAMPLE.contains(s),
-                    "{s} is not in the example config"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn each_preset_renders_a_two_tier_config_that_loads() {
-        let m = Measured {
-            load: Duration::from_secs(1),
-            gpu_share: 1.0,
-            tok_s: 100.0,
-            context: 8192,
-        };
-        let model = Model {
-            name: "llama3.2:1b".into(),
-            size: 1,
-            params: String::new(),
-            caps: vec![],
-        };
-        for p in &PRESETS {
-            let c = from_preset(p);
-            let text = render(
-                "http://o",
-                &model,
-                &m,
-                Some(&c),
-                "127.0.0.1:8080",
-                Path::new("l"),
-                false,
-            );
-            let cfg =
-                crate::config::Config::from_toml(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
-            cfg.validate().unwrap();
-            let l = cfg.ladder();
-            assert_eq!(l.len(), 2, "{text}");
-            // Prompts longer than the local context now move up instead of being cut.
-            assert_eq!(l[0].max_context_tokens, Some(8192));
-            let t = &l[1];
-            assert_eq!((t.name.as_str(), t.local, t.hard), ("cloud", false, true));
-            assert_eq!(t.api_key_env.as_deref(), Some(p.key_env));
-            assert!(t.pricing().is_some() && t.prices_as_of.is_some(), "{text}");
-            // Without it, Groq cuts answers off at 3072 tokens.
-            let limit = (p.label == "Groq").then_some(16384);
-            assert_eq!(t.max_completion_tokens, limit, "{text}");
-        }
-    }
-}
+#[path = "cloud_tests.rs"]
+mod tests;

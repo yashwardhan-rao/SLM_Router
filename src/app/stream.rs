@@ -3,7 +3,7 @@
 use super::{
     AppState,
     check::Turn,
-    sse::SseScan,
+    sse::{SseScan, error_event},
     telemetry::{route_headers, saved_usd},
 };
 use crate::{
@@ -22,20 +22,6 @@ use std::{
 };
 use tokio::sync::mpsc::{self, Sender};
 use tokio_stream::wrappers::ReceiverStream;
-
-const INTERRUPTED_CHAT: &str = concat!(
-    r#"data: {"error":{"message":"upstream connection lost mid-stream","#,
-    r#""type":"upstream_error","param":null,"code":"stream_interrupted"}}"#,
-    "\n\n"
-);
-
-/// Responses-API clients dispatch on the `event:` name, so they get a native `error` event.
-const INTERRUPTED_RESPONSES: &str = concat!(
-    "event: error\n",
-    r#"data: {"type":"error","code":"stream_interrupted","#,
-    r#""message":"upstream connection lost mid-stream","param":null}"#,
-    "\n\n"
-);
 
 /// Start relaying `head`, the reply of ladder tier `tier`, and return the response immediately.
 /// The log record is written when the stream ends, however it ends.
@@ -56,10 +42,6 @@ pub fn relay(
     route_headers(&mut route, &rec);
     (rec.status, rec.ttfb_ms) = (head.status, head.ttfb_ms);
     let (tx, rx) = mpsc::channel::<Result<Bytes, Infallible>>(16);
-    let interrupted = match api {
-        Api::Chat => INTERRUPTED_CHAT,
-        Api::Responses => INTERRUPTED_RESPONSES,
-    };
     // A client that reads nothing for as long as the tier may stay silent is treated as gone.
     let stall = s.ladder[tier].read_timeout();
     tokio::spawn(async move {
@@ -67,7 +49,7 @@ pub fn relay(
             true => SseScan::hiding_usage(),
             false => SseScan::default(),
         };
-        let (outcome, scan) = pump(head, &tx, interrupted, scan, stall).await;
+        let (outcome, scan) = pump(head, &tx, api, scan, stall).await;
         let (p, c, est) = scan.tokens(est_prompt);
         rec.outcome = outcome;
         (
@@ -78,6 +60,14 @@ pub fn relay(
         rec.saved_usd = saved_usd(&s.ladder, tier, p, c);
         rec.total_ms = started.elapsed().as_millis() as u64;
         turn.log(&s, rec, tier, || scan.answer());
+        if outcome == Outcome::ClientDisconnect {
+            // Returns at once when the client is gone. One that only paused reads what is queued,
+            // then this: without it, a cut-off answer would look complete.
+            let msg = "the client stopped reading for too long, so the answer was cut off";
+            let _ = tx
+                .send(Ok(format!("\n\n{}", error_event(api, msg)).into()))
+                .await;
+        }
     });
     let mut resp = Response::new(Body::from_stream(ReceiverStream::new(rx)));
     *resp.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::OK);
@@ -95,7 +85,7 @@ pub fn relay(
 async fn pump(
     head: StreamHead,
     tx: &Sender<Result<Bytes, Infallible>>,
-    interrupted: &'static str,
+    api: Api,
     mut scan: SseScan,
     stall: Duration,
 ) -> (Outcome, SseScan) {
@@ -113,26 +103,30 @@ async fn pump(
         };
         match chunk {
             Ok(Some(b)) => {
-                let kept = scan.feed(&b);
-                // A filtering scan forwards only what it kept; a plain one forwards `b` untouched.
-                let out = if scan.filters() { Bytes::from(kept) } else { b };
+                let out = Bytes::from(scan.feed(&b));
                 if !out.is_empty() && !forward(tx, out, &mut last, stall).await {
                     return (Outcome::ClientDisconnect, scan);
                 }
             }
             Ok(None) => {
-                send_tail(tx, &mut scan, &mut last, stall).await;
+                let tail = Bytes::from(scan.tail());
+                if !tail.is_empty() && !forward(tx, tail, &mut last, stall).await {
+                    return (Outcome::ClientDisconnect, scan);
+                }
                 return (Outcome::Ok, scan);
             }
             Err(_) => {
-                send_tail(tx, &mut scan, &mut last, stall).await;
-                // Close a half-sent line and its event first, or the error would be glued onto it.
+                // Counted but not sent: half an event breaks the client's JSON parser before it
+                // can read the error.
+                scan.tail();
+                // Close an open event first, or the error would be glued onto it.
                 let mut msg = match last {
                     [b'\n', b'\n'] => Vec::new(),
                     [_, b'\n'] => b"\n".to_vec(),
                     _ => b"\n\n".to_vec(),
                 };
-                msg.extend_from_slice(interrupted.as_bytes());
+                let lost = error_event(api, "upstream connection lost mid-stream");
+                msg.extend_from_slice(lost.as_bytes());
                 let _ = forward(tx, Bytes::from(msg), &mut last, stall).await;
                 return (Outcome::StreamError, scan);
             }
@@ -162,19 +156,6 @@ async fn send_within(tx: &Sender<Result<Bytes, Infallible>>, b: Bytes, limit: Du
         tokio::time::timeout(limit, tx.send(Ok(b))).await,
         Ok(Ok(()))
     )
-}
-
-/// Forward an unterminated last line the filter was still holding.
-async fn send_tail(
-    tx: &Sender<Result<Bytes, Infallible>>,
-    scan: &mut SseScan,
-    last: &mut [u8; 2],
-    stall: Duration,
-) {
-    let tail = scan.tail();
-    if !tail.is_empty() {
-        forward(tx, Bytes::from(tail), last, stall).await;
-    }
 }
 
 #[cfg(test)]

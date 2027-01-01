@@ -7,7 +7,10 @@ use crate::{
     session::SessionSource,
 };
 use serde::Serialize;
-use std::{io::Write, path::PathBuf};
+use std::{
+    io::{Read, Seek, SeekFrom, Write},
+    path::{Path, PathBuf},
+};
 
 #[derive(Debug, Serialize)]
 pub struct Record {
@@ -58,6 +61,19 @@ pub fn now_ms() -> u64 {
     d.map_or(0, |d| d.as_millis() as u64)
 }
 
+/// Whether the file ends in half a line, left by a crash or a full disk. Best effort, and only
+/// for a regular file: a pipe or `/dev/stdout` cannot be looked at.
+fn cut_off(path: &Path) -> bool {
+    let last = || -> std::io::Result<u8> {
+        let mut f = std::fs::File::open(path)?;
+        f.seek(SeekFrom::End(-1))?;
+        let mut b = [0];
+        f.read_exact(&mut b)?;
+        Ok(b[0])
+    };
+    path.is_file() && last().is_ok_and(|b| b != b'\n')
+}
+
 pub struct Logger {
     path: PathBuf,
     /// Owner-only on Unix when it creates the file, which then holds prompt text.
@@ -97,9 +113,10 @@ impl Logger {
                 }
                 #[cfg(not(unix))]
                 let _ = self.private; // Windows: the user's AppData folder is already private.
+                let start = if cut_off(&self.path) { "\n" } else { "" };
                 let mut f = o.open(&self.path)?;
                 // One write call: two writes (`writeln!`) can interleave with another request's line.
-                f.write_all(format!("{line}\n").as_bytes())
+                f.write_all(format!("{start}{line}\n").as_bytes())
             });
         if let Err(e) = result {
             eprintln!("slm-router: log write failed: {e}");

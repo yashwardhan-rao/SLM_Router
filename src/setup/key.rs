@@ -1,7 +1,11 @@
 //! The cloud key: read it, check it with the provider, and save it in the `.env` beside the
 //! config.
 
-use super::{ask, cloud::Cloud, yes};
+use super::{
+    ask,
+    cloud::{Choice, Cloud},
+    yes,
+};
 use serde_json::Value;
 use std::io::{BufRead, Write};
 use std::path::Path;
@@ -83,10 +87,11 @@ fn hidden(out: &mut impl Write, q: &str) -> Result<String, String> {
     }
 }
 
-/// Save the key in the `.env` beside `config`, before the config that names it is written.
-pub fn save(out: &mut impl Write, config: &Path, cloud: Option<&Cloud>) -> Result<(), String> {
-    match cloud {
-        Some(c) => {
+/// Save the key in the `.env` beside `config`, before the config that names it is written, and
+/// say where hard questions go.
+pub fn save(out: &mut impl Write, config: &Path, choice: &Choice) -> Result<(), String> {
+    match choice {
+        Choice::New(c) => {
             crate::dotenv::set(config, &c.key_env, &c.key)?;
             let env = crate::dotenv::path(config);
             say!(
@@ -97,7 +102,8 @@ pub fn save(out: &mut impl Write, config: &Path, cloud: Option<&Cloud>) -> Resul
                 env.display()
             );
         }
-        None => say!(
+        Choice::Keep => say!(out, "Hard questions go to the cloud as before."),
+        Choice::Local => say!(
             out,
             "Everything stays on this machine. /v1/responses requests that need stored state \
              (store, previous_response_id) get a 400 stateful_requires_cloud."

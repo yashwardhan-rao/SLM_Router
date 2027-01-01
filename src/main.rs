@@ -3,7 +3,7 @@ use slm_router::{
     ask, background, calibrate,
     cli::{Cli, Command},
     config::{Config, locate},
-    label, logging, login, serve, setup, stats,
+    label, logging, login, outln, serve, setup, stats, stdout,
 };
 use std::process::ExitCode;
 
@@ -61,8 +61,8 @@ async fn run(cli: Cli) -> Result<(), String> {
             let s = read_log(config.as_deref(), since.as_deref())?
                 .unwrap_or_else(|| stats::summarize(&b""[..], 0, None));
             match json {
-                true => println!("{}", serde_json::to_string_pretty(&s).expect("plain data")),
-                false => print!("{}", stats::markdown(&s, since.as_deref())),
+                true => stdout::line(serde_json::to_string_pretty(&s).expect("plain data"))?,
+                false => outln!("{}", stats::markdown(&s, since.as_deref()).trim_end())?,
             }
             Ok(())
         }
@@ -85,7 +85,7 @@ async fn run(cli: Cli) -> Result<(), String> {
                 _ => calibrate::Target::F1,
             };
             let out = calibrate::threshold(&calibrate::parse(&text)?, &cfg.routing, target)?;
-            println!("{}", calibrate::render(&out));
+            stdout::line(calibrate::render(&out))?;
             Ok(())
         }
         Command::Label { label, id, config } => {
@@ -95,16 +95,16 @@ async fn run(cli: Cli) -> Result<(), String> {
             )?;
             let labels = label::labels_file(&locate::find(config.as_deref())?);
             let at = std::path::Path::new(&prompts);
-            println!("{}", label::label(at, &labels, id.as_deref(), &label)?);
+            outln!("{}", label::label(at, &labels, id.as_deref(), &label)?)?;
             Ok(())
         }
         Command::Route { config, prompts } => {
             let text = std::fs::read_to_string(&prompts)
                 .map_err(|e| format!("cannot read {prompts}: {e}"))?;
-            println!(
+            outln!(
                 "{}",
                 slm_router::route::run(offline_config(config.as_deref())?, &text)?
-            );
+            )?;
             Ok(())
         }
         Command::Start { config, at_login } => {
@@ -112,20 +112,20 @@ async fn run(cli: Cli) -> Result<(), String> {
             background::start(&path).await?;
             if at_login {
                 let f = login::enable(&path)?;
-                println!("It starts at login too ({}).", f.display());
+                outln!("It starts at login too ({}).", f.display())?;
             }
             Ok(())
         }
         Command::Stop { config, at_login } => {
             if at_login {
                 match login::disable()? {
-                    Some(f) => println!("It no longer starts at login (removed {}).", f.display()),
-                    None => println!("It was not set to start at login."),
+                    Some(f) => outln!("It no longer starts at login (removed {}).", f.display())?,
+                    None => outln!("It was not set to start at login.")?,
                 }
             }
             match background::stop(&locate::find(config.as_deref())?).await? {
-                Some(pid) => println!("Stopped the router (process {pid})."),
-                None => println!("The router is not running."),
+                Some(pid) => outln!("Stopped the router (process {pid}).")?,
+                None => outln!("The router is not running.")?,
             }
             Ok(())
         }
@@ -135,9 +135,9 @@ async fn run(cli: Cli) -> Result<(), String> {
         }
         Command::Status { config } => {
             let (line, running) = background::status(&locate::find(config.as_deref())?)?;
-            println!("{line}");
+            stdout::line(line)?;
             if let Some(f) = login::this_file().filter(|f| f.exists()) {
-                println!("It starts at login ({}).", f.display());
+                outln!("It starts at login ({}).", f.display())?;
             }
             // 3 is "program is not running" for an LSB init script's `status`, so scripts can test it.
             if !running {
@@ -154,13 +154,13 @@ async fn run(cli: Cli) -> Result<(), String> {
         }
         Command::Init { path, force } => {
             slm_router::init::write(std::path::Path::new(&path), force)?;
-            println!(
+            outln!(
                 "wrote {path}: set your models and api_key_env, then run `slm-router start --config {path}`."
-            );
+            )?;
             if path == locate::FILE_NAME {
-                println!(
+                outln!(
                     "Commands run in this folder now use this file, not the one `slm-router setup` writes."
-                );
+                )?;
             }
             Ok(())
         }
