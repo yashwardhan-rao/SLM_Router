@@ -23,8 +23,7 @@ pub fn print(
         )
     };
     let Some(secs) = watch else {
-        println!("{}", render(read()?));
-        return Ok(());
+        return crate::stdout::line(render(read()?));
     };
     if secs == 0 {
         return Err("--watch takes a whole number of seconds, at least 1".into());

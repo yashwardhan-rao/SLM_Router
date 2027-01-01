@@ -15,6 +15,12 @@ pub async fn run(
     let text = super::read_question(text)?;
     // From the config, the key is found the way `serve` finds it: environment, then `.env`.
     let (url, key, cfg) = match url {
+        // Not guessed: http:// would send the key unencrypted to a router that has https.
+        Some(u) if !u.starts_with("http://") && !u.starts_with("https://") => {
+            return Err(format!(
+                "--url must start with http:// or https://, not {u:?}"
+            ));
+        }
         Some(u) => (u, std::env::var("ROUTER_API_KEY").ok(), None),
         None => {
             let path = locate::find(config)?;

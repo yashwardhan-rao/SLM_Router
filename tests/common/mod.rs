@@ -1,4 +1,5 @@
 #![allow(dead_code)]
+mod background;
 mod checked;
 mod fake;
 mod fake_more;
@@ -7,6 +8,8 @@ mod spend;
 mod stats;
 mod stream;
 mod tiers;
+#[allow(unused_imports)] // only the background test binaries use these helpers
+pub use background::*;
 #[allow(unused_imports)] // only the answer-check test binary uses these helpers
 pub use checked::*;
 pub use fake::*;

@@ -9,11 +9,11 @@ const PROBE: &str = "What is the capital of France?";
 /// stays free: in the live test, a router holding it looked stuck.
 pub async fn start(path: &Path) -> Result<(), String> {
     let cfg = crate::background::start(path).await?;
-    println!("\n> slm-router ask \"{PROBE}\"");
+    let _ = crate::outln!("\n> slm-router ask \"{PROBE}\"");
     let url = crate::ask::url_from_bind(&cfg.server.bind);
     let key = cfg.server.api_key.as_deref();
     crate::ask::ask(&url, key, PROBE, "auto", None, &mut std::io::stdout()).await?;
-    println!(
+    let _ = crate::outln!(
         "\nIt keeps running in the background, so this window is free. Ask it anything with  \
          slm-router ask \"...\"  and stop it with  slm-router stop"
     );
