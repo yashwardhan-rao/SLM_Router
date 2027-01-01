@@ -1,15 +1,36 @@
-//! Incremental scan of an OpenAI event stream for token usage, without altering the bytes.
+//! Incremental scan of an OpenAI event stream: reads token usage and hands on whole lines, so a
+//! stream that breaks never leaves half an event behind.
 
-use serde_json::Value;
+use crate::upstream::Api;
+use serde_json::{Value, json};
 
-/// Lines longer than this are not SSE we care about; drop them instead of buffering forever.
+/// Lines longer than this are not SSE we care about; pass them on instead of buffering forever.
 const MAX_LINE: usize = 1 << 20;
 /// Longer answers are not kept: they are over the answer check's size limit anyway.
 const MAX_ANSWER: usize = 16 << 10;
 
+/// The event that ends a stream cut short. Responses-API clients dispatch on the `event:` name,
+/// so they get a native `error` event.
+pub fn error_event(api: Api, message: &str) -> String {
+    let code = "stream_interrupted";
+    match api {
+        Api::Chat => {
+            let e = json!({"error": {"message": message, "type": "upstream_error",
+                "param": null, "code": code}});
+            format!("data: {e}\n\n")
+        }
+        Api::Responses => {
+            let e = json!({"type": "error", "code": code, "message": message, "param": null});
+            format!("event: error\ndata: {e}\n\n")
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct SseScan {
     buf: Vec<u8>,
+    /// Whole `event:` and `id:` lines, kept back until the data they announce arrives.
+    held: Vec<u8>,
     usage: Option<(u64, u64)>,
     out_chars: usize,
     text: String,
@@ -21,7 +42,7 @@ pub struct SseScan {
 }
 
 impl SseScan {
-    /// A scan that also filters: `feed` returns the bytes to forward, minus the usage chunk.
+    /// A scan that also drops the usage-only chunk from what it hands on.
     pub fn hiding_usage() -> Self {
         Self {
             hide_usage: true,
@@ -29,43 +50,42 @@ impl SseScan {
         }
     }
 
-    /// Feed raw upstream bytes; chunks may split an event anywhere. When hiding usage, returns
-    /// the complete lines to forward; otherwise returns nothing and the caller forwards `bytes`.
+    /// Feed raw upstream bytes, split anywhere; returns the bytes to forward now. A half line,
+    /// and the event name before it, wait for the rest.
     pub fn feed(&mut self, bytes: &[u8]) -> Vec<u8> {
         self.buf.extend_from_slice(bytes);
         let mut out = Vec::new();
         while let Some(end) = self.buf.iter().position(|&b| b == b'\n') {
             let line: Vec<u8> = self.buf.drain(..=end).collect();
-            let usage_only = self.line(&line);
-            let skip = usage_only || (self.skip_blank && line.trim_ascii().is_empty());
-            self.skip_blank = usage_only;
-            if self.hide_usage && !skip {
-                out.extend_from_slice(&line);
+            let hide = self.line(&line) && self.hide_usage;
+            if hide {
+                self.held.clear();
+            } else if !(self.skip_blank && line.trim_ascii().is_empty()) {
+                self.held.extend_from_slice(&line);
+                if !line.starts_with(b"event:") && !line.starts_with(b"id:") {
+                    out.append(&mut self.held);
+                }
             }
+            self.skip_blank = hide;
         }
-        if self.buf.len() > MAX_LINE {
-            // Not an event we parse; when filtering, the client still gets every byte of it.
+        if self.held.len() + self.buf.len() > MAX_LINE {
+            // Not an event we parse; the client still gets every byte of it.
+            out.append(&mut self.held);
             out.append(&mut self.buf);
-            if !self.hide_usage {
-                out.clear();
-            }
         }
         out
     }
 
-    pub fn filters(&self) -> bool {
-        self.hide_usage
-    }
-
-    /// Bytes still buffered when the stream ends (an unterminated last line), if filtering.
-    /// It is scanned too, so a usage chunk without a final newline is still counted and hidden.
+    /// What is still kept back when the stream ends: an unterminated last line, or a plain JSON
+    /// body. It is scanned too, so a usage chunk without a final newline is counted and hidden.
     pub fn tail(&mut self) -> Vec<u8> {
         let last = std::mem::take(&mut self.buf);
-        let usage_only = self.line(&last);
-        match self.hide_usage && !usage_only {
-            true => last,
-            false => Vec::new(),
+        let mut out = std::mem::take(&mut self.held);
+        if self.line(&last) && self.hide_usage {
+            return Vec::new();
         }
+        out.extend(last);
+        out
     }
 
     /// Scans one line; true when it is a chat usage-only chunk (`choices: []` plus `usage`).

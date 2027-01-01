@@ -53,10 +53,7 @@ async fn an_upstream_dying_mid_line_still_ends_with_a_clean_error_event() {
             "stream_interrupted",
             "{text:?}"
         );
-        assert!(
-            text.contains("{\"del\n\n"),
-            "the half line is closed off: {text:?}"
-        );
+        assert!(!text.contains("{\"del\n"), "half an event: {text:?}");
     }
 }
 
