@@ -1,6 +1,6 @@
 //! The config `setup` writes: choices and measurements in, TOML text out. No I/O.
 
-use super::{cloud::Cloud, measure::Measured, ollama::Model};
+use super::{measure::Measured, ollama::Model};
 use std::path::Path;
 use std::time::Duration;
 
@@ -35,17 +35,17 @@ pub fn longest_answer(m: &Measured) -> String {
     format!("{} s", timeout_ms(m) / 1000)
 }
 
-fn quote(s: &str) -> String {
+pub fn quote(s: &str) -> String {
     toml::Value::String(s.into()).to_string()
 }
 
-/// The config for `model`, served by the Ollama at `ollama`: one local tier, plus the cloud tier
-/// when there is one.
+/// The config for `model`, served by the Ollama at `ollama`: one local tier, plus `cloud`, the
+/// `[[tier]]` entries above it, when there are any.
 pub fn render(
     ollama: &str,
     model: &Model,
     m: &Measured,
-    cloud: Option<&Cloud>,
+    cloud: Option<&str>,
     bind: &str,
     log: &Path,
     save_prompts: bool,
@@ -68,12 +68,7 @@ pub fn render(
             format!("max_context_tokens = {}\n", m.context),
             format!(
                 "\n# Hard questions, and prompts too long for the local model, go here.\n\
-                 # Its key is in the .env file next to this one.\n\
-                 [[tier]]\nname = \"cloud\"\nbase_url = {}\nmodel = {}\napi_key_env = {}\n{}",
-                quote(&c.base_url),
-                quote(&c.model),
-                quote(&c.key_env),
-                c.extra
+                 # Its key is in the .env file next to this one.\n{c}"
             ),
         ),
     };
