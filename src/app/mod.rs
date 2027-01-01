@@ -83,15 +83,16 @@ pub fn router(mut cfg: Config) -> Router {
         cfg,
     });
     Router::new()
+        .route("/v1/chat/completions", post(chat::chat))
+        .route("/v1/responses", post(responses::responses))
+        // Only these two carry a body, so the routes below answer even when the budget is spent.
+        .route_layer(from_fn_with_state(state.clone(), limit::reserve))
         .route("/health", get(health))
         .route("/api/requests", get(api::requests))
         .route("/v1/models", get(models))
-        .route("/v1/chat/completions", post(chat::chat))
-        .route("/v1/responses", post(responses::responses))
         .fallback(not_found)
         .method_not_allowed_fallback(wrong_method)
         .layer(DefaultBodyLimit::max(body_limit))
-        .layer(from_fn_with_state(state.clone(), limit::reserve))
         .layer(from_fn_with_state(state.clone(), auth))
         .with_state(state)
 }
