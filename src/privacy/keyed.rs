@@ -24,8 +24,8 @@ fn random(v: &str) -> bool {
     v.len() >= 8
         && v.bytes().any(|b| b.is_ascii_digit())
         && v.bytes().any(|b| b.is_ascii_alphabetic())
-        && !v.contains(|c: char| "()[]{}<>$`=:".contains(c))
-        && !v.starts_with(['/', '.'])
+        && !v.contains(|c: char| "()[]{}<>`=:".contains(c))
+        && !v.starts_with(['/', '.', '$'])
 }
 
 /// `eyJ` is base64 for `{"`: a JWT's header and payload both start with it, prose never does.

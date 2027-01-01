@@ -32,6 +32,9 @@ fn secrets_are_found() {
         "Api_Key=abcdef0123456789abcdef",
         "DefaultEndpointsProtocol=https;AccountName=x;AccountKey=a1B2c3D4e5F6g7H8==;",
         "const apiKey = 'q9w8e7r6t5y4u3i2';",
+        "DB_PASSWORD=Zx8mQ2vT$9k",
+        "password: Zx8mQ2vT$9k",
+        "postgres://admin:Sup3r$S3cret@db.internal/app",
     ] {
         assert!(has_secret(s), "{s}");
     }
@@ -87,6 +90,10 @@ fn ordinary_text_is_not_a_secret() {
         "secret_ref: vault-path-v2",
         "token_type: access2024",
         "api_key_name: prod-key-01",
+        "PASSWORD=$DB_PASS1234",
+        "PASSWORD=\"$DB_PASS1234\"",
+        "password: $password123",
+        "delete task-550e8400-e29b-41d4-a716-446655440000 and disk-0123456789abcdef01",
     ] {
         assert!(!has_secret(s), "{s}");
     }

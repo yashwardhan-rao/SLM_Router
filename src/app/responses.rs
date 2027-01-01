@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     errors::ApiError,
-    privacy::private_value,
+    privacy::private_field,
     schema::{earlier_user_texts, features, responses_view, stateful},
     session::session_id,
     upstream::Api,
@@ -32,8 +32,8 @@ pub async fn responses(
     let mut feats = features(&view);
     feats.requires_cloud = stateful(&body);
     // The body itself, not the view, which leaves out item types routing has no use for.
-    let private = |field: &str| private_value(&body[field], &s.cfg.routing);
-    feats.private = private("input") || private("instructions");
+    let mut fields = body.as_object().into_iter().flatten();
+    feats.private = fields.any(|(k, v)| private_field(k, v, &s.cfg.routing));
     feats.earlier_user_texts = earlier_user_texts(&view, s.cfg.routing.context_turns);
     let hdr = headers.get("x-session-id").and_then(|v| v.to_str().ok());
     let (sid, source) = session_id(hdr, &view);
