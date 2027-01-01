@@ -4,6 +4,10 @@ Notable changes to SLM_Router. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+## [1.8.1] - 2027-01-02
+
+More secrets stay off the cloud, and stalled uploads no longer freeze the router.
+
 ### Security
 - More secrets keep a request off the cloud:
   - One glued to an escape: after a literal `\n`, a terminal colour code or a `%3D`, or in escaped JSON inside a log line or tool output. The same goes for `private_cues` and personal data.
@@ -388,7 +392,8 @@ Release candidate for 1.0.0. It replaces the 0.7.0, 0.8.0 and 1.0.0 version numb
 - One metadata-only JSONL log line per request, and `slm-router stats [--since]`.
 - `slm-router.example.toml`, CI (fmt, clippy, tests) and `scripts/bench.py`.
 
-[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.8.1...HEAD
+[1.8.1]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/yashwardhan-rao/SLM_Router/compare/v1.5.0...v1.6.0
