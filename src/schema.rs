@@ -4,6 +4,10 @@ use crate::routing::{Features, Forced};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+mod needs;
+use needs::needs;
+pub use needs::stateful;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Message {
     pub role: String,
@@ -48,17 +52,6 @@ pub fn text_of(content: &Value) -> String {
     }
 }
 
-fn has_image(content: &Value) -> bool {
-    content.as_array().is_some_and(|ps| {
-        ps.iter().any(|p| {
-            matches!(
-                p["type"].as_str(),
-                Some("image_url" | "input_image" | "input_file" | "file")
-            )
-        })
-    })
-}
-
 fn msg(role: &str, content: Value) -> Message {
     let extra = Map::new();
     Message {
@@ -90,7 +83,7 @@ fn item_message(item: &Value) -> Option<Message> {
 #[derive(Deserialize)]
 struct ResponsesRequest {
     model: String,
-    input: Value,
+    input: Option<Value>,
     instructions: Option<String>,
     stream: Option<bool>,
     tools: Option<Vec<Value>>,
@@ -105,8 +98,10 @@ pub fn responses_view(v: &Value) -> Result<ChatRequest, String> {
         messages.push(msg("system", i.into()));
     }
     match &r.input {
-        Value::String(s) => messages.push(msg("user", s.as_str().into())),
-        Value::Array(items) => messages.extend(items.iter().filter_map(item_message)),
+        Some(Value::String(s)) => messages.push(msg("user", s.as_str().into())),
+        Some(Value::Array(items)) => messages.extend(items.iter().filter_map(item_message)),
+        // A stored prompt can be the whole question.
+        None | Some(Value::Null) if v["prompt"].is_object() => {}
         _ => return Err("`input` must be a string or an array of items".into()),
     }
     Ok(ChatRequest {
@@ -118,41 +113,6 @@ pub fn responses_view(v: &Value) -> Result<ChatRequest, String> {
         response_format: Some(v["text"]["format"].clone()).filter(|f| !f.is_null()),
         extra: Map::new(),
     })
-}
-
-/// True when the request depends on state only the cloud keeps; Ollama ignores these silently.
-/// SDKs send `null` / `false` defaults on stateless calls, so only set values count.
-pub fn stateful(v: &Value) -> bool {
-    let prev = v["previous_response_id"]
-        .as_str()
-        .is_some_and(|s| !s.is_empty());
-    let conv = match &v["conversation"] {
-        Value::String(s) => !s.is_empty(),
-        c => c.is_object(),
-    };
-    let item_ref = v["input"]
-        .as_array()
-        .is_some_and(|items| items.iter().any(|i| i["type"] == "item_reference"));
-    prev || conv || v["store"] == true || v["background"] == true || item_ref
-}
-
-/// (tools, vision): tools, tool_choice or a JSON-schema response_format; images or files.
-fn needs(r: &ChatRequest) -> (bool, bool) {
-    let tools = r
-        .tools
-        .as_ref()
-        .and_then(Value::as_array)
-        .is_some_and(|t| !t.is_empty());
-    let choice = r
-        .tool_choice
-        .as_ref()
-        .is_some_and(|c| !c.is_null() && c != "none");
-    let schema = r
-        .response_format
-        .as_ref()
-        .is_some_and(|f| f["type"] == "json_schema");
-    let vision = r.messages.iter().any(|m| has_image(&m.content));
-    (tools || choice || schema, vision)
 }
 
 /// The user messages before the last one, newest first, at most `n` of them.
