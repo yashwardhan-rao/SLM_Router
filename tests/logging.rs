@@ -133,3 +133,14 @@ async fn the_classifier_score_is_logged_so_its_threshold_can_be_tuned() {
     let l = &log_lines(&off.dir.log())[0];
     assert!(l["classifier_score"].is_null(), "disabled classifier: {l}");
 }
+
+#[tokio::test]
+async fn a_half_written_last_line_does_not_swallow_the_next_record() {
+    let r = rig(Mode::Ok, Mode::Ok, |_| {}).await;
+    std::fs::write(r.dir.log(), "{\"v\":1,\"ts\":17").unwrap();
+    post_chat(&r.base, &user("a"), &[]).await;
+    post_chat(&r.base, &user("b"), &[]).await;
+    let raw = std::fs::read_to_string(r.dir.log()).unwrap();
+    let whole = (raw.lines()).filter(|l| serde_json::from_str::<serde_json::Value>(l).is_ok());
+    assert_eq!((raw.lines().count(), whole.count()), (3, 2), "{raw}");
+}
